@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { SCHEMA_V1 } from '../../adapters/storage/db';
 import { clearErrorCodes, recentErrorCodes } from '../error-boundary/diagnostics';
+import { useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useStorageStore } from '../stores/storage-store';
 import { bootStorage } from './boot';
@@ -68,5 +69,46 @@ describe('bootStorage', () => {
     expect(useSettingsStore.getState().loaded).toBe(true);
     expect(useSettingsStore.getState().settings).toEqual(DEFAULT_SETTINGS);
     expect(recentErrorCodes()).toContain('content.schema');
+  });
+
+  it('hydrates the stored profiles and repairs a dangling active profile id', async () => {
+    const seed = new Dexie('boot-test-5');
+    seed.version(1).stores(SCHEMA_V1);
+    const p = { id: 'p1', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 442 };
+    await seed.table('InstrumentProfile').bulkPut([p, { ...p, id: 'bad', holes: 8 }]);
+    await seed.table('Settings').put({ ...DEFAULT_SETTINGS, activeProfileId: 'bad' });
+    seed.close();
+    useProfileStore.setState({ profiles: [], loaded: false });
+
+    await bootStorage('boot-test-5');
+
+    expect(useProfileStore.getState().loaded).toBe(true);
+    expect(useProfileStore.getState().profiles).toEqual([p]);
+    expect(useSettingsStore.getState().settings.activeProfileId).toBe('p1');
+  });
+
+  it('marks profiles loaded (empty) when the database cannot open', async () => {
+    const newer = new Dexie('boot-test-6');
+    newer.version(9).stores({ ...SCHEMA_V1, Extra: 'id' });
+    await newer.open();
+    newer.close();
+    useProfileStore.setState({ profiles: [], loaded: false });
+    await bootStorage('boot-test-6');
+    expect(useProfileStore.getState().loaded).toBe(true);
+  });
+
+  it('does not repair (or overwrite) Settings when the stored row failed validation', async () => {
+    const seed = new Dexie('boot-test-7');
+    seed.version(1).stores(SCHEMA_V1);
+    const p = { id: 'p1', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 440 };
+    await seed.table('InstrumentProfile').put(p);
+    const badRow = { ...DEFAULT_SETTINGS, language: 'fr', activeProfileId: 'gone' };
+    await seed.table('Settings').put(badRow);
+    seed.close();
+
+    await bootStorage('boot-test-7');
+
+    expect(useSettingsStore.getState().settings).toEqual(DEFAULT_SETTINGS);
+    expect(await useStorageStore.getState().db!.Settings.get('settings')).toEqual(badRow);
   });
 });

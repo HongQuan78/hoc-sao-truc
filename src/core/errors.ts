@@ -5,6 +5,7 @@
 export const ERROR_CODES = [
   'storage.blocked',
   'storage.version',
+  'storage.write',
   'content.schema',
   'mic.denied',
   'mic.nodevice',

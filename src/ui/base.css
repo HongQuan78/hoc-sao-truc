@@ -305,3 +305,201 @@ a {
   margin: 0 auto;
   padding: var(--spacing-12) var(--spacing-margin-mobile);
 }
+
+/* ---- Fingering diagram (DESIGN.md → fingering-diagram) ---- */
+.fingering {
+  display: block;
+  overflow: visible;
+}
+.fingering__body {
+  fill: var(--color-accent-bamboo-glow);
+}
+.fingering__node {
+  fill: var(--color-accent-bamboo);
+  opacity: 0.55;
+}
+.fingering__mouth {
+  fill: var(--color-on-surface);
+  opacity: 0.35;
+}
+.fingering__hole--closed {
+  fill: var(--color-on-surface);
+}
+.fingering__hole--open {
+  fill: var(--color-surface-raised);
+  stroke: var(--color-on-surface);
+  stroke-width: 1.6;
+}
+.fingering__half {
+  fill: var(--color-on-surface);
+}
+.fingering__num {
+  fill: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) 11px / 1 var(--type-caption-family);
+}
+
+/* ---- Feedback chip (DESIGN.md → feedback-chip) ---- */
+.note-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-height: 28px;
+  padding-inline: var(--spacing-3);
+  border-radius: var(--rounded-full);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+  letter-spacing: var(--type-label-letter-spacing);
+}
+.note-badge--correct {
+  background: var(--color-feedback-correct-container);
+  color: var(--color-feedback-correct);
+}
+.note-badge--offpitch {
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-feedback-offpitch);
+}
+.note-badge--wrong {
+  background: var(--color-feedback-wrong-container);
+  color: var(--color-feedback-wrong);
+}
+.note-badge--octave {
+  background: var(--color-feedback-octave-container);
+  color: var(--color-feedback-octave);
+}
+
+/* ---- Cards, choices and forms (setup, settings) ---- */
+.card {
+  display: grid;
+  gap: var(--spacing-4);
+  padding: var(--spacing-6);
+  border-radius: var(--rounded-xl);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-soft);
+}
+.stack {
+  display: grid;
+  gap: var(--spacing-3);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.muted {
+  color: var(--color-on-surface-variant);
+}
+.choice-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choice-group legend {
+  margin-bottom: var(--spacing-2);
+  padding: 0;
+}
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-height: var(--spacing-touch-min);
+  min-width: var(--spacing-touch-min);
+  padding-inline: var(--spacing-4);
+  border-radius: var(--rounded-full);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-raised);
+  color: var(--color-on-surface);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+  cursor: pointer;
+}
+.choice[aria-pressed='true'] {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  border-color: var(--color-primary-strong);
+}
+.choice:disabled,
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.text-input,
+.select {
+  min-height: var(--spacing-touch-min);
+  padding-inline: var(--spacing-3);
+  border-radius: var(--rounded-md);
+  border: 1px solid var(--color-outline);
+  background: var(--color-surface-raised);
+  color: var(--color-on-surface);
+  font: inherit;
+}
+.notice {
+  display: grid;
+  gap: var(--spacing-1);
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--rounded-lg);
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-on-surface);
+}
+.notice--error {
+  background: var(--color-feedback-wrong-container);
+}
+
+/* ---- Setup ---- */
+.setup {
+  display: grid;
+  gap: var(--spacing-4);
+  max-width: 720px;
+}
+.setup__success {
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-3);
+}
+.setup__note {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+}
+.setup__listen {
+  min-height: 72px;
+}
+.setup__steps {
+  margin: 0;
+  padding-inline-start: var(--spacing-6);
+}
+
+/* ---- Settings: flute profiles ---- */
+.settings {
+  display: grid;
+  gap: var(--spacing-6);
+  max-width: 720px;
+}
+.profile-list {
+  list-style: none;
+  display: grid;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: 0;
+}
+.profile {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border-radius: var(--rounded-lg);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-raised);
+}
+.profile[data-active='true'] {
+  border-color: var(--color-primary-strong);
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.stepper__value {
+  min-width: 7ch;
+  text-align: center;
+}

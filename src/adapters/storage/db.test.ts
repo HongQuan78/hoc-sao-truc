@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
-import { openDb, SCHEMA_V1, toStorageError } from './db';
+import { openDb, SCHEMA_V1, toStorageError, toWriteError } from './db';
 import { createSettingsRepo } from './settings-repo';
 
 let counter = 0;
@@ -92,5 +92,15 @@ describe('adapters/storage/db', () => {
     const versionError = Object.assign(new Error('too new'), { name: 'VersionError' });
     expect(toStorageError(versionError).code).toBe('storage.version');
     expect(toStorageError(new Error('closed')).code).toBe('storage.blocked');
+  });
+
+  it('maps write failures: VersionError stays storage.version, anything else is storage.write', () => {
+    const versionError = Object.assign(new Error('too new'), { name: 'VersionError' });
+    expect(toWriteError(versionError).code).toBe('storage.version');
+    expect(toWriteError(Object.assign(new Error('full'), { name: 'QuotaExceededError' }))).toEqual({
+      code: 'storage.write',
+      detail: 'QuotaExceededError: full',
+    });
+    expect(toWriteError('boom').code).toBe('storage.write');
   });
 });

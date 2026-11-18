@@ -1,0 +1,333 @@
+{
+  "schemaVersion": 1,
+  "tong": "A",
+  "holes": 6,
+  "placeholder": true,
+  "entries": [
+    {
+      "midi": 69,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "closed"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.all"
+    },
+    {
+      "midi": 70,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "half"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.coverHalf"
+    },
+    {
+      "midi": 71,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "open"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.cover"
+    },
+    {
+      "midi": 72,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "half",
+        "open"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.coverHalf"
+    },
+    {
+      "midi": 73,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "open",
+        "open"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.cover"
+    },
+    {
+      "midi": 74,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.cover"
+    },
+    {
+      "midi": 75,
+      "holes": [
+        "closed",
+        "closed",
+        "half",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.coverHalf"
+    },
+    {
+      "midi": 76,
+      "holes": [
+        "closed",
+        "closed",
+        "open",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.cover"
+    },
+    {
+      "midi": 77,
+      "holes": [
+        "closed",
+        "half",
+        "open",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.coverHalf"
+    },
+    {
+      "midi": 78,
+      "holes": [
+        "closed",
+        "open",
+        "open",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.cover"
+    },
+    {
+      "midi": 79,
+      "holes": [
+        "open",
+        "closed",
+        "closed",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.coverList"
+    },
+    {
+      "midi": 80,
+      "holes": [
+        "open",
+        "open",
+        "open",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "base",
+      "nameKey": "fingering.name.none"
+    },
+    {
+      "midi": 81,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "closed"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.all"
+    },
+    {
+      "midi": 82,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "half"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.coverHalf"
+    },
+    {
+      "midi": 83,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "open"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.cover"
+    },
+    {
+      "midi": 84,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "half",
+        "open"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.coverHalf"
+    },
+    {
+      "midi": 85,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "open",
+        "open"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.cover"
+    },
+    {
+      "midi": 86,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.cover"
+    },
+    {
+      "midi": 87,
+      "holes": [
+        "closed",
+        "closed",
+        "half",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.coverHalf"
+    },
+    {
+      "midi": 88,
+      "holes": [
+        "closed",
+        "closed",
+        "open",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.cover"
+    },
+    {
+      "midi": 89,
+      "holes": [
+        "closed",
+        "half",
+        "open",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.coverHalf"
+    },
+    {
+      "midi": 90,
+      "holes": [
+        "closed",
+        "open",
+        "open",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.cover"
+    },
+    {
+      "midi": 91,
+      "holes": [
+        "open",
+        "closed",
+        "closed",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.coverList"
+    },
+    {
+      "midi": 92,
+      "holes": [
+        "open",
+        "open",
+        "open",
+        "open",
+        "open",
+        "open"
+      ],
+      "register": "high",
+      "nameKey": "fingering.name.none"
+    },
+    {
+      "midi": 93,
+      "holes": [
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+        "closed"
+      ],
+      "register": "high2",
+      "nameKey": "fingering.name.all"
+    }
+  ]
+}

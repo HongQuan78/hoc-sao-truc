@@ -1,8 +1,10 @@
 import { openDb } from '../../adapters/storage/db';
+import { createProfileRepo } from '../../adapters/storage/profile-repo';
 import { createSettingsRepo } from '../../adapters/storage/settings-repo';
 import { appError, type AppError } from '../../core/errors';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { recordErrorCode } from '../error-boundary/diagnostics';
+import { useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useStorageStore } from '../stores/storage-store';
 
@@ -12,7 +14,7 @@ function report(issue: AppError): void {
 }
 
 /**
- * Opens the database and hydrates the settings store. Never throws: a blocked
+ * Opens the database and hydrates the settings and profile stores. Never throws: a blocked
  * or superseded database becomes an i18n reload prompt, and settings fall back
  * to the defaults so the shell still renders.
  */
@@ -31,6 +33,7 @@ export async function bootStorage(dbName?: string): Promise<void> {
   if (!opened.ok) {
     report(opened.error);
     useSettingsStore.getState().hydrate(DEFAULT_SETTINGS);
+    useProfileStore.getState().hydrate([]);
     return;
   }
   // The open succeeded, so any earlier "blocked" wait is over.
@@ -40,4 +43,17 @@ export async function bootStorage(dbName?: string): Promise<void> {
   const settings = await createSettingsRepo(opened.value).get();
   if (!settings.ok) recordErrorCode(settings.error.code);
   useSettingsStore.getState().hydrate(settings.ok ? settings.value : DEFAULT_SETTINGS);
+
+  const profiles = await createProfileRepo(opened.value).list();
+  if (!profiles.ok) recordErrorCode(profiles.error.code);
+  const list = profiles.ok ? profiles.value : [];
+  useProfileStore.getState().hydrate(list);
+
+  // Repair a dangling active pointer (e.g. a row that no longer validates) so the
+  // engine and the first-run redirect see a consistent active profile (AD-4).
+  // Only when Settings were read: otherwise the write would put the defaults over the stored row.
+  const { activeProfileId } = useSettingsStore.getState().settings;
+  if (settings.ok && list.length > 0 && !list.some((p) => p.id === activeProfileId)) {
+    await useSettingsStore.getState().setActiveProfile(useProfileStore.getState().profiles[0].id);
+  }
 }

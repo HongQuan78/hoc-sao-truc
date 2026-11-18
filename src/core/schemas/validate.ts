@@ -43,6 +43,19 @@ export const optional =
   (v, p) =>
     v === undefined ? null : check(v, p);
 
+export const arrayOf =
+  (check: Check, opts: { minLength?: number; length?: number } = {}): Check =>
+  (v, p) => {
+    if (!Array.isArray(v)) return `${p}: expected array`;
+    if (opts.length !== undefined && v.length !== opts.length) return `${p}: expected ${opts.length} items`;
+    if (opts.minLength !== undefined && v.length < opts.minLength) return `${p}: expected at least ${opts.minLength} items`;
+    for (let i = 0; i < v.length; i++) {
+      const problem = check(v[i], `${p}[${i}]`);
+      if (problem) return problem;
+    }
+    return null;
+  };
+
 /** Every declared field is checked, and undeclared fields are rejected (AD-8). */
 export const shape =
   (fields: Record<string, Check>): Check =>

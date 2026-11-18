@@ -57,6 +57,12 @@ export function toStorageError(e: unknown): AppError {
   return name === 'VersionError' ? appError('storage.version', detail) : appError('storage.blocked', detail);
 }
 
+/** Maps a failed write to the registry: a superseded schema stays `storage.version`, anything else is `storage.write`. */
+export function toWriteError(e: unknown): AppError {
+  const mapped = toStorageError(e);
+  return mapped.code === 'storage.version' ? mapped : appError('storage.write', mapped.detail);
+}
+
 /** Opens the database. Never throws: failures come back as a Result (AD-12). */
 export async function openDb(
   events: StorageEvents = {},

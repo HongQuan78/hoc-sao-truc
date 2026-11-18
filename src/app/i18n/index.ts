@@ -13,7 +13,8 @@ export const DEFAULT_LANGUAGE: Language = 'vi';
 
 /**
  * Looks `key` up in the catalog for `lang` and fills `{name}` slots from
- * `params`. `{address}` (xưng hô) is filled from Settings unless passed.
+ * `params`. `{address}` (xưng hô) is filled from Settings unless passed;
+ * `{Address}` is the same word capitalised, for the start of a sentence.
  * A missing key returns the key itself and logs a dev warning.
  */
 export function translate(lang: Language, key: string, params: TParams = {}, address: Address = 'ban'): string {
@@ -25,6 +26,11 @@ export function translate(lang: Language, key: string, params: TParams = {}, add
   return template.replace(/\{(\w+)\}/g, (slot, name: string) => {
     if (name in params) return String(params[name]);
     if (name === 'address') return catalogs[lang][`address.${address}`] ?? slot;
+    // Sentence-initial form of address ("Bạn vừa thổi…").
+    if (name === 'Address') {
+      const word = catalogs[lang][`address.${address}`];
+      return word ? word.charAt(0).toLocaleUpperCase(lang) + word.slice(1) : slot;
+    }
     return slot;
   });
 }
@@ -41,3 +47,10 @@ export function useT(): TFunction {
   const address = useSettingsStore((s) => s.settings.address);
   return useCallback<TFunction>((key, params) => translate(language, key, params, address), [language, address]);
 }
+
+/** Renders a core `{ key, params }` name token (AD-4) through t(). */
+export const renderToken = (tr: TFunction, token: { key: string; params: TParams }): string => tr(token.key, token.params);
+
+/** Hz with one decimal in the UI language's number format (e.g. 445,0 in vi). */
+export const formatHz = (hz: number, lang: string): string =>
+  new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(hz);

@@ -54,6 +54,11 @@ describe('t()', () => {
     expect(t('library.blurb')).toContain('bác');
   });
 
+  it('fills a capitalised {Address} at the start of a sentence', () => {
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, address: 'bac' } });
+    expect(t('setup.test.success', { note: 'Rê' })).toBe('Đây là nốt Rê. Bác vừa thổi được nốt đầu tiên.');
+  });
+
   it('returns the key for a missing key and warns in dev', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(t('x.missing')).toBe('x.missing');

@@ -6,7 +6,7 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { useT } from './app/i18n';
 import { UpdateBanner } from './app/pwa';
-import { hrefs, useRoute, useShellShortcuts, type RouteName, type RouteParams } from './app/router';
+import { hrefs, useFirstRunRedirect, useRoute, useShellShortcuts, type RouteName, type RouteParams } from './app/router';
 import { StorageNotice } from './app/storage/StorageNotice';
 import { useDocumentSync } from './app/theme/theme';
 import { AppShell, LibraryIcon, SettingsIcon, TheoryIcon, TunerIcon, type NavItem } from './ui';
@@ -51,6 +51,7 @@ export function App() {
   useShellShortcuts();
   const t = useT();
   const route = useRoute();
+  const holdForSetup = useFirstRunRedirect(route);
   if (!route) return null;
 
   const Screen = screens[route.name];
@@ -73,7 +74,7 @@ export function App() {
       }
     >
       <Suspense fallback={<p className="type-body-md">{t('app.loading')}</p>}>
-        <Screen params={route.params} />
+        {holdForSetup ? <p className="type-body-md">{t('app.loading')}</p> : <Screen params={route.params} />}
       </Suspense>
     </AppShell>
   );

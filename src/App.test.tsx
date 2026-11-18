@@ -1,13 +1,19 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { App } from './App';
+import { useProfileStore } from './app/stores/profile-store';
+import { useStorageStore } from './app/stores/storage-store';
 
 const setHash = (hash: string) => {
   window.location.hash = hash;
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 };
 
-afterEach(() => setHash(''));
+afterEach(() => {
+  setHash('');
+  useProfileStore.setState({ profiles: [], loaded: false });
+  useStorageStore.setState({ db: null, issue: null });
+});
 
 describe('App (composition root)', () => {
   it('a song deep link hides the nav and shows the song id', async () => {
@@ -43,5 +49,54 @@ describe('App (composition root)', () => {
       expect(nav.querySelector('[aria-current="page"]')).toBeNull();
     }
     await act(async () => {});
+  });
+
+  it('first load with no profile replaces #/library with #/setup (CAP-1)', async () => {
+    useProfileStore.setState({ profiles: [], loaded: true });
+    setHash('#/library');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Thiết lập' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/setup');
+  });
+
+  it('waits for profiles before deciding, and stays on the Library once a profile exists', async () => {
+    setHash('#/library');
+    render(<App />);
+    expect(screen.getByText('Đang tải…')).toBeTruthy();
+    await act(async () => {
+      useProfileStore.setState({
+        profiles: [{ id: 'p', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 440 }],
+        loaded: true,
+      });
+    });
+    expect(await screen.findByRole('heading', { name: 'Bài nhạc' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/library');
+  });
+
+  it('other routes are never redirected, even with no profile', async () => {
+    useProfileStore.setState({ profiles: [], loaded: true });
+    setHash('#/tuner');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Máy đo nốt' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/tuner');
+    await act(async () => {});
+  });
+
+  it('with a storage issue and no profile, the Library shows (no redirect) beside the storage notice', async () => {
+    useStorageStore.setState({ issue: { code: 'storage.version' } });
+    useProfileStore.setState({ profiles: [], loaded: true });
+    setHash('#/library');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Bài nhạc' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/library');
+    expect(screen.getByRole('alert').textContent).toContain('Tải lại trang');
+  });
+
+  it('a blocked open (profiles never load) does not hold the Library in loading', async () => {
+    useStorageStore.setState({ issue: { code: 'storage.blocked' } });
+    setHash('#/library');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Bài nhạc' })).toBeTruthy();
+    expect(screen.queryByText('Đang tải…')).toBeNull();
   });
 });

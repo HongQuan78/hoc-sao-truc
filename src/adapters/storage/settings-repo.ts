@@ -1,7 +1,7 @@
 import type { AppError } from '../../core/errors';
 import { err, ok, type Result } from '../../core/result';
 import { DEFAULT_SETTINGS, SETTINGS_ID, validateSettings, type Settings } from '../../core/schemas';
-import { toStorageError, type FlutePracticeDb } from './db';
+import { toStorageError, toWriteError, type FlutePracticeDb } from './db';
 
 export type SettingsRepo = {
   /** The stored record, or the defaults when nothing has been saved yet. */
@@ -27,7 +27,7 @@ export function createSettingsRepo(db: FlutePracticeDb): SettingsRepo {
         await db.Settings.put(valid.value);
         return valid;
       } catch (e) {
-        return err(toStorageError(e));
+        return err(toWriteError(e));
       }
     },
   };
