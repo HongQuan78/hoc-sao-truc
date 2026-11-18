@@ -75,6 +75,13 @@ for (const required of ['index.html', 'manifest.webmanifest']) {
   if (!precached.some((u) => u.replace(/^\//, '') === required)) failures.push(`${required} is not precached`);
 }
 if (!precached.some((u) => u.endsWith('.woff2'))) failures.push('Be Vietnam Pro woff2 files are not precached');
+// AD-2/AD-10: the pitch AudioWorklet is a same-origin bundled chunk and must work offline.
+const worklets = precached.filter((u) => /(^|\/)assets\/pitch-worklet-[^/]+\.js$/.test(u));
+if (worklets.length !== 1) failures.push(`expected 1 precached pitch-worklet chunk, found ${worklets.length}`);
+else console.log(`  worklet  ${worklets[0]} precached`);
+if (initial.has(`/${worklets[0]}`) || [...initial].some((s) => s.includes('pitch-worklet'))) {
+  failures.push('the pitch worklet must not be part of the initial JS');
+}
 // Offline reload of any hash route needs navigations served from the precached shell.
 if (!/createHandlerBoundToURL\(\s*["']\/?index\.html["']\s*\)/.test(sw)) {
   failures.push('sw.js has no navigation fallback to the precached index.html (offline reload would fail)');

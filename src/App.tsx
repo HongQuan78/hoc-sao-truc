@@ -22,6 +22,7 @@ const screens: Record<RouteName, Screen> = {
   lesson: lazy(() => import('./features/theory/LessonScreen').then((m) => ({ default: m.LessonScreen }))),
   settings: lazy(() => import('./features/settings/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))),
   setup: lazy(() => import('./features/setup/SetupScreen').then((m) => ({ default: m.SetupScreen }))),
+  devPitch: lazy(() => import('./features/dev-pitch/DevPitchScreen').then((m) => ({ default: m.DevPitchScreen }))),
 };
 
 type NavDef = { id: 'library' | 'tuner' | 'theory' | 'settings'; labelKey: string; href: string; icon: ReactNode };
@@ -42,6 +43,7 @@ const NAV_SECTION: Record<RouteName, NavDef['id'] | null> = {
   lesson: 'theory',
   settings: 'settings',
   setup: null,
+  devPitch: null,
 };
 
 export function App() {

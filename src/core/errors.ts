@@ -6,6 +6,10 @@ export const ERROR_CODES = [
   'storage.blocked',
   'storage.version',
   'content.schema',
+  'mic.denied',
+  'mic.nodevice',
+  'mic.unsupported',
+  'audio.context',
   'app.unknown',
 ] as const;
 

@@ -64,6 +64,19 @@ const coreForbiddenPackages = [
   'virtual:*',
 ];
 
+/** Web Audio entry points owned by app/audio-engine (AD-2). */
+const audioGlobals = [
+  'AudioContext',
+  'webkitAudioContext',
+  'OfflineAudioContext',
+  'AudioWorkletNode',
+  'MediaStreamAudioSourceNode',
+  'MediaRecorder',
+];
+const AUDIO_NAMES = `/^(${[...audioGlobals, 'mediaDevices', 'getUserMedia', 'webkitGetUserMedia'].join('|')})$/`;
+const AUDIO_OWNER_MESSAGE =
+  'Only app/audio-engine and adapters/audio may touch the AudioContext or the mic; use engine.pitch.subscribe (AD-2).';
+
 export default tseslint.config(
   {
     ignores: [
@@ -100,6 +113,26 @@ export default tseslint.config(
     },
   },
   {
+    // AD-2: only app/audio-engine and adapters/audio touch the AudioContext or the mic.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/app/audio-engine/**', 'src/adapters/audio/**'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...audioGlobals.map((name) => ({ name, message: AUDIO_OWNER_MESSAGE })),
+      ],
+      // window.AudioContext, navigator.mediaDevices, x['getUserMedia'], const { mediaDevices } = navigator …
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          `MemberExpression[property.name=${AUDIO_NAMES}]`,
+          `MemberExpression[property.value=${AUDIO_NAMES}]`,
+          `ObjectPattern > Property[key.name=${AUDIO_NAMES}]`,
+        ].map((selector) => ({ selector, message: AUDIO_OWNER_MESSAGE })),
+      ],
+    },
+  },
+  {
     files: ['src/core/**/*.ts'],
     rules: {
       'no-restricted-imports': [
@@ -118,7 +151,7 @@ export default tseslint.config(
         { name: 'window', message: 'core/ must not touch the DOM (AD-1).' },
         { name: 'document', message: 'core/ must not touch the DOM (AD-1).' },
         { name: 'navigator', message: 'core/ must not touch browser APIs (AD-1).' },
-        { name: 'AudioContext', message: 'core/ must not touch Web Audio (AD-1).' },
+        ...audioGlobals.map((name) => ({ name, message: 'core/ must not touch Web Audio (AD-1).' })),
         { name: 'indexedDB', message: 'core/ must not touch storage (AD-1).' },
       ],
     },

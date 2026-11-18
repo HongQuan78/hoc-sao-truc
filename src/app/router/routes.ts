@@ -10,6 +10,8 @@ export const ROUTES = {
   lesson: '/lesson/:slug',
   settings: '/settings',
   setup: '/setup',
+  /** Hidden raw pitch readout (story 2 checkpoint + latency harness). Not in the nav. */
+  devPitch: '/dev/pitch',
 } as const;
 
 export type RouteName = keyof typeof ROUTES;
@@ -66,4 +68,5 @@ export const hrefs = {
   lesson: (slug: string) => `#/lesson/${encodeURIComponent(slug)}`,
   settings: () => `#${ROUTES.settings}`,
   setup: () => `#${ROUTES.setup}`,
+  devPitch: () => `#${ROUTES.devPitch}`,
 };

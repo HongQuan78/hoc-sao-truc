@@ -23,3 +23,22 @@ jobs:
       - run: npm ci
       # typecheck → lint (boundaries + jsx-no-literals) → Vitest → build → bundle-size / same-origin / precache check
       - run: npm run check
+
+  e2e:
+    # Pitch harness (story 2): Chromium fake-mic WAV → latency < 100 ms, accuracy ≤ 5 cents.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

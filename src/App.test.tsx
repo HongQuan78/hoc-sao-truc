@@ -31,4 +31,17 @@ describe('App (composition root)', () => {
     }
     await act(async () => {});
   });
+
+  it('#/dev/pitch renders the hidden readout, keeps the nav, and is not linked from it', async () => {
+    setHash('#/dev/pitch');
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Bật micro' })).toBeTruthy();
+    const navs = screen.getAllByRole('navigation');
+    expect(navs).toHaveLength(2);
+    for (const nav of navs) {
+      expect(nav.querySelector('a[href="#/dev/pitch"]')).toBeNull();
+      expect(nav.querySelector('[aria-current="page"]')).toBeNull();
+    }
+    await act(async () => {});
+  });
 });

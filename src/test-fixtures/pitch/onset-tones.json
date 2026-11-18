@@ -1,0 +1,42 @@
+{
+  "sampleRate": 48000,
+  "leadInS": 1.5,
+  "a4Hz": 440,
+  "tones": [
+    {
+      "midi": 69,
+      "hz": 440,
+      "kind": "pure",
+      "startS": 1.5,
+      "durS": 0.8
+    },
+    {
+      "midi": 72,
+      "hz": 523.2511,
+      "kind": "flute",
+      "startS": 2.8,
+      "durS": 0.8
+    },
+    {
+      "midi": 79,
+      "hz": 783.9909,
+      "kind": "flute",
+      "startS": 4.1,
+      "durS": 0.8
+    },
+    {
+      "midi": 86,
+      "hz": 1174.6591,
+      "kind": "flute",
+      "startS": 5.4,
+      "durS": 0.8
+    },
+    {
+      "midi": 93,
+      "hz": 1760,
+      "kind": "pure",
+      "startS": 6.7,
+      "durS": 0.8
+    }
+  ]
+}

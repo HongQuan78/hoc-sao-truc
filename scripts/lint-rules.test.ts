@@ -68,6 +68,48 @@ describe('lint gate', { timeout: 60_000 }, () => {
     expect(messages.some((m) => m.startsWith('boundaries/dependencies'))).toBe(true);
   });
 
+  describe('AD-2: AudioContext and getUserMedia only in app/audio-engine and adapters/audio', () => {
+    const banned: [string, string][] = [
+      ['new AudioContext', 'export const c = new AudioContext();\n'],
+      ['webkitAudioContext', 'export const c = new webkitAudioContext();\n'],
+      ['globalThis.webkitAudioContext', 'export const C = (globalThis as Record<string, unknown>).webkitAudioContext;\n'],
+      ['window.AudioContext', 'export const C = window.AudioContext;\n'],
+      ['new OfflineAudioContext', 'export const c = new OfflineAudioContext(1, 128, 48000);\n'],
+      ['new AudioWorkletNode', 'declare const ctx: BaseAudioContext;\nexport const n = new AudioWorkletNode(ctx, "x");\n'],
+      [
+        'new MediaStreamAudioSourceNode',
+        'declare const ctx: AudioContext, s: MediaStream;\nexport const n = new MediaStreamAudioSourceNode(ctx, { mediaStream: s });\n',
+      ],
+      ['new MediaRecorder', 'declare const s: MediaStream;\nexport const r = new MediaRecorder(s);\n'],
+      ['webkitGetUserMedia', 'export const g = (navigator as unknown as Record<string, unknown>).webkitGetUserMedia;\n'],
+      ['navigator.mediaDevices', 'export const p = navigator.mediaDevices.getUserMedia({ audio: true });\n'],
+      ['destructured mediaDevices', 'const { mediaDevices } = navigator;\nexport const m = mediaDevices;\n'],
+      ["computed ['mediaDevices']", "export const g = navigator['mediaDevices'];\n"],
+    ];
+    for (const where of ['src/features/tuner/Bad.ts', 'src/app/practice/bad.ts', 'src/ui/Bad.ts', 'src/core/bad.ts']) {
+      it.each(banned)(`fails on %s in ${where}`, async (_name, code) => {
+        const messages = await lint(where, code);
+        expect(messages.some((m) => /^no-restricted-(globals|syntax)/.test(m)), messages.join('\n')).toBe(true);
+      });
+    }
+
+    it.each(['src/app/audio-engine/x.ts', 'src/adapters/audio/x.ts'])('allows them in %s', async (where) => {
+      const messages = await lint(
+        where,
+        'export const c = new AudioContext();\nexport const p = navigator.mediaDevices.getUserMedia({ audio: true });\nexport const w = window.AudioContext;\n',
+      );
+      expect(messages).toEqual([]);
+    });
+
+    it('allows a feature to use the engine subscription', async () => {
+      const messages = await lint(
+        'src/features/tuner/Good.ts',
+        "import { engine } from '../../app/audio-engine';\nexport const off = engine.pitch.subscribe(() => {});\n",
+      );
+      expect(messages).toEqual([]);
+    });
+  });
+
   it('allows ui to import core types only', async () => {
     const typeOnly = await lint('src/ui/Good.ts', "import type { Settings } from '../core/schemas';\nexport type X = Settings;\n");
     expect(typeOnly).toEqual([]);

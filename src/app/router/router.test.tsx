@@ -27,6 +27,11 @@ describe('resolveRoute', () => {
     }
   });
 
+  it('resolves the hidden #/dev/pitch readout with the nav shown', () => {
+    expect(resolveRoute('/dev/pitch')).toEqual({ kind: 'match', route: { name: 'devPitch', params: {}, hideNav: false } });
+    expect(hrefs.devPitch()).toBe('#/dev/pitch');
+  });
+
   it('a deep link to a song carries the id and hides the nav', () => {
     expect(resolveRoute('/song/abc')).toEqual({
       kind: 'match',
