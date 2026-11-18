@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import { FIXTURES, GOLDEN, xmlToNode } from '../../test-fixtures/musicxml/golden';
+import { checkRange, suggestTranspose } from '../music';
+import { validateExpectedNote } from '../schemas';
+import { noteKeyOf, parseScore, PARSER_VERSION, toExpectedNotes, transposeNotes } from './parse';
+import { el } from './xml-node';
+
+const parse = (text: string, fileName = 'x.musicxml') => parseScore(xmlToNode(text), fileName);
+
+/** A score-partwise with one part and the given measure bodies. */
+const score = (...measures: string[]) => `<?xml version="1.0"?>
+<score-partwise version="4.0"><part-list><score-part id="P1"/></part-list><part id="P1">${measures
+  .map((m, i) => `<measure number="${i + 1}">${m}</measure>`)
+  .join('')}</part></score-partwise>`;
+
+const ATTR = '<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>';
+const q = (step: string, octave = 5, extra = '') =>
+  `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration><voice>1</voice>${extra}</note>`;
+
+describe('core/musicxml golden fixtures (AD-13)', () => {
+  it('has a golden table for every fixture file', () => {
+    expect(Object.keys(FIXTURES).sort()).toEqual(Object.keys(GOLDEN).sort());
+  });
+
+  it.each(Object.keys(GOLDEN))('%s', (file) => {
+    const golden = GOLDEN[file];
+    const r = parse(FIXTURES[file], file);
+    expect(r.ok, r.ok ? '' : r.error.detail).toBe(true);
+    if (!r.ok) return;
+    const { meta, notes } = r.value;
+    expect(notes.map((n) => [n.noteKey, n.midi, n.startBeat, n.durationBeat, n.measureLabel])).toEqual(golden.rows);
+    for (const n of notes) {
+      expect(n.noteKey).toBe(noteKeyOf(n.measureIndex, n.beatInMeasure, n.passIndex));
+    }
+    expect(meta.title).toBe(golden.title);
+    expect(meta.keyFifths).toBe(golden.keyFifths);
+    expect([meta.timeSignature.beats, meta.timeSignature.beatType]).toEqual(golden.time);
+    expect(meta.tempoBpm).toBe(golden.tempoBpm);
+    expect(meta.noteCount).toBe(golden.rows.length);
+    expect(meta.lowestMidi).toBe(Math.min(...golden.rows.map((row) => row[1])));
+    expect(meta.highestMidi).toBe(Math.max(...golden.rows.map((row) => row[1])));
+  });
+
+  it('volta unroll counts visits per measure as passIndex', () => {
+    const r = parse(FIXTURES['repeat-volta.musicxml']);
+    if (!r.ok) throw new Error('parse failed');
+    expect(r.value.notes.map((n) => `${n.measureLabel}/${n.passIndex}`)).toEqual(['1/0', '2/0', '2/0', '3/0', '2/1', '2/1', '4/0']);
+  });
+});
+
+describe('core/musicxml parse rules', () => {
+  it('unrolls a plain repeat with times="3" from the start when there is no forward repeat', () => {
+    const r = parse(score(ATTR + q('C') + q('D'), q('E') + '<barline location="right"><repeat direction="backward" times="3"/></barline>', q('G')));
+    if (!r.ok) throw new Error('parse failed');
+    expect(r.value.notes.map((n) => n.noteKey)).toEqual([
+      '0:0:0', '0:1:0', '1:0:0',
+      '0:0:1', '0:1:1', '1:0:1',
+      '0:0:2', '0:1:2', '1:0:2',
+      '2:0:0',
+    ]);
+    expect(r.value.notes.map((n) => n.startBeat)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it('a volta for passes "1,2" plays twice before ending 3', () => {
+    const r = parse(
+      score(
+        ATTR + '<barline location="left"><repeat direction="forward"/></barline>' + q('C'),
+        '<barline location="left"><ending number="1, 2" type="start"/></barline>' + q('D') +
+          '<barline location="right"><ending number="1, 2" type="stop"/><repeat direction="backward" times="3"/></barline>',
+        '<barline location="left"><ending number="3" type="start"/></barline>' + q('E') +
+          '<barline location="right"><ending number="3" type="stop"/></barline>',
+      ),
+    );
+    if (!r.ok) throw new Error('parse failed');
+    expect(r.value.notes.map((n) => `${n.measureLabel}/${n.passIndex}`)).toEqual(['1/0', '2/0', '1/1', '2/1', '1/2', '3/0']);
+  });
+
+  it('a later repeat without a forward barline starts after the closed volta: |: A | B(1.) :| C(2.) | D | E :|', () => {
+    const r = parse(
+      score(
+        ATTR + '<barline location="left"><repeat direction="forward"/></barline>' + q('C'),
+        '<barline location="left"><ending number="1" type="start"/></barline>' + q('D') +
+          '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>',
+        '<barline location="left"><ending number="2" type="start"/></barline>' + q('E') +
+          '<barline location="right"><ending number="2" type="discontinue"/></barline>',
+        q('F'),
+        q('G') + '<barline location="right"><repeat direction="backward"/></barline>',
+      ),
+    );
+    if (!r.ok) throw new Error('parse failed');
+    expect(r.value.notes.map((n) => `${n.measureLabel}/${n.passIndex}`)).toEqual([
+      '1/0', '2/0', '1/1', '3/0', '4/0', '5/0', '4/1', '5/1',
+    ]);
+  });
+
+  it('voice-less notes overlapping after <backup> share one NoteKey: the top note wins', () => {
+    const note = (step: string, d: number) =>
+      `<note><pitch><step>${step}</step><octave>5</octave></pitch><duration>${d}</duration></note>`;
+    const r = parse(score(ATTR + note('C', 2) + '<backup><duration>2</duration></backup>' + note('E', 1) + note('D', 1)));
+    if (!r.ok) throw new Error('parse failed');
+    expect(r.value.notes.map((n) => [n.noteKey, n.midi])).toEqual([['0:0:0', 76], ['0:1:0', 74]]);
+    expect(new Set(r.value.notes.map((n) => n.noteKey)).size).toBe(r.value.notes.length);
+  });
+
+  it('a negative <duration> counts as 0', () => {
+    const r = parse(
+      score(ATTR + '<note><pitch><step>C</step><octave>5</octave></pitch><duration>-3</duration><voice>1</voice></note>' + q('D')),
+    );
+    if (!r.ok) throw new Error('parse failed');
+    expect(r.value.notes.map((n) => [n.noteKey, n.midi, n.startBeat])).toEqual([['0:0:0', 74, 0]]);
+  });
+
+  it('a tie into a new note of another pitch does not merge', () => {
+    const r = parse(score(ATTR + q('C') + q('C', 5, '<tie type="start"/>'), q('D', 5, '<tie type="stop"/>') + q('D')));
+    if (!r.ok) throw new Error('parse failed');
+    expect(r.value.notes.map((n) => [n.midi, n.durationBeat])).toEqual([[72, 1], [72, 1], [74, 1], [74, 1]]);
+  });
+
+  it('a tie chain (start, continue, stop) merges into the first note', () => {
+    const tie = (t: string) => `<notations><tied type="${t}"/></notations>`;
+    const r = parse(score(ATTR + q('C') + q('D', 5, tie('start')), q('D', 5, tie('continue')) + q('D', 5, tie('stop'))));
+    if (!r.ok) throw new Error('parse failed');
+    expect(r.value.notes.map((n) => [n.noteKey, n.durationBeat])).toEqual([['0:0:0', 1], ['0:1:0', 3]]);
+  });
+
+  it('title falls back from work-title to movement-title to the file name', () => {
+    const work = parse(FIXTURES['ties.musicxml']);
+    expect(work.ok && work.value.meta.title).toBe('Ties');
+    const movement = parse(FIXTURES['repeat-volta.musicxml']);
+    expect(movement.ok && movement.value.meta.title).toBe('Repeat with volta');
+    const r = parse(score(ATTR + q('C')), 'Lý cây đa.final.musicxml');
+    expect(r.ok && r.value.meta.title).toBe('Lý cây đa.final');
+  });
+
+  it('defaults: tempo 100, 4/4, key 0 when the first <attributes> has none', () => {
+    const r = parse(score('<attributes><divisions>1</divisions></attributes>' + q('C')));
+    if (!r.ok) throw new Error('parse failed');
+    expect(r.value.meta).toMatchObject({ tempoBpm: 100, timeSignature: { beats: 4, beatType: 4 }, keyFifths: 0 });
+  });
+
+  it('timewise or non-score roots are import.badFile', () => {
+    const timewise = parseScore(el('score-timewise', {}, [el('part-list'), el('measure')]), 'x.xml');
+    expect(!timewise.ok && timewise.error.code).toBe('import.badFile');
+    const html = parseScore(el('html'), 'x.xml');
+    expect(!html.ok && html.error.code).toBe('import.badFile');
+    const empty = parseScore(el('score-partwise', {}, [el('part-list')]), 'x.xml');
+    expect(!empty.ok && empty.error.code).toBe('import.badFile');
+  });
+
+  it('only rests (or only voice 2) in part 1 is import.noMelody', () => {
+    const rests = parse(score(ATTR + '<note><rest/><duration>2</duration><voice>1</voice></note>'));
+    expect(!rests.ok && rests.error.code).toBe('import.noMelody');
+    const voice2 = parse(score(ATTR + '<note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><voice>2</voice></note>'));
+    expect(!voice2.ok && voice2.error.code).toBe('import.noMelody');
+  });
+
+  it('a note without <voice> counts as voice 1', () => {
+    const r = parse(score(ATTR + '<note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>2</duration></note>'));
+    expect(r.ok && r.value.notes.map((n) => n.midi)).toEqual([70]);
+  });
+});
+
+describe('core/musicxml transpose + cache rows (AD-5)', () => {
+  it('transposeNotes moves midi only and toExpectedNotes binds the cache key', () => {
+    const r = parse(FIXTURES['pickup.musicxml']);
+    if (!r.ok) throw new Error('parse failed');
+    const up = transposeNotes(r.value.notes, 2);
+    expect(up.map((n) => n.midi)).toEqual(r.value.notes.map((n) => n.midi + 2));
+    expect(up.map((n) => n.noteKey)).toEqual(r.value.notes.map((n) => n.noteKey));
+    const rows = toExpectedNotes('s1', -3, r.value.notes);
+    expect(rows[0]).toMatchObject({ scoreId: 's1', transpose: -3, parserVersion: PARSER_VERSION, midi: 71 });
+    for (const row of rows) expect(validateExpectedNote(row).ok).toBe(true);
+    expect(PARSER_VERSION).toBe(1);
+  });
+});
+
+describe('core/music range check (CAP-5)', () => {
+  const range = { low: 74, high: 98 };
+  const notes = (...midis: number[]) => midis.map((midi, i) => ({ midi, measureLabel: String(i + 1) }));
+
+  it('lists out-of-range notes with a direction and counts', () => {
+    const r = checkRange(notes(72, 74, 99, 80), range);
+    expect(r.outOfRange.map((o) => [o.note.midi, o.direction])).toEqual([[72, 'low'], [99, 'high']]);
+    expect([r.low, r.high]).toEqual([1, 1]);
+  });
+
+  it('suggests the smallest shift that fits, ties going up', () => {
+    expect(suggestTranspose(notes(74, 90), range)).toBe(0);
+    expect(suggestTranspose(notes(72, 80), range)).toBe(2);
+    expect(suggestTranspose(notes(80, 100), range)).toBe(-2);
+    expect(suggestTranspose(notes(71, 95), { low: 72, high: 96 })).toBe(1);
+    expect(suggestTranspose(notes(73, 97), { low: 74, high: 98 })).toBe(1);
+    expect(suggestTranspose(notes(75, 99), { low: 74, high: 98 })).toBe(-1);
+  });
+
+  it('returns null when no shift in −12..+12 fits', () => {
+    expect(suggestTranspose(notes(60, 100), range)).toBeNull();
+    expect(suggestTranspose(notes(50, 55), range)).toBeNull();
+  });
+
+  it('after accepting the suggestion every note is in range', () => {
+    const ns = notes(72, 73, 90);
+    const k = suggestTranspose(ns, range)!;
+    expect(checkRange(ns.map((n) => ({ ...n, midi: n.midi + k })), range).outOfRange).toEqual([]);
+  });
+});

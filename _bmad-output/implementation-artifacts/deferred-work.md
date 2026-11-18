@@ -16,3 +16,15 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/2-audio-engine-pitch-detection-harness.md`
   summary: Check whether a mic DC offset keeps the NSDF positive and suppresses detection. The fix would be subtracting the window mean.
   evidence: maybe-false, medium if true. Settle with a test adding a DC offset to a flute-like tone.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
+  summary: Let learners hide starter songs in the Library (EXPERIENCE says starters "can't be deleted, only hidden").
+  evidence: The human chose delete-for-imports only in story 5. Hiding needs a Settings field and a Dexie version(2) migration with its test.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
+  summary: Decide what happens to a stored `starter:<slug>` Score whose slug no longer ships in content (currently hidden from the Library and kept forever with its cache and history).
+  evidence: low. `splitLibrary` drops starter rows not in the loaded starters map. It only matters once a later build removes or renames a starter.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
+  summary: Prove the `.mxl` inflate cap holds for an archive that under-declares `originalSize`. fflate truncates silently without a CRC check.
+  evidence: maybe-false, medium if true. Settle with a fixture whose central directory is patched to a small size, asserting `import.badFile` and bounded memory.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
+  summary: Test the soft fallbacks in the library store (`saveImport` keeps the Score when the ExpectedNote write fails; `expectedNotes` returns rebuilt rows when caching fails).
+  evidence: low. The trigger is narrow (IDB quota or write errors). Pin it when story 6+ first consumes `expectedNotes`.

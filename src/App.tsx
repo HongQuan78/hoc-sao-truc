@@ -3,13 +3,14 @@
  * feature screens. It sits outside the layer table on purpose — app/ may not
  * import features/ or ui/, so this is the one place that joins them.
  */
-import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, type ComponentType, type ReactNode } from 'react';
 import { useT } from './app/i18n';
 import { UpdateBanner } from './app/pwa';
 import { hrefs, useFirstRunRedirect, useRoute, useShellShortcuts, type RouteName, type RouteParams } from './app/router';
 import { StorageNotice } from './app/storage/StorageNotice';
+import { useLibraryStore } from './app/stores/library-store';
 import { useDocumentSync } from './app/theme/theme';
-import { AppShell, LibraryIcon, SettingsIcon, TheoryIcon, TunerIcon, type NavItem } from './ui';
+import { AppShell, DropZone, LibraryIcon, SettingsIcon, TheoryIcon, TunerIcon, type NavItem } from './ui';
 
 type Screen = ComponentType<{ params: RouteParams }>;
 
@@ -24,6 +25,9 @@ const screens: Record<RouteName, Screen> = {
   setup: lazy(() => import('./features/setup/SetupScreen').then((m) => ({ default: m.SetupScreen }))),
   devPitch: lazy(() => import('./features/dev-pitch/DevPitchScreen').then((m) => ({ default: m.DevPitchScreen }))),
 };
+
+/** Lazy: it carries the .mxl unzip code, which the first paint never needs (AD-10). */
+const ImportDialog = lazy(() => import('./features/library/ImportDialog').then((m) => ({ default: m.ImportDialog })));
 
 type NavDef = { id: 'library' | 'tuner' | 'theory' | 'settings'; labelKey: string; href: string; icon: ReactNode };
 
@@ -52,6 +56,8 @@ export function App() {
   const t = useT();
   const route = useRoute();
   const holdForSetup = useFirstRunRedirect(route);
+  const importOpen = useLibraryStore((s) => s.importRequest.open);
+  const onDrop = useCallback((file: File) => useLibraryStore.getState().openImport(file), []);
   if (!route) return null;
 
   const Screen = screens[route.name];
@@ -64,18 +70,26 @@ export function App() {
   }));
 
   return (
-    <AppShell
-      nav={route.hideNav ? null : { label: t('nav.label'), items }}
-      banners={
-        <>
-          <StorageNotice />
-          <UpdateBanner />
-        </>
-      }
-    >
-      <Suspense fallback={<p className="type-body-md">{t('app.loading')}</p>}>
-        {holdForSetup ? <p className="type-body-md">{t('app.loading')}</p> : <Screen params={route.params} />}
-      </Suspense>
-    </AppShell>
+    <>
+      <AppShell
+        nav={route.hideNav ? null : { label: t('nav.label'), items }}
+        banners={
+          <>
+            <StorageNotice />
+            <UpdateBanner />
+          </>
+        }
+      >
+        <Suspense fallback={<p className="type-body-md">{t('app.loading')}</p>}>
+          {holdForSetup ? <p className="type-body-md">{t('app.loading')}</p> : <Screen params={route.params} />}
+        </Suspense>
+      </AppShell>
+      <DropZone label={t('import.drop')} onFile={onDrop} />
+      {importOpen && (
+        <Suspense fallback={null}>
+          <ImportDialog />
+        </Suspense>
+      )}
+    </>
   );
 }

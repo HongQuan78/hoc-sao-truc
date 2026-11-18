@@ -1,9 +1,14 @@
 import { openDb } from '../../adapters/storage/db';
+import type { FlutePracticeDb } from '../../adapters/storage/db';
 import { createProfileRepo } from '../../adapters/storage/profile-repo';
+import { createScoreRepo } from '../../adapters/storage/score-repo';
 import { createSettingsRepo } from '../../adapters/storage/settings-repo';
 import { appError, type AppError } from '../../core/errors';
-import { DEFAULT_SETTINGS } from '../../core/schemas';
+import { DEFAULT_SETTINGS, starterScoreId } from '../../core/schemas';
+import { loadStarterSongs } from '../content/songs';
 import { recordErrorCode } from '../error-boundary/diagnostics';
+import { upsertStarter } from '../library/starters';
+import { useLibraryStore, type StarterInfo } from '../stores/library-store';
 import { useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useStorageStore } from '../stores/storage-store';
@@ -34,6 +39,7 @@ export async function bootStorage(dbName?: string): Promise<void> {
     report(opened.error);
     useSettingsStore.getState().hydrate(DEFAULT_SETTINGS);
     useProfileStore.getState().hydrate([]);
+    useLibraryStore.getState().hydrate([], {});
     return;
   }
   // The open succeeded, so any earlier "blocked" wait is over.
@@ -56,4 +62,25 @@ export async function bootStorage(dbName?: string): Promise<void> {
   if (settings.ok && list.length > 0 && !list.some((p) => p.id === activeProfileId)) {
     await useSettingsStore.getState().setActiveProfile(useProfileStore.getState().profiles[0].id);
   }
+
+  await bootLibrary(opened.value);
+}
+
+/**
+ * Upserts the starter songs whose contentVersion changed (AD-8, AD-9), then
+ * hydrates the library. A bad song file is reported and skipped; the app keeps running.
+ */
+async function bootLibrary(db: FlutePracticeDb): Promise<void> {
+  const { songs, errors } = await loadStarterSongs();
+  for (const e of errors) recordErrorCode(e.code);
+  const starters: Record<string, StarterInfo> = {};
+  for (const song of songs) {
+    const r = await upsertStarter(db, song);
+    if (!r.ok) recordErrorCode(r.error.code);
+    const { slug, difficulty, originKey, provisional } = song;
+    starters[starterScoreId(slug)] = { slug, difficulty, originKey, provisional };
+  }
+  const scores = await createScoreRepo(db).list();
+  if (!scores.ok) recordErrorCode(scores.error.code);
+  useLibraryStore.getState().hydrate(scores.ok ? scores.value : [], starters);
 }

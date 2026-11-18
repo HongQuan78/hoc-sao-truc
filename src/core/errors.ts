@@ -11,6 +11,10 @@ export const ERROR_CODES = [
   'mic.nodevice',
   'mic.unsupported',
   'audio.context',
+  'import.tooLarge',
+  'import.unsupported',
+  'import.badFile',
+  'import.noMelody',
   'app.unknown',
 ] as const;
 

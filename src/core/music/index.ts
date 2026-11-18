@@ -129,3 +129,5 @@ export const isAcceptableA4 = (hz: number): boolean => hz >= A4_MIN_HZ && hz <= 
 
 /** Clamps and rounds a stepper value into 438–445 Hz in 0.5 Hz steps. */
 export const clampA4 = (hz: number): number => Math.min(A4_MAX_HZ, Math.max(A4_MIN_HZ, roundToStep(hz)));
+
+export * from './range-check';

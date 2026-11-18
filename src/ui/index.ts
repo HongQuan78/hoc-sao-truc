@@ -9,3 +9,5 @@ export { NoteBadge, type NoteBadgeProps } from './NoteBadge';
 export { FEEDBACK_STYLE, type FeedbackKind, type FeedbackStyle, type FeedbackTone } from './feedback-style';
 export { BreathRibbon, type BreathRibbonProps } from './BreathRibbon';
 export { drawPitchTrail, PitchTrail, type DrawTrailOptions, type PitchTrailProps } from './PitchTrail';
+export { Dialog, type DialogProps } from './Dialog';
+export { DropZone, type DropZoneProps } from './DropZone';

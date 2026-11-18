@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { SCHEMA_V1 } from '../../adapters/storage/db';
 import { clearErrorCodes, recentErrorCodes } from '../error-boundary/diagnostics';
+import { useLibraryStore } from '../stores/library-store';
 import { useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useStorageStore } from '../stores/storage-store';
@@ -95,6 +96,28 @@ describe('bootStorage', () => {
     useProfileStore.setState({ profiles: [], loaded: false });
     await bootStorage('boot-test-6');
     expect(useProfileStore.getState().loaded).toBe(true);
+  });
+
+  it('hydrates an empty library when the database open fails', async () => {
+    const real = Dexie.dependencies.indexedDB;
+    Dexie.dependencies.indexedDB = {
+      ...real,
+      open: () => {
+        throw Object.assign(new Error('denied'), { name: 'SecurityError' });
+      },
+    } as IDBFactory;
+    useProfileStore.setState({ profiles: [], loaded: false });
+    useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
+    try {
+      await bootStorage('boot-test-8');
+    } finally {
+      Dexie.dependencies.indexedDB = real;
+    }
+    expect(useStorageStore.getState().db).toBeNull();
+    expect(useProfileStore.getState().loaded).toBe(true);
+    expect(useLibraryStore.getState().loaded).toBe(true);
+    expect(useLibraryStore.getState().scores).toEqual([]);
+    expect(useLibraryStore.getState().starters).toEqual({});
   });
 
   it('does not repair (or overwrite) Settings when the stored row failed validation', async () => {
