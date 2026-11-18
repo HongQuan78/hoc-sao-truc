@@ -2,42 +2,8 @@ import { useState } from 'react';
 import { engine } from '../../app/audio-engine';
 import { useT } from '../../app/i18n';
 import type { AppError } from '../../core/errors';
-import { detectBrowser, BROWSERS, type BrowserFamily } from './browser';
+import { MicDeniedHelp } from '../../app/mic';
 import { ErrorNotice } from '../../app/error-boundary';
-
-function DeniedSteps({ family }: { family: BrowserFamily }) {
-  const t = useT();
-  return (
-    <div className="stack" data-browser={family}>
-      <p className="type-title">{t(`setup.mic.denied.${family}.title`)}</p>
-      <ol className="setup__steps type-body-md">
-        <li>{t(`setup.mic.denied.${family}.one`)}</li>
-        <li>{t(`setup.mic.denied.${family}.two`)}</li>
-        <li>{t(`setup.mic.denied.${family}.three`)}</li>
-      </ol>
-    </div>
-  );
-}
-
-/** Browser-specific text steps for a denied mic (no screenshots); the detected browser first. */
-export function MicDeniedHelp() {
-  const t = useT();
-  const family = detectBrowser(typeof navigator === 'undefined' ? '' : navigator.userAgent);
-  return (
-    <div className="stack" data-testid="mic-denied-help">
-      <p className="type-body-md">{t('setup.mic.denied.intro')}</p>
-      <DeniedSteps family={family} />
-      <details>
-        <summary className="type-label">{t('setup.mic.denied.other')}</summary>
-        <div className="stack">
-          {BROWSERS.filter((b) => b !== family).map((b) => (
-            <DeniedSteps key={b} family={b} />
-          ))}
-        </div>
-      </details>
-    </div>
-  );
-}
 
 /**
  * Step 2: the mic. The AudioContext is created inside the "Bật micro" tap,

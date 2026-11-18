@@ -7,3 +7,5 @@ export { BackIcon, CloseIcon, LibraryIcon, SettingsIcon, TheoryIcon, TunerIcon }
 export { FingeringDiagram, type FingeringDiagramProps } from './FingeringDiagram';
 export { NoteBadge, type NoteBadgeProps } from './NoteBadge';
 export { FEEDBACK_STYLE, type FeedbackKind, type FeedbackStyle, type FeedbackTone } from './feedback-style';
+export { BreathRibbon, type BreathRibbonProps } from './BreathRibbon';
+export { drawPitchTrail, PitchTrail, type DrawTrailOptions, type PitchTrailProps } from './PitchTrail';

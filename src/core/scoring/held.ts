@@ -24,6 +24,14 @@ export type HeldSignal = 'silence' | 'air' | 'far' | 'near' | 'in' | 'wrong' | '
 export const AIR_RMS_FACTOR = 1.5;
 export const AIR_MAX_CLARITY = 0.7;
 
+/**
+ * "Only air, no tone" (EXPERIENCE.md): an unvoiced frame that is loud
+ * (rms ≥ 1.5 × gate) but unclear (clarity ≤ 0.7). The one definition, shared
+ * by the held evaluator and the Tuner.
+ */
+export const isAir = (frame: Pick<PitchFrame, 'midi' | 'rms' | 'clarity'>, gateRms: number): boolean =>
+  frame.midi === null && frame.rms >= AIR_RMS_FACTOR * gateRms && frame.clarity <= AIR_MAX_CLARITY;
+
 export type HeldOptions = {
   target: HeldTarget;
   config: Pick<ScoringConfigSnapshot, 'rightNoteCents' | 'zones' | 'heldMinMs'>;
@@ -89,7 +97,7 @@ export function evaluateHeld(state: HeldState, frame: PitchFrame, opts: HeldOpti
   }
 
   if (frame.midi === null) {
-    const air = frame.rms >= AIR_RMS_FACTOR * opts.gateRms && frame.clarity <= AIR_MAX_CLARITY;
+    const air = isAir(frame, opts.gateRms);
     const lastSoundT = air ? frame.t : state.lastSoundT;
     return {
       state: { firstT, lastSoundT, candidate: keep(state.candidate, frame.t), result: null },

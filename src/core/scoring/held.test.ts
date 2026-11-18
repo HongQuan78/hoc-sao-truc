@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PitchFrame } from '../pitch';
 import { DEFAULT_SCORING_CONFIG } from './config';
-import { evaluateHeld, initialHeldState, type HeldOptions, type HeldStep } from './held';
+import { evaluateHeld, initialHeldState, isAir, type HeldOptions, type HeldStep } from './held';
 
 const HOP_S = 512 / 48000; // ~10.7 ms between frames
 
@@ -83,6 +83,13 @@ describe('evaluateHeld (AD-6)', () => {
     expect(air.signal).toBe('air');
     expect(notAir.signal).toBe('silence');
     expect(soft.signal).toBe('silence');
+  });
+
+  it('isAir is the single air predicate (edges inclusive, never on a voiced frame)', () => {
+    expect(isAir(quiet(0, 0.015, 0.7), 0.01)).toBe(true);
+    expect(isAir(quiet(0, 0.0149, 0.7), 0.01)).toBe(false);
+    expect(isAir(quiet(0, 0.02, 0.71), 0.01)).toBe(false);
+    expect(isAir({ ...voiced(0, 74), clarity: 0.5 }, 0.01)).toBe(false);
   });
 
   it('counts silence since the last voiced or air frame', () => {
