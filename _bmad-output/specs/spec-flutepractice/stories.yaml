@@ -1,0 +1,94 @@
+- id: "1"
+  title: App shell, tooling, CI and offline PWA foundation
+  description: >-
+    Scaffold the ARCHITECTURE-SPINE.md structural seed (create-vite react-ts, pinned stack, layer folders) with git, CI (typecheck, boundaries and no-literals lint, Vitest, build), hash routes, Gió Trúc tokens with Ngày/Đêm themes, VI/EN catalogs, versioned Dexie db per data-model.md, and a prompt-update installable PWA (CAP-14 foundation, AD-10, AD-15).
+    Navigation follows EXPERIENCE.md Information Architecture (rail on desktop, bottom bar on phone); pick the static HTTPS host and preview deploys here.
+  spec_checkpoint: true
+- id: "2"
+  title: Audio engine and pitch detection with accuracy and latency harness
+  description: >-
+    Build the single AudioEngine and PitchFrame contract (spine AD-2, AD-3) running the pitch-and-scoring.md pipeline as a UI-free module (CAP-2 core).
+    Ship a harness proving ±5c accuracy on synthetic tones and blow-to-display latency under 100 ms.
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    Start from the pitch detection in
+    _bmad-output/planning-artifacts/ux-designs/ux-FlutePractice-2026-11-17/mockups/prototype.html
+    (McLeod, noise gate, 5-frame median) and port it into an AudioWorklet; switch to the pitchy library only if it measures better.
+    After this story, the human tests on a real sáo trúc before continuing.
+- id: "3"
+  title: First-run setup, flute profiles and A4 calibration
+  description: >-
+    Deliver CAP-1 (tông, hole count, mic permission, test note, optional A4 calibration) and flute-profile management from CAP-13, with A4 and the active profile owned as in data-model.md (spine AD-4).
+    The fingering chart is a schema-validated content file holding the placeholder chart until the real one arrives (AD-9).
+- id: "4"
+  title: Tuner screen
+  description: >-
+    Build the standalone Tuner per CAP-2: note card, breath ribbon zones, pitch trail, noise-gate states, A4 and tông selectors writing to the active profile.
+    Visuals per DESIGN.md Components, states and live-region rules per EXPERIENCE.md.
+  invoke_dev_with: >-
+    Reuse the Tuner UI behaviour from the prototype at
+    _bmad-output/planning-artifacts/ux-designs/ux-FlutePractice-2026-11-17/mockups/prototype.html as a reference; spines win on conflict.
+- id: "5"
+  title: MusicXML import, score parsing, Library with starter songs, range check
+  description: >-
+    Deliver CAP-3 (import up to 5 MB with typed errors, local Library, precached starter dân ca) and CAP-5 (out-of-range flagging with a transpose offer), on the core MusicXML parse, transpose and NoteKey derivation with golden fixtures (spine AD-5, AD-13).
+    Includes the full-window drop zone and the Import dialog per EXPERIENCE.md.
+- id: "6"
+  title: Sheet view with note names and fingering diagrams
+  description: >-
+    Render scores per CAP-6 at sounding pitch, with a name under every note in the configured style and toggleable fingering diagrams and names, injected as lyrics into the render copy only.
+    The OSMD renderer's NoteKey mapping must pass the story 5 golden fixtures (spine AD-13).
+- id: "7"
+  title: Playback with cursor, tempo, metronome and A–B loop
+  description: >-
+    Deliver CAP-7 on the transport as the only clock and position owner (spine AD-7): flute-sample playback, cursor with autoscroll, tempo 25–150% without pitch change, metronome with count-in, A–B loop, tap-to-jump.
+    Transport bar and shortcuts per EXPERIENCE.md; choose a licensed flute sample set that fits the precache budget.
+- id: "8"
+  title: Wait mode practice with live note colouring
+  description: >-
+    Deliver CAP-8 through the held practice session and evaluator (spine AD-6, AD-14): the cursor holds until the target is within 50c, notes are coloured with glyphs, and octave errors are reported separately.
+    Includes the per-bar "Thử chậm hơn?" chip rule from EXPERIENCE.md State Patterns.
+  spec_checkpoint: true
+- id: "9"
+  title: Results, practice history and drill loop
+  description: >-
+    Deliver CAP-10 for Wait mode: Results metrics as defined in pitch-and-scoring.md, most-missed bars with one-tap "Luyện lại" A–B loop, and per-song history stored per the run rules in data-model.md.
+    This completes the first cut (stories 1–9).
+  done_checkpoint: true
+- id: "10"
+  title: Tempo mode and latency calibration
+  description: >-
+    Deliver CAP-9 (score runs at tempo, live colouring in all four categories, on-time % in Results) with mic and tap latency offsets and tap calibration from CAP-13.
+    Includes the headphone hint for playback leaking into the mic.
+- id: "11"
+  title: MIDI import (experimental)
+  description: >-
+    Deliver CAP-4: melody track pick, quantisation preview, key and time-signature guess and fix, conversion to internal MusicXML behind the isolated MIDI converter, and an off-grid warning.
+    Songs carry the "Thử nghiệm" marker.
+- id: "12"
+  title: Nhạc lý lesson player and first lesson
+  description: >-
+    Build Theory home and the Lesson player for CAP-12 with all four exercise types on the shared practice sessions, schema-validated lesson content, mic fallback and saved progress, shipping the "Mi, Fa, Sol" lesson.
+    Behaviour per EXPERIENCE.md Theory rows and Flow 4.
+  spec_checkpoint: true
+- id: "13"
+  title: Remaining Nhạc lý lessons
+  description: >-
+    Add the remaining MVP lessons from the EXPERIENCE.md "Nhạc lý — MVP Lesson Slice" table as content on the story 12 player.
+    Lesson text needs review by a sáo trúc teacher (open question).
+- id: "14"
+  title: '"Vì sao?" hints with lesson links'
+  description: >-
+    Deliver CAP-11: tapping a non-green note shows the heard note vs the target, a fingering comparison, one tip and a "Học thêm" link resolved through hints.json topics (spine AD-9).
+    Results also links low on-time scores to the rhythm lesson.
+- id: "15"
+  title: Remaining settings
+  description: >-
+    Complete CAP-13: note naming options, noise gate, large-text mode, xưng hô form of address applied across strings, plus theme and language persistence.
+- id: "16"
+  title: End-to-end success-signal check
+  description: >-
+    Verify the SPEC success signal on desktop Chrome and iPad Safari, including home-screen install and a repeat with the network off (CAP-14), and fix blocking gaps.
+    Decide here whether JSON export and import of library and history enters the MVP (open question).
+  done_checkpoint: true

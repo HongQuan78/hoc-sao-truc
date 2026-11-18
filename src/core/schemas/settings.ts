@@ -1,0 +1,75 @@
+import { bool, nonEmptyStr, nullable, num, oneOf, shape, validator } from './validate';
+
+export type ThemeSetting = 'system' | 'light' | 'dark';
+export type Language = 'vi' | 'en';
+/** Form of address (xưng hô). Stored as a token; rendered via `t('address.<value>')`. */
+export type Address = 'ban' | 'anh' | 'chi' | 'bac' | 'em';
+
+export type NamingSettings = {
+  style: 'solfege' | 'letter';
+  octaveNumbers: boolean;
+  accidentals: 'sharp' | 'flat';
+  fingeringNames: boolean;
+  holeDiagram: boolean;
+};
+
+export type DeviceSettings = {
+  /** Null until calibrated; then the default is outputLatency + baseLatency (AD-7). */
+  micOffsetMs: number | null;
+  tapOffsetMs: number;
+};
+
+export const SETTINGS_ID = 'settings';
+
+/** Single record (CAP-13). Sole owner of naming options and the active profile (AD-4). */
+export type Settings = {
+  id: typeof SETTINGS_ID;
+  activeProfileId: string | null;
+  naming: NamingSettings;
+  theme: ThemeSetting;
+  language: Language;
+  largeText: boolean;
+  address: Address;
+  noiseGateRms: number;
+  /** Per-device; excluded from future sync (AD-8). */
+  device: DeviceSettings;
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  id: SETTINGS_ID,
+  activeProfileId: null,
+  naming: {
+    style: 'solfege',
+    octaveNumbers: false,
+    accidentals: 'sharp',
+    fingeringNames: false,
+    holeDiagram: true,
+  },
+  theme: 'system',
+  language: 'vi',
+  largeText: false,
+  address: 'ban',
+  noiseGateRms: 0.01,
+  device: { micOffsetMs: null, tapOffsetMs: 0 },
+};
+
+export const validateSettings = validator<Settings>(
+  'Settings',
+  shape({
+    id: oneOf(SETTINGS_ID),
+    activeProfileId: nullable(nonEmptyStr),
+    naming: shape({
+      style: oneOf('solfege', 'letter'),
+      octaveNumbers: bool,
+      accidentals: oneOf('sharp', 'flat'),
+      fingeringNames: bool,
+      holeDiagram: bool,
+    }),
+    theme: oneOf('system', 'light', 'dark'),
+    language: oneOf('vi', 'en'),
+    largeText: bool,
+    address: oneOf('ban', 'anh', 'chi', 'bac', 'em'),
+    noiseGateRms: num,
+    device: shape({ micOffsetMs: nullable(num), tapOffsetMs: num }),
+  }),
+);

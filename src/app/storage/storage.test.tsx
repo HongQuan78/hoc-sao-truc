@@ -1,0 +1,72 @@
+import 'fake-indexeddb/auto';
+import { act, render, screen } from '@testing-library/react';
+import Dexie from 'dexie';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SETTINGS } from '../../core/schemas';
+import { SCHEMA_V1 } from '../../adapters/storage/db';
+import { clearErrorCodes, recentErrorCodes } from '../error-boundary/diagnostics';
+import { useSettingsStore } from '../stores/settings-store';
+import { useStorageStore } from '../stores/storage-store';
+import { bootStorage } from './boot';
+import { StorageNotice } from './StorageNotice';
+
+afterEach(() => {
+  useStorageStore.getState().db?.close();
+  useStorageStore.setState({ db: null, issue: null });
+  clearErrorCodes();
+});
+
+describe('bootStorage', () => {
+  it('opens the DB and hydrates default settings', async () => {
+    await bootStorage('boot-test-1');
+    expect(useStorageStore.getState().db?.verno).toBe(1);
+    expect(useSettingsStore.getState().loaded).toBe(true);
+    expect(useSettingsStore.getState().settings.language).toBe('vi');
+  });
+
+  it('a newer tab triggers an i18n reload prompt instead of a crash', async () => {
+    await bootStorage('boot-test-2');
+    render(<StorageNotice />);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    const newer = new Dexie('boot-test-2');
+    newer.version(2).stores({ ...SCHEMA_V1, Extra: 'id' });
+    await act(async () => {
+      await newer.open();
+    });
+    newer.close();
+
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.getByText('Tải lại trang')).toBeTruthy();
+    expect(recentErrorCodes()).toContain('storage.blocked');
+    expect(useStorageStore.getState().db).toBeNull();
+  });
+
+  it('clears the blocked prompt once the blocking tab lets go', async () => {
+    const raw = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('boot-test-3', 1);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const booting = bootStorage('boot-test-3');
+    await vi.waitFor(() => expect(useStorageStore.getState().issue?.code).toBe('storage.blocked'));
+    raw.close();
+    await booting;
+    expect(useStorageStore.getState().issue).toBeNull();
+    expect(useStorageStore.getState().db?.verno).toBe(1);
+  });
+
+  it('falls back to default settings when the stored row is invalid', async () => {
+    const seed = new Dexie('boot-test-4');
+    seed.version(1).stores(SCHEMA_V1);
+    await seed.table('Settings').put({ ...DEFAULT_SETTINGS, language: 'fr' });
+    seed.close();
+    useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
+
+    await bootStorage('boot-test-4');
+
+    expect(useSettingsStore.getState().loaded).toBe(true);
+    expect(useSettingsStore.getState().settings).toEqual(DEFAULT_SETTINGS);
+    expect(recentErrorCodes()).toContain('content.schema');
+  });
+});

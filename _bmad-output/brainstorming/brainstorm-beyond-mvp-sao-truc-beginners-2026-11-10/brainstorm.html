@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From Hiss to Tone</title>
+<meta name="description" content="Keepsake of a brainstorming session: features beyond the MVP for beginners teaching themselves sáo trúc, the Vietnamese bamboo flute.">
+<style>
+:root{
+  --paper:#f4ecdc; --paper-2:#ebe0c8; --card:#fbf6ea; --ink:#2a2118; --ink-soft:#5d5143; --ink-faint:#8f826f;
+  --bamboo:#c39a48; --bamboo-hi:#e3c27a; --bamboo-lo:#8a6526; --node:#6e4f1c;
+  --seal:#b23a2c; --seal-soft:#f1d6cf; --leaf:#55703a; --leaf-soft:#dde6cc;
+  --hole:#2a1d10; --line:rgba(42,33,24,.16); --shadow:0 1px 0 rgba(42,33,24,.06),0 8px 24px -14px rgba(42,33,24,.35);
+  --amp:#211c17; --amp-ink:#f2e6cf; --amp-glow:#f0a640;
+  --serif: "Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif;
+  --sans: system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono: ui-monospace,"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#16130f; --paper-2:#1e1914; --card:#231d17; --ink:#efe5d1; --ink-soft:#c3b59d; --ink-faint:#8d806b;
+    --bamboo:#b88f3f; --bamboo-hi:#d8b56b; --bamboo-lo:#6f511d; --node:#4e3812;
+    --seal:#e0644f; --seal-soft:#3a1d18; --leaf:#9cbb78; --leaf-soft:#232c1a;
+    --hole:#0b0806; --line:rgba(239,229,209,.14); --shadow:0 1px 0 rgba(0,0,0,.3),0 10px 26px -14px rgba(0,0,0,.8);
+    --amp:#0f0c0a; --amp-ink:#f2e6cf; --amp-glow:#ffb54d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#16130f; --paper-2:#1e1914; --card:#231d17; --ink:#efe5d1; --ink-soft:#c3b59d; --ink-faint:#8d806b;
+  --bamboo:#b88f3f; --bamboo-hi:#d8b56b; --bamboo-lo:#6f511d; --node:#4e3812;
+  --seal:#e0644f; --seal-soft:#3a1d18; --leaf:#9cbb78; --leaf-soft:#232c1a;
+  --hole:#0b0806; --line:rgba(239,229,209,.14); --shadow:0 1px 0 rgba(0,0,0,.3),0 10px 26px -14px rgba(0,0,0,.8);
+  --amp:#0f0c0a; --amp-ink:#f2e6cf; --amp-glow:#ffb54d;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:96px}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.55;
+  background-image:radial-gradient(circle at 20% 10%,rgba(195,154,72,.08),transparent 40%),radial-gradient(circle at 85% 60%,rgba(85,112,58,.06),transparent 45%);
+  padding-bottom:56px;overflow-x:hidden}
+h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.15;margin:0}
+p{margin:0}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+em.vi,.vi{font-style:italic}
+
+/* ---------- FLUTE NAV ---------- */
+.flutebar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--paper) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.flutebar .wrap{display:flex;align-items:center;gap:14px;padding-top:10px;padding-bottom:8px}
+.flute{position:relative;flex:1;height:30px;border-radius:15px 6px 6px 15px;
+  background:linear-gradient(180deg,var(--bamboo-hi) 0%,var(--bamboo) 45%,var(--bamboo-lo) 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.18),0 2px 6px -3px rgba(0,0,0,.4)}
+.flute .node{position:absolute;top:0;bottom:0;width:3px;background:var(--node);opacity:.55;border-radius:2px}
+.flute .cord{position:absolute;top:-1px;bottom:-1px;width:10px;background:repeating-linear-gradient(90deg,var(--seal) 0 2px,transparent 2px 4px);opacity:.8}
+.hole{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--hole);
+  box-shadow:inset 0 2px 2px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.35);transition:transform .2s, box-shadow .2s;display:block}
+.hole.blow{width:16px;height:12px;margin:-6px 0 0 -8px;border-radius:50%/60%}
+.hole::after{content:"";position:absolute;inset:-9px}
+.hole:hover,.hole:focus-visible{transform:scale(1.25);outline:none;box-shadow:0 0 0 3px var(--paper),0 0 0 5px var(--seal)}
+.hole.on{box-shadow:inset 0 0 0 4px var(--seal),0 0 0 3px color-mix(in srgb,var(--seal) 35%,transparent)}
+.hole.seen{background:color-mix(in srgb,var(--hole) 70%,var(--seal))}
+.endsound{position:absolute;right:-30px;top:50%;transform:translateY(-50%);width:26px;height:26px;display:grid;place-items:center;color:var(--ink-soft)}
+.endsound svg{width:26px;height:26px}
+.endsound.on{color:var(--seal)}
+.navlabel{width:150px;font-size:12px;color:var(--ink-soft);text-align:right;line-height:1.2;margin-left:30px}
+.navlabel b{display:block;color:var(--ink);font-family:var(--serif);font-size:14px}
+@media (max-width:640px){.navlabel{width:96px;font-size:11px}.navlabel b{font-size:13px}}
+
+/* ---------- WAVE STRIP ---------- */
+.wavestrip{position:fixed;left:0;right:0;bottom:0;height:46px;z-index:20;background:color-mix(in srgb,var(--paper) 92%,transparent);border-top:1px solid var(--line);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.wavestrip canvas{width:100%;height:100%;display:block}
+.wavestrip .tag{position:absolute;left:16px;top:50%;transform:translateY(-50%);font:600 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;background:var(--paper);padding:5px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink-soft)}
+.wavestrip .tag i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--seal);margin-right:6px;vertical-align:-1px}
+
+/* ---------- HERO ---------- */
+.hero{padding:56px 0 32px;position:relative}
+.kicker{font:600 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--seal)}
+.hero h1{font-size:clamp(40px,8vw,84px);letter-spacing:-.02em;margin:14px 0 10px}
+.hero h1 span{color:var(--bamboo-lo)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hero h1 span{color:var(--bamboo-hi)}}
+:root[data-theme="dark"] .hero h1 span{color:var(--bamboo-hi)}
+.hero .lede{font-family:var(--serif);font-size:clamp(18px,2.4vw,23px);max-width:720px;color:var(--ink-soft)}
+.heroWave{margin:30px 0 8px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--shadow);overflow:hidden}
+.heroWave canvas{display:block;width:100%;height:150px}
+.heroWave .scale{display:flex;justify-content:space-between;padding:8px 14px 10px;font:12px/1.2 var(--mono);color:var(--ink-faint);border-top:1px dashed var(--line)}
+.heroWave .scale b{color:var(--ink)}
+.facts{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:22px;font-size:14px;color:var(--ink-soft)}
+.facts b{font-family:var(--serif);font-size:26px;color:var(--ink);display:block;line-height:1}
+
+/* ---------- WALL (prologue) ---------- */
+.wall{margin:40px 0 10px;display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center;padding:26px;border-radius:18px;background:var(--paper-2);border:1px solid var(--line)}
+.seal{display:inline-grid;place-items:center;width:78px;height:78px;border:3px solid var(--seal);color:var(--seal);border-radius:10px;font:700 12px/1.1 var(--serif);text-align:center;transform:rotate(-6deg);padding:6px;letter-spacing:.02em;text-transform:uppercase;background:color-mix(in srgb,var(--seal-soft) 60%,transparent)}
+.wall blockquote{margin:0;font-family:var(--serif);font-size:clamp(20px,3vw,28px);line-height:1.3}
+.wall .src{margin-top:10px;font-size:14px;color:var(--ink-soft)}
+@media (max-width:560px){.wall{grid-template-columns:1fr;padding:20px}}
+
+/* ---------- SECTIONS ---------- */
+section.tech{padding:64px 0 24px;position:relative}
+.tech-head{display:grid;grid-template-columns:64px 1fr;gap:18px;align-items:start;margin-bottom:28px}
+.holeNum{width:56px;height:56px;border-radius:50%;background:var(--hole);color:var(--bamboo-hi);display:grid;place-items:center;font:700 20px var(--serif);box-shadow:inset 0 4px 6px rgba(0,0,0,.6),0 0 0 6px var(--bamboo),0 0 0 7px var(--bamboo-lo)}
+.tech-head h2{font-size:clamp(28px,4.4vw,44px)}
+.tech-head .sub{color:var(--ink-soft);margin-top:6px;max-width:680px}
+.count{font:600 12px var(--mono);color:var(--ink-faint);letter-spacing:.08em;text-transform:uppercase;margin-top:8px}
+@media (max-width:560px){.tech-head{grid-template-columns:1fr}.holeNum{width:46px;height:46px;font-size:17px}}
+
+.credit-user{display:inline-flex;align-items:center;gap:6px;font:700 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--seal);border:1.5px solid var(--seal);padding:4px 7px;border-radius:4px;transform:rotate(-2deg);background:var(--seal-soft)}
+
+/* 1 · Persona journey */
+.cast{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 30px}
+.persona{flex:1 1 170px;padding:14px 14px 12px;border-radius:14px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);position:relative}
+.persona .face{width:44px;height:44px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;margin-bottom:8px}
+.persona .face svg{width:30px;height:30px}
+.persona h3{font-size:17px}
+.persona.user{border-color:var(--seal);background:linear-gradient(var(--card),var(--card)) padding-box}
+.persona .credit-user{position:absolute;top:10px;right:10px}
+.trail{position:relative;padding-left:34px}
+.trail::before{content:"";position:absolute;left:12px;top:6px;bottom:6px;border-left:3px dotted var(--bamboo)}
+.station{position:relative;margin-bottom:26px}
+.station>h3{font-size:21px;margin-bottom:12px}
+.station>h3::before{content:"";position:absolute;left:-30px;top:4px;width:18px;height:18px;border-radius:50%;background:var(--paper);border:4px solid var(--bamboo-lo)}
+.stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.stop{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:15px}
+.stop b{font-family:var(--serif);font-size:16px;display:block;margin-bottom:2px}
+.stop.user{border:2px solid var(--seal);position:relative;padding-top:30px}
+.stop.user .credit-user{position:absolute;top:8px;left:12px}
+.stop .note{display:block;margin-top:6px;font-size:12px;color:var(--ink-faint);font-family:var(--mono)}
+
+/* 2 · Indigenous wisdom: thầy's notebook */
+.notebook{background:
+  repeating-linear-gradient(180deg,transparent 0 31px,var(--line) 31px 32px),var(--card);
+  border-radius:6px 18px 18px 6px;border:1px solid var(--line);box-shadow:var(--shadow);padding:28px 26px 20px 56px;position:relative}
+.notebook::before{content:"";position:absolute;left:34px;top:0;bottom:0;border-left:2px solid color-mix(in srgb,var(--seal) 50%,transparent)}
+.leaf{margin-bottom:24px}
+.leaf h3{font-size:19px;color:var(--leaf);margin-bottom:8px;font-style:italic}
+.echo{display:grid;gap:8px}
+.echo p{max-width:86%;padding:8px 12px;border-radius:12px;font-size:15px;line-height:1.5}
+.echo p:nth-child(odd){background:var(--leaf-soft);justify-self:start;border-bottom-left-radius:3px}
+.echo p:nth-child(even){background:var(--paper-2);justify-self:end;border-bottom-right-radius:3px}
+.echo p b{font-family:var(--serif)}
+.orn{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 12px}
+.orn div{text-align:center;padding:10px 6px 8px;border:1px dashed var(--line);border-radius:10px;font-size:13px;color:var(--ink-soft)}
+.orn svg{width:100%;height:38px;display:block;margin-bottom:4px}
+.orn strong{display:block;font-family:var(--serif);font-size:18px;color:var(--ink);font-style:italic}
+@media (max-width:560px){.notebook{padding:22px 14px 14px 36px}.notebook::before{left:22px}.echo p{max-width:100%}}
+
+/* 3 · Anti-solution */
+.flipbar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.btn{font:600 14px var(--sans);border:1.5px solid var(--ink);background:transparent;color:var(--ink);padding:8px 14px;border-radius:999px;cursor:pointer}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.pairs{display:grid;gap:10px}
+.pair{display:grid;grid-template-columns:1fr 44px 1fr;align-items:stretch;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.sab{padding:12px 14px;background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--seal) 7%,transparent) 0 8px,transparent 8px 16px);color:var(--ink-soft);font-size:15px;transition:opacity .4s, filter .4s}
+.sab small,.inv small{display:block;font:700 10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-bottom:5px}
+.sab small{color:var(--seal)}
+.sab span{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--seal) 70%,transparent);text-decoration-thickness:2px}
+.arrow{display:grid;place-items:center;background:var(--paper-2);color:var(--ink-faint);font-size:20px}
+.inv{padding:12px 14px;font-size:15px}
+.inv small{color:var(--leaf)}
+.pairs.inverted .sab{opacity:.35;filter:blur(.6px)}
+.pairs.sabotaged .inv{opacity:.25}
+@media (max-width:640px){.pair{grid-template-columns:1fr}.arrow{height:26px;font-size:16px;transform:rotate(90deg);width:26px;margin:0 auto;background:none}}
+
+/* 4 · Pirate code */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.chip{font:600 12px var(--mono);border:1px solid var(--line);background:var(--card);color:var(--ink-soft);padding:5px 9px;border-radius:999px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.loot{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px 14px}
+.booty{position:relative;background:var(--card);border:1.5px dashed var(--bamboo-lo);border-radius:10px;padding:30px 14px 14px;font-size:15px;transition:opacity .25s,transform .25s}
+.booty.dim{opacity:.18;transform:scale(.97)}
+.tagx{position:absolute;top:-11px;left:12px;display:inline-flex;align-items:center;gap:6px;background:var(--ink);color:var(--paper);font:700 11px/1 var(--mono);padding:6px 10px 6px 16px;border-radius:3px 12px 12px 3px;letter-spacing:.03em}
+.tagx::before{content:"";position:absolute;left:5px;top:50%;width:5px;height:5px;margin-top:-2.5px;border-radius:50%;background:var(--paper)}
+.tagx em{font-style:normal;opacity:.65;font-weight:400}
+
+/* 5 · Crank to 11 */
+.amp{background:var(--amp);color:var(--amp-ink);border-radius:20px;padding:26px 22px;box-shadow:inset 0 0 0 2px #3a3128, 0 18px 40px -20px rgba(0,0,0,.7);position:relative;
+  background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 2px,transparent 2px 5px)}
+.ampTop{display:flex;gap:24px;align-items:center;flex-wrap:wrap;margin-bottom:22px}
+.knob{width:120px;height:120px;position:relative;flex:none}
+.knob svg{width:100%;height:100%}
+.knob #needle{transform-origin:60px 60px;transition:transform 1.4s cubic-bezier(.2,1.4,.4,1)}
+.ampTop p{max-width:520px;color:#cdbfa6;font-size:15px}
+.ampTop h3{font-size:22px;color:var(--amp-ink);margin-bottom:4px}
+.fx{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.fx div{border:1px solid #3d342b;border-radius:10px;padding:11px 12px 12px;font-size:14.5px;background:rgba(255,255,255,.02);position:relative}
+.fx div i{font:700 11px var(--mono);color:var(--amp-glow);font-style:normal;display:block;margin-bottom:4px;letter-spacing:.08em}
+.fx div i::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amp-glow);box-shadow:0 0 8px var(--amp-glow);margin-right:6px;vertical-align:0}
+.fx .steal{display:block;margin-top:7px;font-size:12.5px;color:#9fd18a;border-top:1px dashed #3d342b;padding-top:6px}
+
+/* 6 · Ritual */
+.lanterns{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}
+.lantern{position:relative;padding:34px 18px 20px;border-radius:40px 40px 22px 22px;background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--seal) 18%,var(--card)),var(--card) 70%);border:1.5px solid color-mix(in srgb,var(--seal) 45%,transparent);box-shadow:var(--shadow)}
+.lantern::before{content:"";position:absolute;top:-18px;left:50%;width:2px;height:18px;background:var(--ink-faint)}
+.lantern::after{content:"";position:absolute;top:-4px;left:calc(50% - 22px);width:44px;height:8px;border-radius:4px;background:var(--bamboo-lo)}
+.lantern h3{text-align:center;font-size:20px;margin-bottom:4px}
+.lantern .when{text-align:center;font:12px var(--mono);color:var(--ink-faint);margin-bottom:14px;text-transform:uppercase;letter-spacing:.08em}
+.rite{padding:10px 0;border-top:1px dashed var(--line);font-size:15px}
+.rite b{font-family:var(--serif);font-size:16px;color:var(--seal);display:block}
+
+/* ---------- SYNTHESIS ---------- */
+.synth{margin-top:56px;padding:72px 0 40px;background:linear-gradient(180deg,transparent,var(--paper-2) 120px);border-top:1px solid var(--line)}
+.synth .tech-head .holeNum{background:var(--seal);color:#fff;box-shadow:0 0 0 6px var(--paper),0 0 0 8px var(--seal)}
+.gap{font-family:var(--serif);font-size:clamp(22px,3.4vw,34px);line-height:1.25;max-width:880px;margin:0 0 10px}
+.gap mark{background:linear-gradient(transparent 60%,color-mix(in srgb,var(--seal) 30%,transparent) 60%);color:inherit}
+.gapsrc{color:var(--ink-soft);font-size:14px;margin-bottom:40px}
+.cleanWave{margin:0 0 30px}
+.cleanWave svg{width:100%;height:120px;display:block}
+.themes{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:-10px}
+.theme{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 14px;box-shadow:var(--shadow);position:relative}
+.theme .L{width:38px;height:38px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font:700 18px var(--serif);margin-bottom:10px}
+.theme h3{font-size:18px;margin-bottom:8px}
+.theme p{font-size:14px;color:var(--ink-soft)}
+.theme ul{margin:8px 0 0;padding-left:16px;font-size:13.5px}
+.theme ul li{margin:2px 0}
+@media (max-width:980px){.themes{grid-template-columns:repeat(2,1fr)}.theme:last-child{grid-column:1/-1}}
+@media (max-width:560px){.themes{grid-template-columns:1fr}}
+h3.minor{font-size:24px;margin:52px 0 16px}
+.links{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.link{background:var(--card);border-radius:16px;border:1px solid var(--line);padding:18px;box-shadow:var(--shadow)}
+.link svg{width:100%;height:auto;display:block;margin-bottom:12px}
+.link p{font-size:15px}
+.link svg text{font-family:var(--sans);fill:var(--ink)}
+@media (max-width:760px){.links{grid-template-columns:1fr}}
+.order{position:relative;margin-top:10px}
+.bigflute{position:relative;height:64px;border-radius:32px 10px 10px 32px;background:linear-gradient(180deg,var(--bamboo-hi),var(--bamboo) 45%,var(--bamboo-lo));box-shadow:inset 0 -4px 6px rgba(0,0,0,.2),0 10px 24px -14px rgba(0,0,0,.6);margin:0 12px}
+.bigflute .bh{position:absolute;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--hole);color:var(--bamboo-hi);display:grid;place-items:center;font:700 15px var(--serif);box-shadow:inset 0 3px 5px rgba(0,0,0,.7)}
+.bigflute .bh.later{background:transparent;border:2.5px dashed var(--hole);color:var(--hole);box-shadow:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .bigflute .bh.later{border-color:#140e08;color:#140e08}}
+.bigflute .nd{position:absolute;top:0;bottom:0;width:4px;background:var(--node);opacity:.5}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:22px;counter-reset:s}
+.step{border-top:4px solid var(--ink);padding-top:10px}
+.step .n{font:700 34px/1 var(--serif);color:var(--seal)}
+.step h4{font-family:var(--serif);font-size:18px;margin:6px 0 4px}
+.step p{font-size:14px;color:var(--ink-soft)}
+.step.later{border-top-style:dashed;border-top-color:var(--ink-faint)}
+.step.later .n{color:var(--ink-faint)}
+@media (max-width:860px){.steps{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){.steps{grid-template-columns:1fr}.bigflute{height:50px}.bigflute .bh{width:28px;height:28px;margin:-14px 0 0 -14px;font-size:13px}}
+
+/* colophon */
+.colophon{margin:60px 0 20px;padding:22px;border:1px dashed var(--line);border-radius:14px;font-size:14px;color:var(--ink-soft);display:grid;gap:8px}
+.colophon b{color:var(--ink)}
+.themeToggle{position:fixed;right:12px;bottom:56px;z-index:21;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-size:16px;box-shadow:var(--shadow)}
+
+.reveal{opacity:0;transform:translateY(14px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion: reduce){.reveal{opacity:1;transform:none;transition:none}}
+</style>
+</head>
+<body>
+
+<nav class="flutebar" aria-label="Sections, one per flute hole">
+  <div class="wrap">
+    <div class="flute" id="flute">
+      <span class="cord" style="left:3%"></span>
+      <span class="node" style="left:22%"></span>
+      <span class="node" style="left:52%"></span>
+      <span class="node" style="left:96%"></span>
+      <a class="hole blow" href="#wall" data-label="The first wall" data-sub="blow hole" style="left:12%" aria-label="The first wall (blow hole)"></a>
+      <a class="hole" href="#persona" data-label="Persona Journey" data-sub="hole 1" style="left:38%" aria-label="Hole 1: Persona Journey"></a>
+      <a class="hole" href="#wisdom" data-label="Indigenous Wisdom" data-sub="hole 2" style="left:46.5%" aria-label="Hole 2: Indigenous Wisdom"></a>
+      <a class="hole" href="#anti" data-label="Anti-Solution" data-sub="hole 3" style="left:55%" aria-label="Hole 3: Anti-Solution"></a>
+      <a class="hole" href="#pirate" data-label="Pirate Code" data-sub="hole 4" style="left:66%" aria-label="Hole 4: Pirate Code"></a>
+      <a class="hole" href="#crank" data-label="Crank the Dial to 11" data-sub="hole 5" style="left:74.5%" aria-label="Hole 5: Crank the Dial to 11"></a>
+      <a class="hole" href="#ritual" data-label="Ritual Innovation" data-sub="hole 6" style="left:83%" aria-label="Hole 6: Ritual Innovation"></a>
+      <a class="endsound" href="#synthesis" data-label="Synthesis" data-sub="where sound leaves" aria-label="Synthesis">
+        <svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8c3 3 3 7 0 10"/><path d="M11 5c5 5 5 11 0 16"/><path d="M16 2c7 7 7 15 0 22"/></svg>
+      </a>
+    </div>
+    <div class="navlabel" id="navlabel"><b>Sáo trúc</b>blow, then play the holes</div>
+  </div>
+</nav>
+
+<header class="hero wrap">
+  <div class="kicker">Brainstorm keepsake · 10 Nov 2026 · free web app for sáo trúc</div>
+  <h1>From hiss <span>to tone</span></h1>
+  <p class="lede">Features beyond the MVP for beginners teaching themselves the Vietnamese bamboo flute, especially those who can't read staff notation. The flute above is the map: the blow hole, then six finger holes for six techniques, and the open end, where the sound leaves, for the synthesis.</p>
+
+  <figure class="heroWave" aria-label="Animated waveform going from noisy air hiss to a clean sine tone">
+    <canvas id="heroCanvas"></canvas>
+    <figcaption class="scale"><span>only air hiss</span><span>breathy tone</span><b>clear tone</b></figcaption>
+  </figure>
+
+  <div class="facts" id="facts">
+    <div><b id="factIdeas">–</b>ideas</div>
+    <div><b>6</b>techniques</div>
+    <div><b>5</b>personas</div>
+    <div><b>5</b>themes</div>
+    <div><b>1</b>wall before every other feature</div>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+  <div class="wall reveal" id="wall">
+    <div class="seal">From<br>the<br>user</div>
+    <div>
+      <blockquote>“A student who can't make any sound at all when blowing.”</blockquote>
+      <p class="src">The persona that started it all. The very first wall comes before any note or tuner feature is any use. The mission behind it: the app is free first, and it exists to make teaching yourself sáo trúc easy for beginners.</p>
+    </div>
+  </div>
+</div>
+
+<!-- 1 PERSONA JOURNEY -->
+<section class="tech" id="persona">
+  <div class="wrap">
+    <div class="tech-head reveal">
+      <div class="holeNum">1</div>
+      <div>
+        <h2>Persona Journey</h2>
+        <p class="sub">A theatrical technique: step into each beginner's shoes and solve the problem in character. The trail runs from silent air to a first song sheet.</p>
+        <div class="count" data-count="persona"></div>
+      </div>
+    </div>
+    <div class="cast reveal" id="cast"></div>
+    <div class="trail" id="trail"></div>
+  </div>
+</section>
+
+<!-- 2 INDIGENOUS WISDOM -->
+<section class="tech" id="wisdom">
+  <div class="wrap">
+    <div class="tech-head reveal">
+      <div class="holeNum">2</div>
+      <div>
+        <h2>Indigenous Wisdom</h2>
+        <p class="sub">Drawing on the traditional Vietnamese <span class="vi">thầy–trò</span> bond, <span class="vi">truyền khẩu</span> (oral transmission) and learning by ear. Written as a teacher's notebook: the <span class="vi">thầy</span> calls, the app answers.</p>
+        <div class="count" data-count="wisdom"></div>
+      </div>
+    </div>
+    <div class="notebook reveal" id="notebook"></div>
+  </div>
+</section>
+
+<!-- 3 ANTI-SOLUTION -->
+<section class="tech" id="anti">
+  <div class="wrap">
+    <div class="tech-head reveal">
+      <div class="holeNum">3</div>
+      <div>
+        <h2>Anti-Solution</h2>
+        <p class="sub">First ask how to make teaching yourself sáo trúc <em>spectacularly worse</em>, then flip every sabotage into a feature.</p>
+        <div class="count" data-count="anti"></div>
+      </div>
+    </div>
+    <div class="flipbar">
+      <button class="btn" id="showSab" aria-pressed="false">Read the sabotage</button>
+      <button class="btn" id="showInv" aria-pressed="false">Read the inversion</button>
+    </div>
+    <div class="pairs" id="pairs"></div>
+  </div>
+</section>
+
+<!-- 4 PIRATE CODE -->
+<section class="tech" id="pirate">
+  <div class="wrap">
+    <div class="tech-head reveal">
+      <div class="holeNum">4</div>
+      <div>
+        <h2>Pirate Code</h2>
+        <p class="sub">Borrow the best bits from apps beginners already love (Duolingo, Guitar Hero/Yousician, Strava, TikTok, karaoke, Pokémon and more) and refit them for bamboo. Each card is tagged with where the idea came from.</p>
+        <div class="count" data-count="pirate"></div>
+      </div>
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="Filter by source"></div>
+    <div class="loot" id="loot"></div>
+  </div>
+</section>
+
+<!-- 5 CRANK -->
+<section class="tech" id="crank">
+  <div class="wrap">
+    <div class="tech-head reveal">
+      <div class="holeNum">5</div>
+      <div>
+        <h2>Crank the Dial to 11</h2>
+        <p class="sub">The 1000x-budget version of every idea, searched afterwards for parts small enough to steal.</p>
+        <div class="count" data-count="crank"></div>
+      </div>
+    </div>
+    <div class="amp reveal">
+      <div class="ampTop">
+        <div class="knob" aria-hidden="true">
+          <svg viewBox="0 0 120 120">
+            <g id="ticks"></g>
+            <circle cx="60" cy="60" r="34" fill="#2c251f" stroke="#4d4136" stroke-width="2"/>
+            <circle cx="60" cy="60" r="27" fill="#1b1612"/>
+            <g id="needle"><rect x="58" y="32" width="4" height="18" rx="2" fill="#ffb54d"/></g>
+          </svg>
+        </div>
+        <div>
+          <h3>Every idea at full volume</h3>
+          <p>Green notes underneath mark the scaled-down version the session itself named as worth keeping.</p>
+        </div>
+      </div>
+      <div class="fx" id="fx"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 RITUAL -->
+<section class="tech" id="ritual">
+  <div class="wrap">
+    <div class="tech-head reveal">
+      <div class="holeNum">6</div>
+      <div>
+        <h2>Ritual Innovation</h2>
+        <p class="sub">Practice as a small ceremony with a threshold, gestures and a change at the end. Grouped here like lanterns: one for each session, one for the week and season, one for the learner's whole path.</p>
+        <div class="count" data-count="ritual"></div>
+      </div>
+    </div>
+    <div class="lanterns" id="lanterns"></div>
+  </div>
+</section>
+
+<!-- SYNTHESIS -->
+<section class="synth" id="synthesis">
+  <div class="wrap">
+    <div class="tech-head reveal">
+      <div class="holeNum">♪</div>
+      <div>
+        <h2>Synthesis: the clear note</h2>
+        <p class="sub">All six techniques pass through the bamboo and come out as one tone.</p>
+      </div>
+    </div>
+
+    <p class="gap reveal">The biggest gap in the brief: the MVP assumes the learner can already produce a tone and read notes. <mark>The real day-one wall is making any sound at all.</mark></p>
+    <p class="gapsrc reveal">The coach's key insight, built on <span class="credit-user">the user's persona</span></p>
+
+    <div class="cleanWave reveal" aria-hidden="true">
+      <svg viewBox="0 0 1000 120" preserveAspectRatio="none" id="cleanSvg"></svg>
+    </div>
+
+    <div class="themes" id="themes"></div>
+
+    <h3 class="minor reveal">Two non-obvious links</h3>
+    <div class="links">
+      <div class="link reveal">
+        <svg viewBox="0 0 420 150" role="img" aria-label="MPM clarity value feeds the first-sound meter">
+          <rect x="8" y="40" width="150" height="70" rx="12" fill="none" stroke="currentColor" stroke-opacity=".35"/>
+          <text x="83" y="70" text-anchor="middle" font-size="14" font-weight="700">MPM “clarity”</text>
+          <text x="83" y="90" text-anchor="middle" font-size="12" opacity=".7">already in the MVP</text>
+          <path d="M162 75 C 210 30, 220 120, 262 75" fill="none" stroke="var(--seal)" stroke-width="3" stroke-dasharray="5 5"/>
+          <polygon points="262,75 252,69 252,81" fill="var(--seal)"/>
+          <rect x="266" y="40" width="146" height="70" rx="12" fill="var(--seal-soft)" stroke="var(--seal)"/>
+          <text x="339" y="70" text-anchor="middle" font-size="14" font-weight="700">First-sound</text>
+          <text x="339" y="90" text-anchor="middle" font-size="12">air / tone meter</text>
+          <text x="210" y="140" text-anchor="middle" font-size="12" opacity=".7">near-zero extra cost</text>
+        </svg>
+        <p>The MPM <b>clarity</b> value the MVP already calculates can double as the first-sound air/tone meter: <b>near-zero extra cost, biggest impact on beginners.</b></p>
+      </div>
+      <div class="link reveal">
+        <svg viewBox="0 0 420 150" role="img" aria-label="Three features merge into Know your flute onboarding">
+          <g font-size="12">
+            <rect x="8" y="10" width="140" height="34" rx="17" fill="none" stroke="currentColor" stroke-opacity=".35"/><text x="78" y="31" text-anchor="middle">Flute health check</text>
+            <rect x="8" y="58" width="140" height="34" rx="17" fill="none" stroke="currentColor" stroke-opacity=".35"/><text x="78" y="79" text-anchor="middle">Auto key (tông) detection</text>
+            <rect x="8" y="106" width="140" height="34" rx="17" fill="none" stroke="currentColor" stroke-opacity=".35"/><text x="78" y="127" text-anchor="middle">Fingering-name mode</text>
+          </g>
+          <path d="M150 27 C 210 27, 220 75, 262 75 M150 75 L262 75 M150 123 C 210 123, 220 75, 262 75" fill="none" stroke="var(--leaf)" stroke-width="2.5"/>
+          <rect x="266" y="45" width="146" height="60" rx="30" fill="var(--leaf-soft)" stroke="var(--leaf)" stroke-width="2"/>
+          <text x="339" y="72" text-anchor="middle" font-size="14" font-weight="700">“Know your</text>
+          <text x="339" y="90" text-anchor="middle" font-size="14" font-weight="700">flute” onboarding</text>
+        </svg>
+        <p>Flute health check, automatic key detection and fingering-name mode turn out to be <b>one feature</b>: a “Know your flute” onboarding.</p>
+      </div>
+    </div>
+
+    <h3 class="minor reveal">What to build after the MVP: five holes, in playing order</h3>
+    <p class="sub reveal" style="color:var(--ink-soft);margin:-6px 0 20px">The coach's recommendation, ranked by impact against effort.</p>
+    <div class="order reveal">
+      <div class="bigflute">
+        <span class="nd" style="left:24%"></span><span class="nd" style="left:58%"></span>
+        <span class="bh" style="left:10%">1</span>
+        <span class="bh" style="left:34%">2</span>
+        <span class="bh" style="left:48%">3</span>
+        <span class="bh" style="left:68%">4</span>
+        <span class="bh later" style="left:84%">5</span>
+      </div>
+      <div class="steps">
+        <div class="step"><div class="n">1</div><h4>First-Sound coach</h4><p>Air-vs-tone meter, embouchure mirror, diagnosis wizard. The wall comes first.</p></div>
+        <div class="step"><div class="n">2</div><h4>Know-your-flute onboarding + fingering diagrams</h4><p>Health check, <span class="vi">tông</span> detection, fingering names.</p></div>
+        <div class="step"><div class="n">3</div><h4><span class="vi">Truyền khẩu</span> echo mode</h4><p>Call-and-response learning by ear.</p></div>
+        <div class="step"><div class="n">4</div><h4>Skill-tree path of free folk songs</h4><p>Something to come back to every day.</p></div>
+        <div class="step later"><div class="n">5</div><h4>Ornament detection</h4><p><span class="vi">láy, luyến, vuốt, rung</span>: later, higher risk.</p></div>
+      </div>
+    </div>
+
+    <div class="colophon reveal">
+      <div><b>Credits.</b> <span class="credit-user">user</span> the persona “student who can't make any sound” and the first idea, the embouchure guide (show how to place the lips on the blow hole). The user also asked for the coach's spark (the front-camera mirror), then said “do your best and show me the result”, so the coach switched from facilitating to generating ideas. Every other idea here is the coach's.</div>
+      <div><b>Session.</b> Autonomous mode, completed 10 Nov 2026. Source brief: <span class="vi">Kế hoạch Web App Học Sáo</span>. Goal: post-MVP features for self-taught sáo trúc beginners who can't read staff notation.</div>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="wavestrip" aria-hidden="true"><canvas id="stripCanvas"></canvas><span class="tag" id="stripTag"><i></i>only air hiss</span></div>
+<button class="themeToggle" id="themeToggle" aria-label="Toggle light or dark theme">◐</button>
+
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const counts={};
+
+/* ---------- DATA (all ideas from the session log) ---------- */
+const cast=[
+  {n:"The silent blower",d:"Can't make any sound at all when blowing",user:true,icon:"silent"},
+  {n:"Office worker, 35",d:"Short on time, lives in an apartment",icon:"office"},
+  {n:"Retiree, 60",d:"Needs big text, a slow pace and Vietnamese",icon:"retiree"},
+  {n:"Kid, 9, with parent",d:"Practises with a parent watching",icon:"kid"},
+  {n:"Facebook-group self-learner",d:"Learns from text sheets shared online",icon:"fb"}
+];
+const faces={
+  silent:'<path d="M8 12h4M18 12h4M11 21c2-1 6-1 8 0" /><path d="M23 18c2 0 4 1 5 2M23 21c2 0 4 0 5 1" stroke-dasharray="1.5 2"/>',
+  office:'<circle cx="11" cy="13" r="2.5"/><circle cx="19" cy="13" r="2.5"/><path d="M13.5 13h3M11 21h8"/>',
+  retiree:'<path d="M8 13c1.5-1.5 3.5-1.5 5 0M17 13c1.5-1.5 3.5-1.5 5 0M10 20c3 2 7 2 10 0"/><path d="M8 8c3-2 11-2 14 0"/>',
+  kid:'<circle cx="11" cy="13" r="1.5"/><circle cx="19" cy="13" r="1.5"/><path d="M10 19c3 3 7 3 10 0"/><path d="M15 4v3"/>',
+  fb:'<rect x="7" y="7" width="16" height="16" rx="3"/><path d="M11 12h8M11 16h8M11 20h5"/>'
+};
+const stations=[
+  {t:"Before any sound",items:[
+    {b:"Embouchure guide",d:"Show the beginner how to place their lips on the blow hole.",user:true},
+    {b:"Front-camera mirror (coach spark)",d:"Front-camera mirror with a lip/blow-hole alignment overlay.",note:"spark the user asked for"},
+    {b:"First-sound coach",d:"The mic classifies ‘only air hiss’ vs ‘breathy tone’ vs ‘clear tone’ and shows a hot/cold meter, so the student hears themselves getting closer."},
+    {b:"Air-to-tone progress bar",d:"Ratio of harmonic energy to noise shown as a filling bamboo; full bamboo = first real note, celebrate it."},
+    {b:"Embouchure mirror with overlay guide",d:"Front-camera mirror overlays the lip line, blow-hole position and flute angle (the spark, extended)."},
+    {b:"Bottle warm-up",d:"Practise blowing across a water bottle first; the app detects the bottle tone and says ‘now do the same on the flute’."},
+    {b:"Lip-shape cards",d:"Illustrated ‘smile slightly, say pu, small flat opening’ steps with short looping videos per step."},
+    {b:"Diagnosis wizard",d:"When there's no sound after 30s: ‘is the hole covered too much? too little? blowing too hard?’ and the fix for each."},
+    {b:"Celebrate the very first sound",d:"Confetti + a shareable, audio-free ‘my first note’ badge with the date."},
+    {b:"Half-the-hole rule visual",d:"Animated side view showing about 1/3 of the blow hole covered by the lower lip."},
+    {b:"Breath-pressure meter",d:"Gauge from loudness: too weak / sweet spot / too strong (overblowing to the high octave)."}
+  ]},
+  {t:"First notes",items:[
+    {b:"Leaky-finger detector",d:"When the expected bottom note comes out squeaky or wrong, suggest which finger probably isn't sealing its hole."},
+    {b:"Hole-by-hole unlock",d:"Start with all holes open (easiest note), cover one hole at a time; the app confirms each new note before unlocking the next."},
+    {b:"Fingering diagram beside every note",d:"For 6-hole and 10-hole sáo, filled vs empty circles, toggle on/off."},
+    {b:"Fingering-name mode",d:"Label notes by the fingering a sáo player uses (e.g. ‘bịt 3 lỗ’) rather than true pitch, auto-mapped by flute key (tông)."},
+    {b:"‘Which flute do I have?’ wizard",d:"Blow the all-covered note; the app detects the key (tông) and sets up naming automatically."}
+  ]},
+  {t:"Fitting into a life",items:[
+    {b:"Busy-adult 5-minute session",d:"One breath exercise, one long tone, one short phrase; streak calendar."},
+    {b:"Quiet-mode practice for apartments",d:"Fingering-only drills with no blowing; tap the holes on screen in rhythm."},
+    {b:"Retiree mode",d:"Large fonts, slow tempo by default, Vietnamese voice instructions, no English jargon."},
+    {b:"Kid mode with parent",d:"Animal characters per note, a parent dashboard of minutes practised."}
+  ]},
+  {t:"Breath",items:[
+    {b:"Breath-length trainer",d:"Hold a long tone; the app shows a growing line and a personal best for seconds held."},
+    {b:"Diaphragm breathing exercise",d:"Animated belly guide before playing."}
+  ]},
+  {t:"Off the staff",items:[
+    {b:"Text-tab view",d:"Đô Rê Mi letters with rhythm marks as an alternative to staff, because Vietnamese beginners learn from text sheets on Facebook/YouTube."},
+    {b:"Import text-tab",d:"Paste a Đô Rê Mi lyric sheet copied from a Facebook group; the app parses it into a playable score."},
+    {b:"Lyric-line view",d:"Song lyrics with note names above each syllable, karaoke-style highlight."}
+  ]}
+];
+const leaves=[
+  {t:"By ear, as it was always taught",items:[
+    ["Truyền khẩu mode","No sheet at all: the app plays a phrase, the student echoes it back, the app compares. Call-and-response learning by ear."],
+    ["Phrase-by-phrase, like a teacher beside you","A 4-note chunk, repeat until right, then join the chunks."],
+    ["Ear-first before eyes-first","Every new song is heard 3 times with highlighting before the student plays."]
+  ]},
+  {t:"The thầy and the master's tone",items:[
+    ["Virtual thầy","A teacher persona who greets you, corrects gently, and tells the story of each song in Vietnamese."],
+    ["Master recordings","Short demo clips by real sáo trúc players for each lesson, so beginners hear authentic tone."],
+    ["Tone colour target","Compare the student's tone brightness/breathiness to the master sample, with a ‘warmer/brighter’ hint."]
+  ]},
+  {t:"Songs that mean something",items:[
+    ["Folk song path","Curated free public-domain Vietnamese folk/children songs ordered by difficulty (few notes first)."],
+    ["Song stories","A short cultural note about each dân ca (origin region, meaning) to make practice meaningful."]
+  ]},
+  {t:"The soul of sáo trúc",orn:true,items:[
+    ["Ornament school","Dedicated lessons for láy (grace/trill), luyến (slur), vuốt (slide/bend), rung (vibrato)."],
+    ["Vibrato meter","Detect pitch oscillation rate and depth; show whether rung hơi is steady."],
+    ["Slide (vuốt) detector","Recognises a smooth pitch glide between notes and scores its smoothness."],
+    ["Tonguing (đánh lưỡi) trainer","Detects clear note onsets vs slurred and gives feedback on articulation."]
+  ]},
+  {t:"Caring for the bamboo",items:[
+    ["Sáo care guide","Oiling bamboo, avoiding cracks, humidity tips, how to choose a first flute."],
+    ["Buying guide","Which key (tông) to buy first and what a good beginner flute sounds like; tuning test for a newly bought flute."],
+    ["Flute health check","Play all fingerings; the app reports which notes on this flute are naturally sharp/flat, so the student doesn't blame themselves."]
+  ]}
+];
+const pairs=[
+  ["Dump the full staff sheet on day one","Progressive notation: show only fingering icons first, add staff gradually"],
+  ["Mark every slightly off note red","Forgiving thresholds that tighten as the learner improves (adaptive difficulty)"],
+  ["Make them practise boring scales forever","Every exercise is a fragment of a real song they know"],
+  ["No feedback on why it's wrong","Every red note has a one-tap ‘why’ (too sharp = blow softer / roll flute out)"],
+  ["Let them practise alone with no one to see","Optionally share a 30-second clip with a friend or teacher for a heart"],
+  ["Reward only perfection","Reward effort minutes, longest note held, ‘came back after 3 days off’"],
+  ["Require login and payment","Zero signup, everything works offline and free; optional account only to sync"],
+  ["Make them guess when to breathe","Breath marks auto-inserted in the score, suggested breathing points"],
+  ["Play the backing so loud the mic can't hear","Auto-duck the backing track when the student plays; headphone detection hint"],
+  ["Give up after the first frustrating week","‘Day 7 wall’ check-in: day 1 recording vs today, plus a progress graph"],
+  ["Confuse fingering names between flute keys","One consistent ‘fingering language’ with true pitch shown small beside it"],
+  ["Hide progress","Skill tree map: first sound, 3 notes, all low register, high octave, first ornament, first full song"],
+  ["Teach bad posture silently","Posture checklist with a camera pose check for shoulders, elbows, flute angle"],
+  ["Let the student hyperventilate","Dizziness warning and rest timer after long continuous blowing"],
+  ["Make the high octave (đô cao) a mystery","Overblow lesson: the pressure meter shows the band where the octave jumps"]
+];
+const loot=[
+  ["Duolingo","Daily streak, streak freeze, short lessons, a friendly mascot (a little bamboo/bird)."],
+  ["Duolingo","Lesson path map with checkpoints; test out of a level by playing it well."],
+  ["Guitar Hero","Falling-notes ‘highway’ view with fingering icons as an alternative to staff."],
+  ["Yousician","Song unlocked when the lesson is passed; star rating per song (1–3 stars)."],
+  ["Strava","Practice log with minutes, longest note, accuracy trend; weekly summary."],
+  ["Strava","Segments: compete with your own best on a song section (personal record on bars 5–8)."],
+  ["TikTok","Duet mode: play along with a master clip side by side."],
+  ["Karaoke","Sing-along-style backing tracks (piano/guitar accompaniment) for folk songs; the beginner plays the melody over them."],
+  ["Pokémon","Collect songs and regions: ‘collect’ dân ca from Bắc, Trung, Nam on a map of Vietnam."],
+  ["Shazam","Hum or play a melody and the app finds the song in the library."],
+  ["Spotify","Playlists of practice songs by mood and level."],
+  ["Fitness apps","Warm-up routine (breath, long tone, scale) auto-generated before practice."],
+  ["Language apps","Spaced repetition: notes/fingerings you miss often come back more in drills."],
+  ["Piano apps","Wait mode, extended: ‘loop my weak bars’ auto-built from history."],
+  ["YouTube","Chapters: every song split into named sections you can jump to."],
+  ["Wordle","Daily challenge: one short phrase per day, the same for everyone, share a score emoji grid."],
+  ["Guitar apps","Speed trainer: auto-increase tempo 5% each time you play the loop clean."]
+];
+const fx=[
+  ["AI tutor listens to the whole session and writes a personal lesson plan for tomorrow."],
+  ["Auto-transcribe any song from a YouTube link into a sheet within the sáo's range.","Steal: transcribe from the user's own humming or recording."],
+  ["Real teacher marketplace: free first, but volunteers/teachers can review clips asynchronously."],
+  ["AR flute overlay showing which holes to cover on the actual flute through the camera."],
+  ["Hand-tracking camera checks finger positions on the holes and flags a lifted finger."],
+  ["Sing-to-score: the student sings a melody, the app turns it into a sáo fingering sheet."],
+  ["Any song in any key auto-transposed to fit the student's flute (tông) with one tap."],
+  ["Whole-class mode: the teacher's screen shows 20 students' live accuracy.","Steal: teacher assignment link."],
+  ["Band mode: multiple phones play parts together for ensembles (sáo + đàn bầu + guitar)."],
+  ["Ultra-slow 10% tempo with note-by-note ‘press to advance’ for first-day learners."],
+  ["100% offline paper mode: print a fingering chart and song sheet from the app."],
+  ["Smart-speaker / voice commands (‘chậm lại’, ‘lặp lại đoạn này’) so hands stay on the flute."],
+  ["Accessibility: haptic vibration rhythm on the phone for hearing-impaired learners."],
+  ["Rich community song library contributed by users, moderated, with difficulty votes."],
+  ["‘Flute doctor’: upload a 5-second note; the app diagnoses breathy, sharp or unstable and prescribes an exercise."],
+  ["Generate endless sight-reading exercises using only notes the student already knows."],
+  ["Ear-training games: hear a note, find the fingering; hear two notes, higher or lower."],
+  ["Rhythm-only clapping/tapping trainer before playing a song."],
+  ["Tune-up assistant: the app plays a sustained drone note so the beginner hears intonation beats."],
+  ["‘Mistake museum’: collect your funniest squeaks as playful memories (opt-in, local only)."],
+  ["Festival/holiday packs: Tết songs pack, Trung Thu songs pack, seasonal challenges."],
+  ["Lyrics + meaning translation for diaspora learners learning Vietnamese culture through sáo."],
+  ["English mode aimed at foreigners who bought a sáo as a souvenir in Vietnam."],
+  ["QR code on flute sellers' packaging that opens the app pre-set to that flute's key."],
+  ["Partner with flute makers for a ‘certified tuning profile’ per flute model."]
+];
+const lanterns=[
+  {t:"Each session",w:"threshold · close · reflect",items:[
+    ["Opening ritual","3 calm breaths + one long tone before every session, to set focus."],
+    ["Closing ritual","Play your ‘song of the day’ once, start to finish; the app saves the take locally as today's memory."],
+    ["Quiet reflection","After practice, one emoji for ‘how did it feel’, to track motivation, not just accuracy."]
+  ]},
+  {t:"Each week & season",w:"perform · aim",items:[
+    ["Weekly ‘tiny concert’","One-tap performance mode, no scoring, just play for family."],
+    ["Seasonal goal ritual","Set a song to master by Tết / Trung Thu, with a countdown."]
+  ]},
+  {t:"The learner's path",w:"name · graduate · thank",items:[
+    ["First-flute naming","The student names their flute profile; the app remembers its quirks."],
+    ["Graduation moments","A ‘Lên lớp’ ceremony screen when a level is passed; a certificate listing the songs learned."],
+    ["Teacher-gift ritual","Export a progress card to send to a teacher or friend who inspired them."]
+  ]}
+];
+const themes=[
+  {L:"A",t:"First Sound",p:"Unique, and uses tech the MVP already builds (pitch clarity = air/tone signal).",li:["Mic-based air-vs-tone meter","Camera embouchure mirror","Diagnosis wizard"]},
+  {L:"B",t:"Speak sáo, not staff",p:"Answers the brief's open question about note naming.",li:["Fingering diagrams","Fingering-name mode per tông","Text-tab import from Facebook sheets","Auto key detection"]},
+  {L:"C",t:"Thầy in the pocket",p:"The soul of sáo trúc, which no Western app covers.",li:["Truyền khẩu call-and-response by ear","Phrase chunking","Ornament detection: láy / luyến / vuốt / rung"]},
+  {L:"D",t:"Keep coming back",p:"Reasons to return tomorrow.",li:["Skill tree","Streaks & effort rewards","Day-7 wall check-in","Rituals","Folk-song map of Vietnam"]},
+  {L:"E",t:"Free & community",p:"Growth without paid ads.",li:["Flute health check","QR from flute sellers","User song library","Async teacher/friend review"]}
+];
+
+/* ---------- RENDER ---------- */
+// cast
+$("#cast").innerHTML=cast.map(c=>`<div class="persona${c.user?" user":""}">${c.user?'<span class="credit-user">user</span>':""}
+  <div class="face"><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">${faces[c.icon]}</svg></div>
+  <h3>${esc(c.n)}</h3><p style="font-size:13.5px;color:var(--ink-soft)">${esc(c.d)}</p></div>`).join("");
+// trail
+let pc=0;
+$("#trail").innerHTML=stations.map(s=>{pc+=s.items.length;return `<div class="station reveal"><h3>${esc(s.t)}</h3><div class="stops">${
+  s.items.map(i=>`<div class="stop${i.user?" user":""}">${i.user?'<span class="credit-user">from the user</span>':""}<b>${esc(i.b)}</b>${esc(i.d)}${i.note?`<span class="note">${esc(i.note)}</span>`:""}</div>`).join("")}</div></div>`}).join("");
+counts.persona=pc;
+// notebook
+const ornSvg={
+  "láy":'<path d="M5 26 L20 26 L24 12 L28 26 L32 12 L36 26 L40 12 L44 26 L95 26" />',
+  "luyến":'<path d="M8 28 Q50 -4 92 28" /><circle cx="8" cy="28" r="3"/><circle cx="92" cy="28" r="3"/>',
+  "vuốt":'<path d="M5 30 L30 30 C55 30 50 10 75 10 L95 10" />',
+  "rung":'<path d="M5 20 Q10 12 15 20 T25 20 T35 20 T45 20 T55 20 T65 20 T75 20 T85 20 T95 20" />'
+};
+const ornName={"láy":"grace / trill","luyến":"slur","vuốt":"slide / bend","rung":"vibrato"};
+let wc=0;
+$("#notebook").innerHTML=leaves.map(l=>{wc+=l.items.length;return `<div class="leaf"><h3>${esc(l.t)}</h3>${
+  l.orn?`<div class="orn">${Object.keys(ornSvg).map(k=>`<div><svg viewBox="0 0 100 40" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ornSvg[k]}</svg><strong>${k}</strong>${ornName[k]}</div>`).join("")}</div>`:""
+}<div class="echo">${l.items.map(i=>`<p><b>${esc(i[0])}.</b> ${esc(i[1])}</p>`).join("")}</div></div>`}).join("");
+counts.wisdom=wc;
+// pairs
+$("#pairs").innerHTML=pairs.map(p=>`<div class="pair reveal"><div class="sab"><small>Sabotage</small><span>${esc(p[0])}</span></div><div class="arrow" aria-hidden="true">⟳</div><div class="inv"><small>Invert</small>${esc(p[1])}</div></div>`).join("");
+counts.anti=pairs.length;
+const P=$("#pairs"),bS=$("#showSab"),bI=$("#showInv");
+bS.onclick=()=>{const on=bS.getAttribute("aria-pressed")!=="true";bS.setAttribute("aria-pressed",on);bI.setAttribute("aria-pressed","false");P.classList.toggle("sabotaged",on);P.classList.remove("inverted")};
+bI.onclick=()=>{const on=bI.getAttribute("aria-pressed")!=="true";bI.setAttribute("aria-pressed",on);bS.setAttribute("aria-pressed","false");P.classList.toggle("inverted",on);P.classList.remove("sabotaged")};
+// loot
+const sources=[...new Set(loot.map(l=>l[0]))];
+$("#chips").innerHTML=`<button class="chip" aria-pressed="true" data-s="*">All ${loot.length}</button>`+sources.map(s=>`<button class="chip" aria-pressed="false" data-s="${esc(s)}">${esc(s)}</button>`).join("");
+$("#loot").innerHTML=loot.map(l=>`<div class="booty reveal" data-s="${esc(l[0])}"><span class="tagx"><em>stolen from</em> ${esc(l[0])}</span>${esc(l[1])}</div>`).join("");
+counts.pirate=loot.length;
+$("#chips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;
+  document.querySelectorAll(".chip").forEach(c=>c.setAttribute("aria-pressed",c===b));
+  const s=b.dataset.s;document.querySelectorAll(".booty").forEach(x=>x.classList.toggle("dim",s!=="*"&&x.dataset.s!==s));});
+// fx
+$("#fx").innerHTML=fx.map((f,i)=>`<div class="reveal"><i>${String(i+1).padStart(2,"0")} · EXTREME</i>${esc(f[0])}${f[1]?`<span class="steal">${esc(f[1])}</span>`:""}</div>`).join("");
+counts.crank=fx.length;
+// knob ticks
+let t="";for(let i=0;i<=11;i++){const a=(-135+i*(270/11))*Math.PI/180,r1=44,r2=i===11?56:51,x1=60+r1*Math.sin(a),y1=60-r1*Math.cos(a),x2=60+r2*Math.sin(a),y2=60-r2*Math.cos(a);
+  t+=`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${i===11?"#ffb54d":"#7a6a58"}" stroke-width="${i===11?3:1.6}" stroke-linecap="round"/>`;
+  if(i===0||i===5||i===10||i===11){const xr=60+59*Math.sin(a)*.0;}}
+$("#ticks").innerHTML=t+`<text x="104" y="104" fill="#ffb54d" font-size="12" font-weight="700" font-family="monospace">11</text>`;
+const needle=$("#needle");needle.style.transform="rotate(-135deg)";
+// ritual
+let rc=0;
+$("#lanterns").innerHTML=lanterns.map(l=>{rc+=l.items.length;return `<div class="lantern reveal"><h3>${esc(l.t)}</h3><div class="when">${esc(l.w)}</div>${l.items.map(i=>`<div class="rite"><b>${esc(i[0])}</b>${esc(i[1])}</div>`).join("")}</div>`}).join("");
+counts.ritual=rc;
+// themes
+$("#themes").innerHTML=themes.map(th=>`<div class="theme reveal"><div class="L">${th.L}</div><h3>${esc(th.t)}</h3><p>${esc(th.p)}</p><ul>${th.li.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`).join("");
+// counts
+const total=Object.values(counts).reduce((a,b)=>a+b,0);
+$("#factIdeas").textContent=total;
+document.querySelectorAll("[data-count]").forEach(el=>el.textContent=counts[el.dataset.count]+" ideas");
+// clean sine in synthesis
+(function(){let d="M0 60";for(let x=0;x<=1000;x+=5){d+=` L${x} ${(60-38*Math.sin(x/1000*Math.PI*6)).toFixed(1)}`}
+  $("#cleanSvg").innerHTML=`<path d="M0 60 H1000" stroke="var(--line)" stroke-width="1"/><path d="${d}" fill="none" stroke="var(--seal)" stroke-width="3" stroke-linecap="round"/>`;})();
+
+/* ---------- THEME TOGGLE ---------- */
+const root=document.documentElement;
+try{const s=localStorage.getItem("saoTheme");if(s)root.dataset.theme=s}catch(e){}
+$("#themeToggle").onclick=()=>{const dark=root.dataset.theme?root.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme=dark?"light":"dark";try{localStorage.setItem("saoTheme",root.dataset.theme)}catch(e){}};
+
+/* ---------- REVEAL + NAV ---------- */
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}}),{rootMargin:"0px 0px -8% 0px"});
+document.querySelectorAll(".reveal").forEach(el=>io.observe(el));
+const knobIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){needle.style.transform="rotate(135deg)";}}),{threshold:.4});
+knobIO.observe($(".amp"));
+
+const navs=[...document.querySelectorAll("#flute [data-label]")];
+const secs=navs.map(a=>document.querySelector(a.getAttribute("href")));
+const label=$("#navlabel");
+function onScroll(){
+  const y=window.scrollY+window.innerHeight*.35;let idx=-1;
+  secs.forEach((s,i)=>{if(s&&s.getBoundingClientRect().top+window.scrollY<=y)idx=i});
+  navs.forEach((a,i)=>{a.classList.toggle("on",i===idx);a.classList.toggle("seen",i<idx)});
+  if(idx>=0)label.innerHTML=`<b>${navs[idx].dataset.label}</b>${navs[idx].dataset.sub}`;
+  else label.innerHTML="<b>Sáo trúc</b>blow, then play the holes";
+}
+addEventListener("scroll",onScroll,{passive:true});onScroll();
+
+/* ---------- WAVES ---------- */
+function ink(){return getComputedStyle(root).getPropertyValue("--ink").trim()||"#2a2118"}
+function seal(){return getComputedStyle(root).getPropertyValue("--seal").trim()||"#b23a2c"}
+function setup(c){const r=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);c.width=Math.max(1,r.width*dpr);c.height=Math.max(1,r.height*dpr);const g=c.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);return {g,w:r.width,h:r.height}}
+let hero=setup($("#heroCanvas")),strip=setup($("#stripCanvas"));
+addEventListener("resize",()=>{hero=setup($("#heroCanvas"));strip=setup($("#stripCanvas"))});
+function drawWave(o,clar,ph,amp,cycles,col,lw){
+  const {g,w,h}=o;g.clearRect(0,0,w,h);g.strokeStyle=col;g.lineWidth=lw;g.lineJoin="round";g.beginPath();
+  const mid=h/2,A=h*amp;
+  for(let x=0;x<=w;x+=1.5){
+    const s=Math.sin((x/w)*Math.PI*2*cycles+ph);
+    const n=(Math.random()*2-1)*.8+Math.sin(x*.9+ph*7)*.35*(Math.random());
+    const v=clar*s+(1-clar)*n*(.35+.65*(1-clar));
+    const y=mid-v*A;x?g.lineTo(x,y):g.moveTo(x,y)}
+  g.stroke();
+}
+function clarityLabel(c){return c<.34?"only air hiss":c<.72?"breathy tone":"clear tone"}
+const tag=$("#stripTag");let lastTag="";
+let t0=performance.now();
+function frame(now){
+  const t=(now-t0)/1000;
+  // hero: 9s loop from hiss to tone, hold, then back
+  const cyc=(t%10)/10;let hc=cyc<.6?cyc/.6:cyc<.85?1:1-(cyc-.85)/.15;
+  hc=hc*hc*(3-2*hc);
+  drawWave(hero,reduce?1:hc,t*2.2,.36,5,hc>.85?seal():ink(),2);
+  // strip: scroll-driven
+  const max=document.documentElement.scrollHeight-innerHeight;const p=max>0?Math.min(1,scrollY/max):1;
+  const sc=Math.min(1,Math.pow(p,1.1)*1.04);
+  drawWave(strip,sc,t*3,.32,14,sc>.72?seal():ink(),1.6);
+  const lt=clarityLabel(sc);if(lt!==lastTag){tag.innerHTML="<i></i>"+lt;lastTag=lt}
+  if(!reduce)requestAnimationFrame(frame);
+}
+if(reduce){frame(performance.now());addEventListener("scroll",()=>frame(performance.now()),{passive:true})}
+else requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

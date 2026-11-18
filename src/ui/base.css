@@ -1,0 +1,307 @@
+/*
+ * Gió Trúc base styles: reset, type ramp and the app shell layout.
+ * Only token variables from tokens.css are used for colour, type, radii and spacing.
+ */
+
+:root {
+  --shadow-soft: 0 2px 12px color-mix(in srgb, var(--color-on-surface) 8%, transparent);
+  --rail-width-compact: 72px;
+  --bottom-bar-height: 64px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--color-surface);
+  color: var(--color-on-surface);
+  font-family: var(--type-body-md-family);
+  font-size: var(--type-body-md-size);
+  font-weight: var(--type-body-md-weight);
+  line-height: var(--type-body-md-line-height);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--color-primary-strong);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-primary-strong);
+  outline-offset: 2px;
+}
+
+/* ---- Type ramp (DESIGN.md typography) ---- */
+.type-display-note {
+  font: var(--type-display-note-weight) var(--type-display-note-size) / var(--type-display-note-line-height)
+    var(--type-display-note-family);
+  letter-spacing: var(--type-display-note-letter-spacing);
+}
+.type-display {
+  font: var(--type-display-weight) var(--type-display-size) / var(--type-display-line-height) var(--type-display-family);
+  letter-spacing: var(--type-display-letter-spacing);
+}
+.type-headline-lg {
+  font: var(--type-headline-lg-weight) var(--type-headline-lg-size) / var(--type-headline-lg-line-height)
+    var(--type-headline-lg-family);
+}
+.type-headline-md {
+  font: var(--type-headline-md-weight) var(--type-headline-md-size) / var(--type-headline-md-line-height)
+    var(--type-headline-md-family);
+}
+.type-title {
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+}
+.type-body-lg {
+  font: var(--type-body-lg-weight) var(--type-body-lg-size) / var(--type-body-lg-line-height) var(--type-body-lg-family);
+}
+.type-body-md {
+  font: var(--type-body-md-weight) var(--type-body-md-size) / var(--type-body-md-line-height) var(--type-body-md-family);
+}
+.type-label {
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+  letter-spacing: var(--type-label-letter-spacing);
+}
+.type-caption {
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.type-numeric {
+  font: var(--type-numeric-weight) var(--type-numeric-size) / var(--type-numeric-line-height) var(--type-numeric-family);
+  font-variant-numeric: tabular-nums;
+}
+.type-note-label {
+  font: var(--type-note-label-weight) var(--type-note-label-size) / var(--type-note-label-line-height)
+    var(--type-note-label-family);
+}
+
+/* ---- Buttons ---- */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--spacing-touch-min);
+  padding-inline: var(--spacing-6);
+  border-radius: var(--rounded-full);
+  border: 1px solid transparent;
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+  letter-spacing: var(--type-label-letter-spacing);
+  cursor: pointer;
+}
+.button--primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.button--secondary {
+  background: var(--color-surface-raised);
+  color: var(--color-primary-strong);
+  border-color: var(--color-outline-variant);
+}
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--spacing-touch-min);
+  height: var(--spacing-touch-min);
+  border-radius: var(--rounded-full);
+  color: var(--color-on-surface);
+}
+.icon-button:hover {
+  background: var(--color-surface-container);
+}
+
+/* ---- App shell ---- */
+.app-shell {
+  display: flex;
+  min-height: 100dvh;
+}
+.app-shell__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.app-shell__content {
+  flex: 1;
+  padding: var(--spacing-margin-desktop);
+}
+.app-shell__banners {
+  display: grid;
+  gap: var(--spacing-2);
+  padding: var(--spacing-4) var(--spacing-margin-desktop) 0;
+}
+
+.nav-rail {
+  position: sticky;
+  top: 0;
+  flex: none;
+  width: var(--spacing-rail-width);
+  height: 100dvh;
+  padding-block: var(--spacing-6);
+  background: var(--color-surface-container);
+}
+.nav-rail__list,
+.bottom-bar__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.nav-rail__list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-4);
+}
+
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-1);
+  min-width: var(--spacing-touch-min);
+  min-height: var(--spacing-touch-min);
+  color: var(--color-on-surface-variant);
+  text-decoration: none;
+}
+.nav-item__indicator {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 32px;
+  border-radius: var(--rounded-full);
+}
+.nav-item__label {
+  font: var(--type-label-weight) 12px / var(--type-label-line-height) var(--type-label-family);
+  text-align: center;
+}
+.nav-item[aria-current='page'] {
+  color: var(--color-on-surface);
+}
+.nav-item[aria-current='page'] .nav-item__indicator {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+.nav-item:hover .nav-item__indicator {
+  background: var(--color-outline-variant);
+}
+.nav-item[aria-current='page']:hover .nav-item__indicator {
+  background: var(--color-primary-container);
+}
+
+.bottom-bar {
+  display: none;
+}
+
+/* 1024–1279px: the rail collapses to icons. */
+@media (max-width: 1279.98px) {
+  .nav-rail {
+    width: var(--rail-width-compact);
+  }
+  .nav-rail .nav-item__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Below 1024px: bottom bar with the same 4 items. */
+@media (max-width: 1023.98px) {
+  .nav-rail {
+    display: none;
+  }
+  .bottom-bar {
+    display: block;
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 10;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--color-surface-container);
+    border-top: 1px solid var(--color-outline-variant);
+  }
+  .bottom-bar__list {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    min-height: var(--bottom-bar-height);
+  }
+  .bottom-bar .nav-item {
+    min-height: var(--bottom-bar-height);
+    padding-block: var(--spacing-1);
+  }
+  .app-shell__content {
+    padding: var(--spacing-margin-mobile);
+  }
+  .app-shell__banners {
+    padding: var(--spacing-4) var(--spacing-margin-mobile) 0;
+  }
+  .app-shell[data-nav='shown'] .app-shell__main {
+    padding-bottom: calc(var(--bottom-bar-height) + env(safe-area-inset-bottom));
+  }
+}
+
+/* ---- Screens ---- */
+.top-bar {
+  margin: calc(-1 * var(--spacing-2)) 0 var(--spacing-4) calc(-1 * var(--spacing-2));
+}
+.placeholder {
+  display: grid;
+  gap: var(--spacing-3);
+  max-width: 720px;
+}
+.placeholder__blurb {
+  color: var(--color-on-surface-variant);
+}
+
+/* ---- Banners & error screen (rendered by app/pwa, app/storage, app/error-boundary) ---- */
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--rounded-lg);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  box-shadow: var(--shadow-soft);
+}
+.banner--warning {
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-on-surface);
+}
+.banner__text {
+  display: grid;
+  gap: var(--spacing-1);
+}
+.banner__actions,
+.error-screen__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+.error-screen {
+  display: grid;
+  gap: var(--spacing-4);
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--spacing-12) var(--spacing-margin-mobile);
+}
