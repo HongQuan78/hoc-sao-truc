@@ -51,7 +51,15 @@ const STEP_PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B:
 
 const MAX_UNROLLED_MEASURES = 10_000;
 
-type RawEvent = { onset: number; duration: number; midi: number; tieStart: boolean; tieStop: boolean };
+type RawEvent = {
+  onset: number;
+  duration: number;
+  midi: number;
+  tieStart: boolean;
+  tieStop: boolean;
+  /** The <note> element this event came from (the kept top note of a chord). */
+  node: XmlNode;
+};
 
 type RawMeasure = {
   label: string;
@@ -183,7 +191,7 @@ function readMeasures(part: XmlNode): RawMeasure[] {
             if (!isChord) chordBase = -1;
             break;
           }
-          const event: RawEvent = { onset, duration, midi: written + chromatic, ...tieFlags(c) };
+          const event: RawEvent = { onset, duration, midi: written + chromatic, ...tieFlags(c), node: c };
           // A note starting where another voice-1 note starts (a chord, or voice-less notes overlapping
           // after <backup>) shares its onset, so it must share its NoteKey: keep only the top note.
           const same = isChord && chordBase >= 0 ? chordBase : events.findIndex((x) => Math.abs(x.onset - onset) < 1e-9);
@@ -264,23 +272,25 @@ function unroll(measures: RawMeasure[]): Visit[] | null {
   return order;
 }
 
-/**
- * Parses a score-partwise tree into its summary and its ExpectedNotes (sounding,
- * untransposed). Fails with `import.badFile` for anything that is not a
- * readable score-partwise, and `import.noMelody` when part 1 voice 1 has no notes.
- */
-export function parseScore(root: XmlNode, fileName: string): Result<ParsedScore, AppError> {
-  if (root.name !== 'score-partwise') return err(appError('import.badFile', `root <${root.name}> is not score-partwise`));
+/** Part 1 (the first `<score-part>` in the part-list, else the first `<part>`), when it has measures. */
+function melodyPart(root: XmlNode): XmlNode | undefined {
   const firstPartId = at(root, 'part-list', 'score-part')?.attrs.id;
   const parts = childrenNamed(root, 'part');
   const part = parts.find((p) => firstPartId !== undefined && p.attrs.id === firstPartId) ?? parts[0];
-  if (!part || childrenNamed(part, 'measure').length === 0) return err(appError('import.badFile', 'no part with measures'));
+  return part && childrenNamed(part, 'measure').length > 0 ? part : undefined;
+}
+
+/** Every ExpectedNote in play order, each with the `<note>` element that starts it (ties merged). */
+function deriveNotes(root: XmlNode): Result<{ part: XmlNode; notes: { note: ParsedNote; node: XmlNode }[] }, AppError> {
+  if (root.name !== 'score-partwise') return err(appError('import.badFile', `root <${root.name}> is not score-partwise`));
+  const part = melodyPart(root);
+  if (!part) return err(appError('import.badFile', 'no part with measures'));
 
   const measures = readMeasures(part);
   const order = unroll(measures);
   if (!order) return err(appError('import.badFile', 'repeats do not terminate'));
 
-  const notes: ParsedNote[] = [];
+  const notes: { note: ParsedNote; node: XmlNode }[] = [];
   const openTies = new Map<number, ParsedNote>();
   let offset = 0;
   for (const { index, pass } of order) {
@@ -304,12 +314,43 @@ export function parseScore(root: XmlNode, fileName: string): Result<ParsedScore,
         passIndex: pass,
         midi: e.midi,
       };
-      notes.push(note);
+      notes.push({ note, node: e.node });
       if (e.tieStart) openTies.set(e.midi, note);
       else openTies.delete(e.midi);
     }
     offset += m.length;
   }
+  return ok({ part, notes });
+}
+
+/** A melody note as drawn once on the sheet: its pass-0 ExpectedNote and the `<note>` element that starts it. */
+export type MelodySource = { node: XmlNode; measureIndex: number; beatInMeasure: number; midi: number };
+
+/**
+ * The `<note>` elements `parseScore` keeps (part 1, voice 1, top of a chord,
+ * first note of a tie; no grace, cue or rest), each once: from the first pass
+ * through its measure. `midi` is sounding, before `Score.transpose`.
+ */
+export function melodySources(root: XmlNode): Result<MelodySource[], AppError> {
+  const derived = deriveNotes(root);
+  if (!derived.ok) return derived;
+  return ok(
+    derived.value.notes
+      .filter(({ note }) => note.passIndex === 0)
+      .map(({ note, node }) => ({ node, measureIndex: note.measureIndex, beatInMeasure: note.beatInMeasure, midi: note.midi })),
+  );
+}
+
+/**
+ * Parses a score-partwise tree into its summary and its ExpectedNotes (sounding,
+ * untransposed). Fails with `import.badFile` for anything that is not a
+ * readable score-partwise, and `import.noMelody` when part 1 voice 1 has no notes.
+ */
+export function parseScore(root: XmlNode, fileName: string): Result<ParsedScore, AppError> {
+  const derived = deriveNotes(root);
+  if (!derived.ok) return derived;
+  const { part } = derived.value;
+  const notes = derived.value.notes.map((n) => n.note);
   if (notes.length === 0) return err(appError('import.noMelody', 'part 1 voice 1 has no notes'));
 
   const firstAttrs = descendants(part, 'attributes')[0];

@@ -6,7 +6,8 @@ export type Language = 'vi' | 'en';
 export type Address = 'ban' | 'anh' | 'chi' | 'bac' | 'em';
 
 export type NamingSettings = {
-  style: 'solfege' | 'letter';
+  /** 'off' hides names on the sheet; everywhere else it reads as 'solfege'. */
+  style: 'solfege' | 'letter' | 'off';
   octaveNumbers: boolean;
   accidentals: 'sharp' | 'flat';
   fingeringNames: boolean;
@@ -59,7 +60,7 @@ export const validateSettings = validator<Settings>(
     id: oneOf(SETTINGS_ID),
     activeProfileId: nullable(nonEmptyStr),
     naming: shape({
-      style: oneOf('solfege', 'letter'),
+      style: oneOf('solfege', 'letter', 'off'),
       octaveNumbers: bool,
       accidentals: oneOf('sharp', 'flat'),
       fingeringNames: bool,

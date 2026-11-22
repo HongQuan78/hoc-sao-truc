@@ -820,3 +820,37 @@ a {
   text-align: center;
   pointer-events: none;
 }
+
+/* ---- Song (DESIGN.md → sheet-canvas) ---- */
+.song {
+  display: grid;
+  gap: var(--spacing-4);
+  max-width: var(--spacing-sheet-max-width);
+}
+.song__missing {
+  justify-items: start;
+  max-width: 720px;
+}
+.naming-controls__row {
+  align-items: end;
+  gap: var(--spacing-4);
+}
+.sheet {
+  display: grid;
+  gap: var(--spacing-3);
+  width: 100%;
+  max-width: var(--spacing-sheet-max-width);
+  padding: var(--spacing-4);
+  border-radius: var(--rounded-lg);
+  background: var(--color-surface-raised);
+  color: var(--color-staff-ink);
+  box-sizing: border-box;
+  overflow-x: auto;
+}
+.sheet__status {
+  justify-items: start;
+  color: var(--color-on-surface);
+}
+.sheet__canvas {
+  min-height: 120px;
+}

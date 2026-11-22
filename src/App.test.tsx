@@ -13,14 +13,16 @@ const setHash = (hash: string) => {
 afterEach(() => {
   setHash('');
   useProfileStore.setState({ profiles: [], loaded: false });
+  useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
   useStorageStore.setState({ db: null, issue: null });
 });
 
 describe('App (composition root)', () => {
-  it('a song deep link hides the nav and shows the song id', async () => {
+  it('a song deep link hides the nav and opens the Song screen (unknown id: not found)', async () => {
+    useLibraryStore.setState({ scores: [], starters: {}, loaded: true });
     setHash('#/song/x');
     render(<App />);
-    expect(await screen.findByText('Mã bài: x')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Không tìm thấy bài' })).toBeTruthy();
     expect(screen.queryAllByRole('navigation')).toHaveLength(0);
     expect(screen.getByRole('link', { name: 'Quay lại' }).getAttribute('href')).toBe('#/library');
   });

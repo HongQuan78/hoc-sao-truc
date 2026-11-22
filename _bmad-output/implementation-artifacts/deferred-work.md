@@ -28,3 +28,9 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
   summary: Test the soft fallbacks in the library store (`saveImport` keeps the Score when the ExpectedNote write fails; `expectedNotes` returns rebuilt rows when caching fails).
   evidence: low. The trigger is narrow (IDB quota or write errors). Pin it when story 6+ first consumes `expectedNotes`.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/6-sheet-view-note-names-fingering.md`
+  summary: Sheet zoom (pinch and Ctrl+scroll, per the EXPERIENCE sheet canvas row), to be added with the story 7 sheet interactions.
+  evidence: The human chose to defer zoom from story 6 on 2026-11-22.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/6-sheet-view-note-names-fingering.md`
+  summary: At phone width (about 390px) with the default hole-diagram line on, the diagrams overlap in tight bars such as four eighth notes. Fix with story 7 zoom or a smaller diagram lyric font.
+  evidence: Seen in the story 6 Playwright check. Raising OSMD's lyric stretch didn't help. The default settings show diagrams, so most phone users will see it.

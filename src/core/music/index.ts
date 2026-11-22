@@ -8,6 +8,12 @@ import type { FingeringChart, FingeringEntry, NamingSettings } from '../schemas'
 /** An i18n token: rendered by the UI as `t(key, params)` (AD-4, AD-11). */
 export type NameToken = { key: string; params: Record<string, string | number> };
 
+/**
+ * The style names are rendered in. 'off' only hides names on the sheet; every
+ * other caller (Tuner, setup, import) still needs a name, so it reads as solfège.
+ */
+export const nameStyleOf = (style: NamingSettings['style']): 'solfege' | 'letter' => (style === 'off' ? 'solfege' : style);
+
 // ---- Tông -------------------------------------------------------------
 
 /** The tông offered by setup (2026-11-18 decision), in display order. */
@@ -21,7 +27,7 @@ export const isTong = (v: string): v is Tong => (TONGS as readonly string[]).inc
 /** Display token for a flute's tông, e.g. Rê / D, Si♭ / B♭ (no octave). */
 export function tongName(tong: string, naming: Pick<NamingSettings, 'style'>): NameToken {
   const pc = isTong(tong) ? TONG_PC_KEY[tong] : 'C';
-  return { key: `note.${naming.style}.${pc}`, params: { octave: '' } };
+  return { key: `note.${nameStyleOf(naming.style)}.${pc}`, params: { octave: '' } };
 }
 
 // ---- Range -------------------------------------------------------------
@@ -94,7 +100,7 @@ export function naming(midi: number, settings: NamingSettings, chart: FingeringC
   const pcKey = (settings.accidentals === 'flat' ? FLAT_KEYS : SHARP_KEYS)[pc];
   const entry = chart && settings.fingeringNames ? fingeringFor(n, chart) : null;
   return {
-    key: `note.${settings.style}.${pcKey}`,
+    key: `note.${nameStyleOf(settings.style)}.${pcKey}`,
     params: { octave: settings.octaveNumbers ? Math.floor(n / 12) - 1 : '' },
     fingering: entry ? fingeringNameOf(entry) : null,
   };

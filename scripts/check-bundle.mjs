@@ -28,6 +28,8 @@ const INERT_URL_PREFIXES = [
   'https://tinyurl.com/y2uuvskb', // Dexie: link in a console warning text
   'http://bit.ly/2kdckMn', // Dexie: link in an error message text
   'https://bit.ly/wb-precache', // Workbox: link in an error message text
+  'https://stuk.github.io/jszip/documentation/howto/read_zip.html', // OSMD (JSZip): link in an error message text
+  'https://github.com/0xfe/vexflow/issues/104', // OSMD (VexFlow): link in a console warning text
 ];
 
 const failures = [];
