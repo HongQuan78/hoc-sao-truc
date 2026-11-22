@@ -31,8 +31,19 @@ export type AudioEngine = {
   readonly state: EngineState;
   readonly lastError: AppError | null;
   subscribeState(fn: (state: EngineState) => void): () => void;
-  /** Clock facts for the latency harness; null before a context exists. */
+  /** Clock facts for the latency harness and the transport; null before a context exists. */
   timing(): EngineTiming | null;
+  /**
+   * Call from a user gesture: creates/resumes the context for playback only.
+   * Never opens the mic (story 7). Fails with `playback.audio`.
+   */
+  startOutput(): Promise<Result<BaseAudioContext, AppError>>;
+  /**
+   * A playback lease: while held, the idle timer never suspends the context,
+   * and a context interruption moves the engine to `needsGesture`. Call the
+   * returned function to release it (idempotent).
+   */
+  holdOutput(): () => void;
   readonly config: PitchConfig;
 };
 
@@ -62,6 +73,10 @@ export function createAudioEngine(deps: EngineDeps): AudioEngine {
   let lastError: AppError | null = null;
   let config: PitchConfig = DEFAULT_PITCH_CONFIG;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Playback leases currently held (holdOutput). */
+  let holds = 0;
+  /** needsGesture came from an interrupted output-only context (no mic to reopen). */
+  let outputInterrupted = false;
   const listeners = new Set<PitchListener>();
   const stateListeners = new Set<(s: EngineState) => void>();
 
@@ -82,10 +97,22 @@ export function createAudioEngine(deps: EngineDeps): AudioEngine {
 
   function onContextState(): void {
     if (ctx?.state === 'running') reportDiagnostics();
-    if (!ctx || state === 'idle' || state === 'starting' || state === 'error') return;
+    if (!ctx) return;
     const s = ctx.state as AudioContextState | 'interrupted';
-    if (s === 'interrupted' || s === 'suspended') setState('needsGesture');
+    const halted = s === 'interrupted' || s === 'suspended';
+    // Playback without the mic: an interruption still needs a gesture to resume.
+    if ((state === 'idle' || state === 'error') && holds > 0 && halted) {
+      outputInterrupted = true;
+      setState('needsGesture');
+      return;
+    }
+    if (state === 'idle' || state === 'starting' || state === 'error') return;
+    if (halted) setState('needsGesture');
     else if (s === 'running' && micLive()) setState('running');
+    else if (s === 'running' && outputInterrupted) {
+      outputInterrupted = false;
+      setState('idle');
+    }
   }
 
   /** Synchronous: must run inside the user gesture (AD-2). */
@@ -193,8 +220,59 @@ export function createAudioEngine(deps: EngineDeps): AudioEngine {
       if (listeners.size > 0) return;
       stopMic();
       setState('idle');
+      // A playback lease keeps the context running (AD-2, story 7).
+      if (holds === 0) void ctx?.suspend().catch(() => {});
+    }, idleStopMs);
+  }
+
+  /** After the last lease with no mic: suspend the context once it has been idle as long as the mic would. */
+  function scheduleIdleSuspend(): void {
+    clearIdle();
+    if (listeners.size > 0 || holds > 0 || !ctx) return;
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      if (listeners.size > 0 || holds > 0 || stream) return;
       void ctx?.suspend().catch(() => {});
     }, idleStopMs);
+  }
+
+  /** Synchronous part inside the gesture; never opens the mic. */
+  function startOutput(): Promise<Result<BaseAudioContext, AppError>> {
+    const c = ensureContext();
+    if (!c.ok) {
+      const e = appError('playback.audio', c.error.detail ?? c.error.code);
+      deps.recordError(e.code);
+      return Promise.resolve(err(e));
+    }
+    const pending = c.value.resume(); // initiated synchronously, inside the gesture
+    return pending.then(
+      () => {
+        if (state === 'needsGesture' && !micLive()) {
+          outputInterrupted = false;
+          setState('idle');
+        } else if (state === 'needsGesture') setState(stateFromContext(c.value));
+        return ok(c.value as BaseAudioContext);
+      },
+      (e: unknown) => {
+        const failure = appError('playback.audio', `resume: ${String(e)}`);
+        deps.recordError(failure.code);
+        return err(failure);
+      },
+    );
+  }
+
+  function holdOutput(): () => void {
+    holds++;
+    if (!stream) clearIdle();
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      holds--;
+      if (holds > 0) return;
+      if (stream) scheduleIdleStop();
+      else scheduleIdleSuspend();
+    };
   }
 
   async function connect(c: AudioContext): Promise<Result<void, AppError>> {
@@ -246,6 +324,11 @@ export function createAudioEngine(deps: EngineDeps): AudioEngine {
   }
 
   async function resume(): Promise<Result<void, AppError>> {
+    // Output-only resume only while playback holds a lease; otherwise this is a mic resume.
+    if (ctx && outputInterrupted && holds > 0 && !micLive()) {
+      const r = await startOutput();
+      return r.ok ? ok(undefined) : r;
+    }
     if (!ctx || !micLive() || !node) return start();
     const pending = ctx.resume(); // initiated synchronously, inside the gesture
     try {
@@ -260,6 +343,8 @@ export function createAudioEngine(deps: EngineDeps): AudioEngine {
   return {
     start,
     resume,
+    startOutput,
+    holdOutput,
     configure(next) {
       config = { ...config, ...next };
       post({ type: 'config', config });

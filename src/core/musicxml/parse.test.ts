@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FIXTURES, GOLDEN, xmlToNode } from '../../test-fixtures/musicxml/golden';
 import { checkRange, suggestTranspose } from '../music';
 import { validateExpectedNote } from '../schemas';
-import { noteKeyOf, parseScore, PARSER_VERSION, toExpectedNotes, transposeNotes } from './parse';
+import { measureTimeline, noteKeyOf, parseScore, PARSER_VERSION, toExpectedNotes, transposeNotes } from './parse';
 import { el } from './xml-node';
 
 const parse = (text: string, fileName = 'x.musicxml') => parseScore(xmlToNode(text), fileName);
@@ -202,5 +202,66 @@ describe('core/music range check (CAP-5)', () => {
     const ns = notes(72, 73, 90);
     const k = suggestTranspose(ns, range)!;
     expect(checkRange(ns.map((n) => ({ ...n, midi: n.midi + k })), range).outOfRange).toEqual([]);
+  });
+});
+
+describe('core/musicxml measure timeline (story 7)', () => {
+  const timeline = (text: string) => {
+    const r = measureTimeline(xmlToNode(text));
+    if (!r.ok) throw new Error(r.error.detail);
+    return r.value;
+  };
+
+  it.each(Object.keys(GOLDEN))('%s: every golden note sits in its unrolled bar at bar start + beatInMeasure', (file) => {
+    const bars = timeline(FIXTURES[file]);
+    const notes = parse(FIXTURES[file], file);
+    if (!notes.ok) throw new Error('fixture does not parse');
+    // Bars are contiguous on the beat axis.
+    bars.forEach((b, i) => {
+      if (i > 0) expect(b.startBeat).toBeCloseTo(bars[i - 1].startBeat + bars[i - 1].lengthBeat, 6);
+    });
+    for (const n of notes.value.notes) {
+      const bar = bars.find((b) => b.measureIndex === n.measureIndex && b.passIndex === n.passIndex);
+      expect(bar, n.noteKey).toBeDefined();
+      expect(bar!.measureLabel).toBe(n.measureLabel);
+      expect(n.startBeat).toBeCloseTo(bar!.startBeat + n.beatInMeasure, 6);
+      expect(n.startBeat + n.durationBeat).toBeLessThanOrEqual(bars.at(-1)!.startBeat + bars.at(-1)!.lengthBeat + 1e-6);
+    }
+    expect(bars[0]).toMatchObject({ beats: GOLDEN[file].time[0], beatType: GOLDEN[file].time[1] });
+  });
+
+  it('repeat with volta: intro A B A C, with passes', () => {
+    const bars = timeline(FIXTURES['repeat-volta.musicxml']);
+    expect(bars.map((b) => [b.measureIndex, b.passIndex, b.startBeat, b.lengthBeat, b.measureLabel])).toEqual([
+      [0, 0, 0, 2, '1'],
+      [1, 0, 2, 2, '2'],
+      [2, 0, 4, 2, '3'],
+      [1, 1, 6, 2, '2'],
+      [3, 0, 8, 2, '4'],
+    ]);
+  });
+
+  it('pickup: a one-beat bar "0" in 3/4, then full bars', () => {
+    const bars = timeline(FIXTURES['pickup.musicxml']);
+    expect(bars.map((b) => [b.measureLabel, b.startBeat, b.lengthBeat, b.beats, b.beatType])).toEqual([
+      ['0', 0, 1, 3, 4],
+      ['1', 1, 3, 3, 4],
+      ['2', 4, 3, 3, 4],
+    ]);
+  });
+
+  it('follows time-signature changes bar by bar', () => {
+    const bars = timeline(
+      score(ATTR + q('C') + q('D'), '<attributes><time><beats>3</beats><beat-type>8</beat-type></time></attributes><note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration></note><note><rest/><duration>1</duration></note>'),
+    );
+    expect(bars.map((b) => [b.beats, b.beatType, b.lengthBeat])).toEqual([
+      [2, 4, 2],
+      [3, 8, 2],
+    ]);
+  });
+
+  it('fails like parseScore on a non-score root', () => {
+    const r = measureTimeline(xmlToNode('<score-timewise/>'));
+    expect(!r.ok && r.error.code).toBe('import.badFile');
   });
 });

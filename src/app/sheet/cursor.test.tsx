@@ -1,0 +1,140 @@
+import { act, render } from '@testing-library/react';
+import { useRef } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SheetRenderer } from '../../adapters/score/osmd-renderer';
+import type { TimelineBar } from '../../core/musicxml';
+import { INITIAL_TRANSPORT_STATE, useTransportStore } from '../transport';
+import { useSheetCursor } from './use-sheet-cursor';
+
+const rect = (left: number, top: number, width: number, height: number) =>
+  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+
+const bar = (measureIndex: number, startBeat: number): TimelineBar => ({
+  measureIndex,
+  measureLabel: String(measureIndex + 1),
+  passIndex: 0,
+  startBeat,
+  lengthBeat: 4,
+  beats: 4,
+  beatType: 4,
+});
+
+/** Notes "m:b:0" drawn at x = 100·m + 20·b on line y = 400·⌊m/2⌋; measures 200 wide. */
+function fakeRenderer(): SheetRenderer {
+  const el = (r: DOMRect) => {
+    const d = document.createElement('div');
+    d.getBoundingClientRect = () => r;
+    return d;
+  };
+  return {
+    render: vi.fn(),
+    keyAt: vi.fn(),
+    drawnNotes: () => [],
+    elementFor: (key) => {
+      const [m, b] = key.split(':').map(Number);
+      return m > 5 ? null : el(rect(100 * m + 20 * b + 10, 400 * Math.floor(m / 2) + 20, 10, 10));
+    },
+    measureElementFor: (m) => (m > 5 ? null : el(rect(100 * m, 400 * Math.floor(m / 2), 100, 60))),
+    noteAtPoint: vi.fn((x: number) => (x < 50 ? '0:0:0' : null)),
+    dispose: vi.fn(),
+  };
+}
+
+let keyAtPoint: ((x: number, y: number) => string | null) | null = null;
+
+function Harness({ renderer }: { renderer: SheetRenderer | null }) {
+  const stage = useRef<HTMLDivElement>(null);
+  const cursor = useRef<HTMLDivElement>(null);
+  const wash = useRef<HTMLDivElement>(null);
+  keyAtPoint = useSheetCursor(renderer, 1, { stage, cursor, wash });
+  return (
+    <div ref={stage} data-testid="stage">
+      <div ref={wash} data-testid="wash" hidden />
+      <div ref={cursor} data-testid="cursor" hidden />
+    </div>
+  );
+}
+
+beforeEach(() => {
+  useTransportStore.setState({ ...INITIAL_TRANSPORT_STATE, bars: [bar(0, 0), bar(1, 4), bar(2, 8), bar(3, 12)], currentNoteKey: '0:0:0' });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 800, 1200));
+  Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+});
+afterEach(() => {
+  useTransportStore.setState({ ...INITIAL_TRANSPORT_STATE });
+  delete (window as { matchMedia?: unknown }).matchMedia;
+});
+
+describe('app/sheet cursor projection (AD-7)', () => {
+  it('places a 3px cursor at the current note and washes the current bar', () => {
+    const { getByTestId } = render(<Harness renderer={fakeRenderer()} />);
+    const cursor = getByTestId('cursor');
+    const wash = getByTestId('wash');
+    expect(cursor.hidden).toBe(false);
+    expect(cursor.dataset.key).toBe('0:0:0');
+    expect(cursor.style.width).toBe('3px');
+    expect([cursor.style.left, cursor.style.top]).toEqual(['6px', '0px']);
+    expect([wash.style.left, wash.style.top]).toEqual(['0px', '0px']);
+    expect(wash.style.width).toBe('100px');
+
+    act(() => useTransportStore.setState({ currentNoteKey: '1:2:0', positionBeat: 6 }));
+    expect(cursor.dataset.key).toBe('1:2:0');
+    expect(cursor.style.left).toBe('146px');
+    expect(wash.dataset.measure).toBe('1');
+  });
+
+  it('the wash names the source measure when the timeline revisits it (repeats)', () => {
+    useTransportStore.setState({ bars: [bar(0, 0), bar(1, 4), bar(1, 8)], currentNoteKey: '1:1:1', positionBeat: 9 });
+    const { getByTestId } = render(<Harness renderer={fakeRenderer()} />);
+    expect(getByTestId('wash').dataset.measure).toBe('1');
+    expect(getByTestId('wash').style.left).toBe('100px');
+  });
+
+  it('hides the overlays without a drawing or a drawn note', () => {
+    const { getByTestId, rerender } = render(<Harness renderer={null} />);
+    expect(getByTestId('cursor').hidden).toBe(true);
+    rerender(<Harness renderer={fakeRenderer()} />);
+    act(() => useTransportStore.setState({ currentNoteKey: '9:0:0' }));
+    expect(getByTestId('cursor').hidden).toBe(true);
+  });
+
+  it('while playing, a cursor below the top third scrolls its line up (smooth, or a jump under reduced motion)', () => {
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    render(<Harness renderer={fakeRenderer()} />);
+    act(() => useTransportStore.setState({ playing: true, currentNoteKey: '1:0:0', positionBeat: 4 }));
+    expect(scrollBy).not.toHaveBeenCalled(); // line 1 is in the top third
+    act(() => useTransportStore.setState({ currentNoteKey: '2:0:0', positionBeat: 8 }));
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 400 - 900 * 0.12, behavior: 'smooth' });
+    act(() => useTransportStore.setState({ currentNoteKey: '2:1:0', positionBeat: 9 }));
+    expect(scrollBy).toHaveBeenCalledTimes(1); // same line: no scroll
+
+    (window as { matchMedia?: unknown }).matchMedia = (q: string) => ({ matches: q.includes('reduce') });
+    act(() => useTransportStore.setState({ currentNoteKey: '4:0:0', positionBeat: 12 }));
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 800 - 900 * 0.12, behavior: 'auto' });
+  });
+
+  it('a new run brings the cursor back even on the line it was last scrolled to', () => {
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    render(<Harness renderer={fakeRenderer()} />);
+    act(() => useTransportStore.setState({ playing: true, currentNoteKey: '2:0:0', positionBeat: 8 }));
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+    act(() => useTransportStore.setState({ playing: false }));
+    act(() => useTransportStore.setState({ playing: true }));
+    expect(scrollBy).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not scroll while stopped', () => {
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    render(<Harness renderer={fakeRenderer()} />);
+    act(() => useTransportStore.setState({ currentNoteKey: '4:0:0', positionBeat: 12 }));
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('keyAtPoint asks the renderer for the note under a tap', () => {
+    const renderer = fakeRenderer();
+    render(<Harness renderer={renderer} />);
+    expect(keyAtPoint!(10, 10)).toBe('0:0:0');
+    expect(keyAtPoint!(400, 10)).toBeNull();
+    expect(renderer.noteAtPoint).toHaveBeenCalledWith(10, 10);
+  });
+});

@@ -854,3 +854,106 @@ a {
 .sheet__canvas {
   min-height: 120px;
 }
+
+/* ---- Song playback (DESIGN.md → play-cursor, transport-bar) ---- */
+.sheet__stage {
+  position: relative;
+  cursor: pointer;
+}
+.sheet__stage .sheet__canvas {
+  position: relative;
+  z-index: 1;
+}
+.sheet__wash,
+.sheet__cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.sheet__wash {
+  z-index: 0;
+  border-radius: var(--rounded-sm);
+  background: var(--color-accent-bamboo-glow);
+}
+.sheet__cursor {
+  z-index: 2;
+  width: 3px;
+  border-radius: var(--rounded-full);
+  background: var(--color-accent-bamboo);
+  box-shadow: 0 0 0 2px var(--color-accent-bamboo-glow);
+}
+.sheet__wash[hidden],
+.sheet__cursor[hidden] {
+  display: none;
+}
+.transport {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: grid;
+  gap: var(--spacing-2);
+  max-width: var(--spacing-sheet-max-width);
+}
+.transport__notice {
+  align-items: center;
+  justify-content: space-between;
+}
+.transport__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-height: var(--spacing-transport-height);
+  padding: var(--spacing-2) var(--spacing-4);
+  border-top: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-lg);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-soft);
+  box-sizing: border-box;
+}
+.transport__play {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: var(--rounded-full);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  cursor: pointer;
+}
+.transport__play:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.transport__play[aria-busy='true'] {
+  opacity: 0.75;
+}
+.transport__tempo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.transport__tempo-value {
+  min-width: 4ch;
+  text-align: center;
+}
+.transport__toggle,
+.transport__loop {
+  min-height: var(--spacing-touch-min);
+}
+.transport__more {
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+}
+.transport__status {
+  margin: 0;
+  padding-inline: var(--spacing-4);
+}
+@media (max-width: 767.98px) {
+  .transport__bar {
+    gap: var(--spacing-2);
+    padding-inline: var(--spacing-2);
+  }
+}

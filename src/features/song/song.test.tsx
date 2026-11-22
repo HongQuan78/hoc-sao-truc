@@ -14,8 +14,24 @@ const renderer = vi.hoisted(() => ({
   render: vi.fn(),
   keyAt: vi.fn(),
   elementFor: vi.fn(),
+  measureElementFor: vi.fn(),
+  noteAtPoint: vi.fn(),
+  drawnNotes: vi.fn(() => []),
   dispose: vi.fn(),
   create: vi.fn(),
+}));
+
+/** Tone is mocked at the voices adapter; the engine runs on a fake AudioContext (no mic). */
+const voices = vi.hoisted(() => ({
+  playNote: vi.fn(),
+  click: vi.fn(),
+  stopAll: vi.fn(),
+  dispose: vi.fn(),
+  create: vi.fn(),
+}));
+
+vi.mock('../../adapters/audio/voices', () => ({
+  createVoices: (...args: unknown[]) => voices.create(...args),
 }));
 
 vi.mock('../../adapters/score/osmd-renderer', () => ({
@@ -30,7 +46,21 @@ let dbName = '';
 beforeEach(async () => {
   renderer.render.mockImplementation(async () => ok(undefined));
   renderer.create.mockImplementation(async () =>
-    ok({ render: renderer.render, keyAt: renderer.keyAt, elementFor: renderer.elementFor, dispose: renderer.dispose }),
+    ok({
+      render: renderer.render,
+      keyAt: renderer.keyAt,
+      elementFor: renderer.elementFor,
+      measureElementFor: renderer.measureElementFor,
+      noteAtPoint: renderer.noteAtPoint,
+      drawnNotes: renderer.drawnNotes,
+      dispose: renderer.dispose,
+    }),
+  );
+  renderer.elementFor.mockReturnValue(null);
+  renderer.measureElementFor.mockReturnValue(null);
+  renderer.noteAtPoint.mockReturnValue(null);
+  voices.create.mockImplementation(async () =>
+    ok({ playNote: voices.playNote, click: voices.click, stopAll: voices.stopAll, dispose: voices.dispose }),
   );
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
   useProfileStore.setState({ profiles: [], loaded: false });

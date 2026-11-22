@@ -89,6 +89,10 @@ CI runs on GitHub Actions (`.github/workflows/ci.yml`) on every push. Cloudflare
 
 `public/_headers` is copied into `dist/` and applied by Cloudflare Pages. It serves `/index.html`, `/sw.js` and the manifest with `no-cache`, serves `/assets/*` as `immutable`, and sets a same-origin-only Content-Security-Policy.
 
+## Credits
+
+The flute playback samples in `public/samples/flute/` come from the [University of Iowa Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html) (concert flute, non-vibrato, mf; Lawrence Fritts, University of Iowa Electronic Music Studios), which are free to use without restrictions. `scripts/prep-flute-samples.mjs` rebuilds them (dev-time only: `node scripts/prep-flute-samples.mjs`); see `public/samples/flute/LICENSE.txt`.
+
 ## Privacy
 
 There is no analytics, telemetry, CDN or third-party script. Fonts (Be Vietnam Pro) are self-hosted and precached. "Copy diagnostics" on the error screen only copies to your clipboard; nothing is sent anywhere.

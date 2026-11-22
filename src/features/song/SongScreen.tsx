@@ -1,11 +1,30 @@
+import { useEffect } from 'react';
 import { useT } from '../../app/i18n';
 import { hrefs } from '../../app/router';
 import { useLibraryStore } from '../../app/stores/library-store';
+import { transport } from '../../app/transport';
 import { TopBar } from '../../ui';
 import { NamingControls } from './NamingControls';
 import { SheetCanvas } from './SheetCanvas';
+import { TransportBar } from './TransportBar';
+import { useTransportShortcuts } from './use-transport-shortcuts';
 
-/** Song (CAP-6): title, the "Tên nốt" control row and the sheet. Playback comes in later stories. */
+/** Loads the song into the transport while mounted; leaving stops playback and releases everything. */
+function useSongTransport(scoreId: string | null): void {
+  useEffect(() => {
+    if (!scoreId) return;
+    void transport.load(scoreId);
+    return () => transport.unload();
+  }, [scoreId]);
+}
+
+function SongBody({ scoreId }: { scoreId: string }) {
+  useSongTransport(scoreId);
+  useTransportShortcuts();
+  return null;
+}
+
+/** Song (CAP-6, CAP-7): title, the "Tên nốt" row, the sheet with its play cursor and the transport bar. */
 export function SongScreen({ params }: { params: Record<string, string> }) {
   const t = useT();
   const id = params.id ?? '';
@@ -30,9 +49,11 @@ export function SongScreen({ params }: { params: Record<string, string> }) {
           </div>
         ) : (
           <>
+            <SongBody key={score.id} scoreId={score.id} />
             <h1 className="type-headline-lg">{score.title}</h1>
             <NamingControls />
             <SheetCanvas key={score.id} score={score} />
+            <TransportBar />
           </>
         )}
       </section>

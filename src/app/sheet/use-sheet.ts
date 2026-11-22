@@ -16,6 +16,14 @@ import { sheetXml } from './render-copy';
 
 export type SheetStatus = { state: 'loading' } | { state: 'ready' } | { state: 'error'; error: AppError };
 
+/** The status plus the live renderer, for the cursor projection and tap seeking (story 7). */
+export type SheetView = {
+  status: SheetStatus;
+  renderer: SheetRenderer | null;
+  /** Bumped after every successful drawing (overlays re-measure then). */
+  drawn: number;
+};
+
 const TOKEN = { staff: '--color-staff-ink', label: '--color-on-surface' } as const;
 
 /** The staff and lyric colours from the theme tokens on <html>. */
@@ -61,12 +69,18 @@ function useActiveChart(): FingeringChart | null {
  * back as an error status, never thrown (AD-12).
  */
 export function useSheet(score: Score | null, container: RefObject<HTMLElement | null>): SheetStatus {
+  return useSheetView(score, container).status;
+}
+
+/** `useSheet` that also hands back the renderer once a drawing is ready. */
+export function useSheetView(score: Score | null, container: RefObject<HTMLElement | null>): SheetView {
   const t = useT();
   const naming = useSettingsStore((s) => s.settings.naming);
   const chart = useActiveChart();
   const colors = useSheetColors();
   const [renderer, setRenderer] = useState<SheetRenderer | null>(null);
   const [status, setStatus] = useState<SheetStatus>({ state: 'loading' });
+  const [drawn, setDrawn] = useState(0);
 
   const xml = useMemo(() => (score ? sheetXml(score, { naming, chart, t }) : null), [score, naming, chart, t]);
 
@@ -104,8 +118,11 @@ export function useSheet(score: Score | null, container: RefObject<HTMLElement |
     setStatus((s) => (s.state === 'ready' ? s : { state: 'loading' }));
     void renderer.render(xml.value, colors).then((r) => {
       if (!current) return;
-      if (r.ok) setStatus({ state: 'ready' });
-      else {
+      if (r.ok) {
+        setStatus({ state: 'ready' });
+        setDrawn((n) => n + 1);
+      }
+      if (!r.ok) {
         recordErrorCode(r.error.code);
         setStatus({ state: 'error', error: r.error });
       }
@@ -115,5 +132,5 @@ export function useSheet(score: Score | null, container: RefObject<HTMLElement |
     };
   }, [renderer, xml, colors]);
 
-  return status;
+  return { status, renderer: status.state === 'ready' ? renderer : null, drawn };
 }

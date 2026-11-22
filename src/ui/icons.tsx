@@ -78,3 +78,60 @@ export function CloseIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function PlayIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />
+    </Icon>
+  );
+}
+
+export function PauseIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 5v14M16 5v14" strokeWidth="3" />
+    </Icon>
+  );
+}
+
+export function StopIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor" />
+    </Icon>
+  );
+}
+
+/** Máy đếm nhịp: a metronome. */
+export function MetronomeIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 3h6l3.5 18h-13z" />
+      <path d="M12 16l5-9" />
+      <path d="M7 17h10" />
+    </Icon>
+  );
+}
+
+/** A–B loop: a circular arrow. */
+export function LoopIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M17 2l3 3-3 3" />
+      <path d="M4 11V9a4 4 0 0 1 4-4h12" />
+      <path d="M7 22l-3-3 3-3" />
+      <path d="M20 13v2a4 4 0 0 1-4 4H4" />
+    </Icon>
+  );
+}
+
+export function MoreIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="5" cy="12" r="1.4" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.4" fill="currentColor" />
+    </Icon>
+  );
+}

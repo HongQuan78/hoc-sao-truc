@@ -34,3 +34,12 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/6-sheet-view-note-names-fingering.md`
   summary: At phone width (about 390px) with the default hole-diagram line on, the diagrams overlap in tight bars such as four eighth notes. Fix with story 7 zoom or a smaller diagram lyric font.
   evidence: Seen in the story 6 Playwright check. Raising OSMD's lyric stretch didn't help. The default settings show diagrams, so most phone users will see it.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/7-playback-cursor-tempo-metronome-ab-loop.md`
+  summary: Remember the playback tempo per song (EXPERIENCE tempo stepper row), with a Score field and a Dexie version(2) migration.
+  evidence: The human chose session-only tempo in story 7 on 2026-11-22 to avoid the first irreversible schema step there.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/7-playback-cursor-tempo-metronome-ab-loop.md`
+  summary: Sheet gestures (pinch and Ctrl+scroll zoom, drag across bars to set an A–B loop with draggable handles) and the phone-width diagram overlap.
+  evidence: The human deferred them again in story 7 on 2026-11-22. Loops are set with the A–B button and L only.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/7-playback-cursor-tempo-metronome-ab-loop.md`
+  summary: Honour tempo changes inside a song (later `<sound tempo>` / `<metronome>` marks) in the parser and the transport's beat→time mapping.
+  evidence: `core/musicxml/parse.ts` reads only the first `<sound tempo>` (story 5). Story 7 playback now plays the whole song at one bpm, so songs with a tempo change play at the wrong speed after it.

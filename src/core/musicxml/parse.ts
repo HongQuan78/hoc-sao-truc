@@ -65,6 +65,8 @@ type RawMeasure = {
   label: string;
   /** Actual length in quarter beats (a pickup is shorter than the time signature). */
   length: number;
+  /** The time signature in force in this measure. */
+  time: TimeSignature;
   events: RawEvent[];
   forwardRepeat: boolean;
   /** `times` of a backward repeat on this measure, or null. */
@@ -213,6 +215,7 @@ function readMeasures(part: XmlNode): RawMeasure[] {
     measures.push({
       label: m.attrs.number ?? String(i + 1),
       length: maxCursor > 0 ? maxCursor : nominal,
+      time,
       events: events.sort((a, b) => a.onset - b.onset),
       forwardRepeat,
       backwardTimes,
@@ -280,15 +283,67 @@ function melodyPart(root: XmlNode): XmlNode | undefined {
   return part && childrenNamed(part, 'measure').length > 0 ? part : undefined;
 }
 
-/** Every ExpectedNote in play order, each with the `<note>` element that starts it (ties merged). */
-function deriveNotes(root: XmlNode): Result<{ part: XmlNode; notes: { note: ParsedNote; node: XmlNode }[] }, AppError> {
+type ReadScore = { part: XmlNode; measures: RawMeasure[]; order: Visit[] };
+
+/** Part 1's measures and the order they are played in (shared by the notes and the measure timeline). */
+function readScore(root: XmlNode): Result<ReadScore, AppError> {
   if (root.name !== 'score-partwise') return err(appError('import.badFile', `root <${root.name}> is not score-partwise`));
   const part = melodyPart(root);
   if (!part) return err(appError('import.badFile', 'no part with measures'));
-
   const measures = readMeasures(part);
   const order = unroll(measures);
   if (!order) return err(appError('import.badFile', 'repeats do not terminate'));
+  return ok({ part, measures, order });
+}
+
+/** One unrolled bar on the ExpectedNote beat axis (transport, loops, metronome). */
+export type TimelineBar = {
+  /** Source measure (0-based), as in ExpectedNote.measureIndex. */
+  measureIndex: number;
+  /** MusicXML `number`, for UI text (AD-13). */
+  measureLabel: string;
+  /** How many times this measure was played before, as in ExpectedNote.passIndex. */
+  passIndex: number;
+  /** Quarter beats from the start of the song (unrolled). */
+  startBeat: number;
+  /** Actual length in quarter beats (a pickup is shorter than its signature). */
+  lengthBeat: number;
+  beats: number;
+  beatType: number;
+};
+
+/**
+ * The unrolled bars of part 1 in play order. Built from the same unroll as
+ * the ExpectedNotes, so each note's `startBeat` is its bar's `startBeat` +
+ * `beatInMeasure`. Loops are ranges of indices into this list.
+ */
+export function measureTimeline(root: XmlNode): Result<TimelineBar[], AppError> {
+  const read = readScore(root);
+  if (!read.ok) return read;
+  const { measures, order } = read.value;
+  const bars: TimelineBar[] = [];
+  let offset = 0;
+  for (const { index, pass } of order) {
+    const m = measures[index];
+    bars.push({
+      measureIndex: index,
+      measureLabel: m.label,
+      passIndex: pass,
+      startBeat: roundBeat(offset),
+      lengthBeat: roundBeat(m.length),
+      beats: m.time.beats,
+      beatType: m.time.beatType,
+    });
+    offset += m.length;
+  }
+  return ok(bars);
+}
+
+/** Every ExpectedNote in play order, each with the `<note>` element that starts it (ties merged). */
+function deriveNotes(root: XmlNode): Result<{ part: XmlNode; notes: { note: ParsedNote; node: XmlNode }[] }, AppError> {
+  const read = readScore(root);
+  if (!read.ok) return read;
+  const { part, measures, order } = read.value;
 
   const notes: { note: ParsedNote; node: XmlNode }[] = [];
   const openTies = new Map<number, ParsedNote>();

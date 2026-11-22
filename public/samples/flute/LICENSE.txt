@@ -1,0 +1,21 @@
+Flute samples (C4.wav ... C7.wav)
+=================================
+
+Source: University of Iowa Electronic Music Studios, Musical Instrument Samples (MIS)
+        https://theremin.music.uiowa.edu/MIS.html
+        Woodwinds > Flute (pre-2012 recordings), non-vibrato, mf:
+        Flute.nonvib.mf.B3B4.aiff, Flute.nonvib.mf.C5B5.aiff,
+        Flute.nonvib.mf.C6B6.aiff, Flute.nonvib.mf.C7.aiff
+
+Credit: Lawrence Fritts, Director of the Electronic Music Studios,
+        University of Iowa.
+
+Licence: the University of Iowa states that these recordings "have been freely
+         available on this website and may be downloaded and used for any
+         projects, without restrictions."
+
+Processing: scripts/prep-flute-samples.mjs (run once at development time; the
+app never fetches anything from another origin) splits the chromatic runs on
+silence, identifies each note by its pitch, keeps C4..C7 every third semitone
+(13 notes), trims each to 1.5 s with a short fade-in and a 0.35 s fade-out,
+normalises it, and writes mono 22.05 kHz 16-bit WAV.

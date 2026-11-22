@@ -176,3 +176,39 @@ describe('osmd-renderer draw (jsdom, fake canvas)', () => {
     expect(r.value.drawnNotes()).toEqual([]);
   });
 });
+
+describe('osmd-renderer hit testing and measures (story 7)', () => {
+  const rect = (left: number, top: number, w = 10, h = 10) =>
+    ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+
+  it('noteAtPoint maps a tap to the nearest drawn melody note within the slop, else null', async () => {
+    const r = await createSheetRenderer(container());
+    if (!r.ok) throw new Error('no renderer');
+    expect(r.value.noteAtPoint(0, 0)).toBeNull(); // nothing drawn yet
+    await r.value.render(renderCopy(FIXTURES['repeat-volta.musicxml']), { staff: '#000', label: '#000' });
+    const keys = ['0:0:0', '1:0:0', '1:1:0', '2:0:0', '3:0:0'];
+    keys.forEach((k, i) => {
+      const el = r.value.elementFor(k)!;
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(rect(100 + i * 100, 50));
+    });
+    expect(r.value.noteAtPoint(205, 55)).toBe('1:0:0');
+    expect(r.value.noteAtPoint(318, 62)).toBe('1:1:0'); // inside the slop of the 3rd note
+    expect(r.value.noteAtPoint(150, 300)).toBeNull(); // blank space
+    expect(r.value.noteAtPoint(160, 55)).toBeNull(); // between notes, beyond the slop
+    r.value.dispose();
+    expect(r.value.noteAtPoint(205, 55)).toBeNull();
+  });
+
+  it('measureElementFor returns the drawn measure group of part 1, null out of range', async () => {
+    const r = await createSheetRenderer(container());
+    if (!r.ok) throw new Error('no renderer');
+    await r.value.render(renderCopy(FIXTURES['two-voices.musicxml']), { staff: '#000', label: '#000' });
+    const m0 = r.value.measureElementFor(0);
+    expect(m0).not.toBeNull();
+    expect(m0!.contains(r.value.elementFor('0:0:0'))).toBe(true);
+    expect(r.value.measureElementFor(1)).not.toBe(m0);
+    expect(r.value.measureElementFor(99)).toBeNull();
+    r.value.dispose();
+    expect(r.value.measureElementFor(0)).toBeNull();
+  });
+});

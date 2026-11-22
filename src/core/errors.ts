@@ -16,6 +16,8 @@ export const ERROR_CODES = [
   'import.badFile',
   'import.noMelody',
   'sheet.render',
+  'playback.samples',
+  'playback.audio',
   'app.unknown',
 ] as const;
 

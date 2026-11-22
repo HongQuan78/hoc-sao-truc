@@ -1,0 +1,561 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Voices } from '../../adapters/audio/voices';
+import { appError, type AppError } from '../../core/errors';
+import { measureTimeline, parseScore, toExpectedNotes } from '../../core/musicxml';
+import { err, ok, type Result } from '../../core/result';
+import { FIXTURES, GOLDEN, xmlToNode } from '../../test-fixtures/musicxml/golden';
+import type { EngineState } from '../audio-engine';
+import { sampleFileOf, sampleUrls, SAMPLE_MIDIS } from './samples';
+import { INITIAL_TRANSPORT_STATE, useTransportStore } from './store';
+import { createTransport, LOOKAHEAD_S, START_DELAY_S, TICK_MS, type LoadedSong, type Transport } from './transport';
+
+// ---- fixtures ---------------------------------------------------------------
+
+const q = (step: string, octave = 5) => `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration><voice>1</voice></note>`;
+const h = (step: string, octave = 5) => `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>2</duration><voice>1</voice></note>`;
+
+/** Four 4/4 bars at 120 bpm: C D E F | G A (half) | B C6 (half) | D6 (whole). */
+const FOUR_BARS = `<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">
+  <measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+    <direction><sound tempo="120"/></direction>${q('C')}${q('D')}${q('E')}${q('F')}</measure>
+  <measure number="2">${q('G')}${q('A')}${h('B')}</measure>
+  <measure number="3">${q('C', 6)}${q('D', 6)}${h('E', 6)}</measure>
+  <measure number="4"><note><pitch><step>F</step><octave>6</octave></pitch><duration>4</duration><voice>1</voice></note></measure>
+</part></score-partwise>`;
+
+function songOf(xml: string): LoadedSong {
+  const root = xmlToNode(xml);
+  const parsed = parseScore(root, 'x');
+  const bars = measureTimeline(root);
+  if (!parsed.ok || !bars.ok) throw new Error('fixture');
+  return { bpm: parsed.value.meta.tempoBpm, notes: toExpectedNotes('s', 0, parsed.value.notes), bars: bars.value };
+}
+
+// ---- harness ----------------------------------------------------------------
+
+type Played = { midi: number; t: number; durS: number; at: number };
+type Clicked = { t: number; accent: boolean; at: number };
+
+function harness(opts: { song?: LoadedSong; voices?: () => Promise<Result<Voices, AppError>>; output?: () => Promise<Result<BaseAudioContext, AppError>> } = {}) {
+  const clock = { now: 10 };
+  const played: Played[] = [];
+  const clicks: Clicked[] = [];
+  const stateListeners = new Set<(s: EngineState) => void>();
+  let leases = 0;
+  const intervals = new Set<unknown>();
+  let nextId = 1;
+  const ctx = {} as BaseAudioContext;
+  const voices: Voices = {
+    playNote: vi.fn((midi: number, t: number, durS: number) => played.push({ midi, t, durS, at: clock.now })),
+    click: vi.fn((t: number, accent: boolean) => clicks.push({ t, accent, at: clock.now })),
+    stopAll: vi.fn(),
+    dispose: vi.fn(),
+  };
+  const engine = {
+    startOutput: vi.fn(opts.output ?? (async () => ok(ctx))),
+    holdOutput: vi.fn(() => {
+      leases++;
+      let held = true;
+      return () => {
+        if (held) leases--;
+        held = false;
+      };
+    }),
+    timing: () => ({ now: clock.now }),
+    subscribeState: (fn: (s: EngineState) => void) => {
+      stateListeners.add(fn);
+      return () => stateListeners.delete(fn);
+    },
+  };
+  const loadVoices = vi.fn(opts.voices ?? (async () => ok(voices)));
+  const recordError = vi.fn();
+  const transport: Transport = createTransport({
+    engine,
+    loadVoices,
+    loadSong: async () => ok(opts.song ?? songOf(FOUR_BARS)),
+    recordError,
+    setInterval: () => {
+      const id = nextId++;
+      intervals.add(id);
+      return id;
+    },
+    clearInterval: (id) => intervals.delete(id),
+    requestFrame: () => nextId++,
+    cancelFrame: () => {},
+  });
+  /** Moves the fake context clock forward in scheduler ticks, running the timer and rAF. */
+  const advance = (seconds: number) => {
+    const steps = Math.round(seconds / (TICK_MS / 1000));
+    for (let i = 0; i < steps; i++) {
+      clock.now += TICK_MS / 1000;
+      if (intervals.size > 0) transport.tick();
+      transport.frame();
+    }
+  };
+  const emitState = (s: EngineState) => stateListeners.forEach((fn) => fn(s));
+  return {
+    transport,
+    clock,
+    played,
+    clicks,
+    voices,
+    engine,
+    loadVoices,
+    recordError,
+    advance,
+    emitState,
+    leases: () => leases,
+    timers: () => intervals.size,
+    store: useTransportStore.getState,
+  };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+async function started(h: ReturnType<typeof harness>) {
+  await h.transport.load('s');
+  h.transport.play();
+  await flush();
+  return h.clock.now + START_DELAY_S; // the anchor time
+}
+
+let current: ReturnType<typeof harness> | null = null;
+const make = (opts?: Parameters<typeof harness>[0]) => (current = harness(opts));
+
+beforeEach(() => {
+  useTransportStore.setState({ ...INITIAL_TRANSPORT_STATE });
+});
+afterEach(() => {
+  current?.transport.dispose();
+  current = null;
+});
+
+// ---- tests ------------------------------------------------------------------
+
+describe('transport clock (AD-7)', () => {
+  const PCTS = Array.from({ length: 26 }, (_, i) => 25 + 5 * i);
+
+  it.each(PCTS)('at %i%% every note starts at startBeat × 60/(bpm × pct) after the anchor, same midi, within one tick', async (pct) => {
+    const h = make();
+    const song = songOf(FOUR_BARS);
+    await h.transport.load('s');
+    h.transport.setTempo(pct);
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    h.advance((16 * 60) / (120 * pct / 100) + 1);
+    expect(h.played.map((p) => p.midi)).toEqual(song.notes.map((n) => n.midi));
+    h.played.forEach((p, i) => {
+      const n = song.notes[i];
+      expect(p.t).toBeCloseTo(t0 + n.startBeat * (60 / (120 * (pct / 100))), 9);
+      expect(p.durS).toBeCloseTo(n.durationBeat * (60 / (120 * (pct / 100))), 9);
+      // Handed over ahead of time, but never more than the lookahead plus one tick early.
+      expect(p.at).toBeLessThanOrEqual(p.t + 1e-9);
+      expect(p.t - p.at).toBeLessThanOrEqual(LOOKAHEAD_S + TICK_MS / 1000 + START_DELAY_S + 1e-9);
+    });
+    expect(h.store().playing).toBe(false);
+  });
+
+  it('a tempo change while playing re-anchors at the current beat: no jump, later notes at the new tempo', async () => {
+    const h = make();
+    const t0 = await started(h);
+    h.advance(1.0); // 120 bpm: beat ≈ 2 (minus the start delay)
+    const beforeKey = h.store().currentNoteKey;
+    h.transport.setTempo(50);
+    h.advance(0.05);
+    expect(h.store().currentNoteKey).toBe(beforeKey); // no jump
+    h.advance(20);
+    const spbOld = 0.5;
+    const spbNew = 1;
+    // Notes already handed over keep their time; later ones follow the new tempo from the re-anchor.
+    const early = h.played.filter((p) => p.t < t0 + 1.2);
+    early.forEach((p, i) => expect(p.t).toBeCloseTo(t0 + i * spbOld, 9));
+    const late = h.played.slice(early.length);
+    for (let i = 1; i < late.length; i++) {
+      const song = songOf(FOUR_BARS);
+      const a = song.notes[early.length + i - 1];
+      const b = song.notes[early.length + i];
+      expect(late[i].t - late[i - 1].t).toBeCloseTo((b.startBeat - a.startBeat) * spbNew, 9);
+    }
+    expect(h.played.map((p) => p.midi)).toEqual(songOf(FOUR_BARS).notes.map((n) => n.midi));
+  });
+
+  it('tempo is clamped to 25–150% and nudged in 5% steps; it resets to 100% when a song opens', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setTempo(10);
+    expect(h.store().tempoPct).toBe(25);
+    h.transport.nudgeTempo(-1);
+    expect(h.store().tempoPct).toBe(25);
+    h.transport.setTempo(148);
+    expect(h.store().tempoPct).toBe(150);
+    h.transport.nudgeTempo(-1);
+    expect(h.store().tempoPct).toBe(145);
+    await h.transport.load('s');
+    expect(h.store().tempoPct).toBe(100);
+  });
+
+  it('no count-in is reported during the start delay of a play without count-in, or a seek', async () => {
+    const h = make();
+    await started(h);
+    h.transport.frame(); // still before the first anchor's t0
+    expect(h.store().countingIn).toBe(false);
+    h.advance(0.5);
+    h.transport.seek('2:0:0');
+    h.transport.frame();
+    expect(h.store().countingIn).toBe(false);
+  });
+
+  it('after a stall longer than the lookahead, overdue notes and clicks are dropped, not burst', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.toggleMetronome();
+    h.transport.play();
+    await flush();
+    h.advance(2.5); // past the count-in
+    const notes = h.played.length;
+    const clicks = h.clicks.length;
+    h.clock.now += 2; // the main thread stalls: no ticks for 2 s
+    h.transport.tick();
+    const fresh = h.played.slice(notes);
+    const freshClicks = h.clicks.slice(clicks);
+    expect(fresh.every((p) => p.t >= h.clock.now - 1e-9)).toBe(true);
+    expect(freshClicks.every((c) => c.t >= h.clock.now - 1e-9)).toBe(true);
+    expect(fresh.length).toBeLessThanOrEqual(1);
+  });
+
+  it('store updates stay low-rate: about one per note or beat, not one per frame', async () => {
+    const h = make();
+    await started(h);
+    let updates = 0;
+    const off = useTransportStore.subscribe(() => updates++);
+    h.advance(9); // 16 beats at 120 bpm = 8 s, at 40 frames per second
+    off();
+    expect(updates).toBeLessThan(40);
+    expect(updates).toBeGreaterThan(5);
+  });
+});
+
+describe('transport count-in and metronome', () => {
+  it('play from stop with the metronome on: one accented bar of clicks, then the notes', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.toggleMetronome();
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    expect(h.store().countingIn).toBe(true);
+    h.advance(2.5);
+    const countIn = h.clicks.filter((c) => c.t < t0 + 2 - 1e-9);
+    expect(countIn.map((c) => [c.t - t0, c.accent])).toEqual([
+      [0, true],
+      [0.5, false],
+      [1, false],
+      [1.5, false],
+    ].map(([t, a]) => [expect.closeTo(t as number, 9), a]));
+    expect(h.played[0].t).toBeCloseTo(t0 + 2, 9); // after one bar
+    expect(h.store().countingIn).toBe(false);
+    // Bar clicks continue on the grid with the downbeat accented.
+    expect(h.clicks.find((c) => Math.abs(c.t - (t0 + 2)) < 1e-9)?.accent).toBe(true);
+  });
+
+  it('pickup fixture: the count-in is a full bar of the first signature (3/4), then the pickup sounds', async () => {
+    const h = make({ song: songOf(FIXTURES['pickup.musicxml']) });
+    await h.transport.load('s');
+    h.transport.toggleMetronome();
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    h.advance(2);
+    const spb = 60 / GOLDEN['pickup.musicxml'].tempoBpm;
+    const before = h.clicks.filter((c) => c.t < t0 + 3 * spb - 1e-9);
+    expect(before).toHaveLength(3);
+    expect(before[0].accent).toBe(true);
+    expect(h.played[0].midi).toBe(74);
+    expect(h.played[0].t).toBeCloseTo(t0 + 3 * spb, 9);
+  });
+
+  it('resume from pause has no count-in; M toggles clicks during playback', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.play();
+    await flush();
+    h.advance(0.6);
+    expect(h.clicks).toHaveLength(0);
+    h.transport.toggleMetronome();
+    h.advance(0.6);
+    expect(h.clicks.length).toBeGreaterThan(0);
+    h.transport.pause();
+    expect(h.store()).toMatchObject({ playing: false, paused: true });
+    const n = h.clicks.length;
+    const played = h.played.length;
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    h.advance(0.6);
+    expect(h.store().countingIn).toBe(false);
+    // The next note follows straight on, no bar of clicks first.
+    expect(h.played[played].t - t0).toBeLessThan(0.5 + 1e-9);
+    expect(h.clicks.length - n).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('transport A–B loop', () => {
+  it('past the end of B the next scheduled note is the first note of A, and nothing outside A–B sounds', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setLoop({ startMeasure: 1, endMeasure: 2 }); // bars 2–3
+    h.transport.stop(); // stop goes to A when looping
+    expect(h.store().positionBeat).toBe(4);
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    h.advance(12); // three passes of 8 beats at 0.5 s
+    const inLoop = new Set([79, 81, 83, 84, 86, 88]);
+    expect(h.played.every((p) => inLoop.has(p.midi))).toBe(true);
+    const midis = h.played.map((p) => p.midi);
+    expect(midis.slice(0, 7)).toEqual([79, 81, 83, 84, 86, 88, 79]);
+    // Wrapped notes are sample-accurate: A sounds exactly when B ends.
+    expect(h.played[6].t).toBeCloseTo(t0 + 8 * 0.5, 9);
+    // Notes are clipped at B.
+    expect(h.played[5].t + h.played[5].durS).toBeCloseTo(t0 + 4, 9);
+  });
+
+  it('the cursor wraps back to bar A', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setLoop({ startMeasure: 2, endMeasure: 3 });
+    h.transport.stop();
+    h.transport.play();
+    await flush();
+    const keys: string[] = [];
+    const off = useTransportStore.subscribe((s, prev) => {
+      if (s.currentNoteKey !== prev.currentNoteKey && s.currentNoteKey) keys.push(s.currentNoteKey);
+    });
+    h.advance(9);
+    off();
+    expect(keys.slice(0, 5)).toEqual(['2:1:0', '2:2:0', '3:0:0', '2:0:0', '2:1:0']);
+    expect(h.store().playing).toBe(true);
+  });
+
+  it('L sets a loop on the current bar and clears it; the A–B button cycles A → B (normalised) → clear', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.seek('2:0:0');
+    h.transport.toggleBarLoop();
+    expect(h.store().loop).toEqual({ startMeasure: 2, endMeasure: 2 });
+    h.transport.toggleBarLoop();
+    expect(h.store().loop).toBeNull();
+
+    h.transport.cycleLoop();
+    expect(h.store().loopA).toBe(2);
+    expect(h.store().loop).toBeNull();
+    h.transport.seek('0:1:0');
+    h.transport.cycleLoop();
+    expect(h.store().loop).toEqual({ startMeasure: 0, endMeasure: 2 });
+    expect(h.store().loopA).toBeNull();
+    h.transport.cycleLoop();
+    expect(h.store().loop).toBeNull();
+  });
+
+  it('seeking outside the loop clears it; inside keeps it', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setLoop({ startMeasure: 1, endMeasure: 2 });
+    h.transport.seek('2:1:0');
+    expect(h.store().loop).not.toBeNull();
+    h.transport.seek('3:0:0');
+    expect(h.store().loop).toBeNull();
+  });
+
+  it('volta: L in the second pass of measure 1 loops that unrolled bar only', async () => {
+    const h = make({ song: songOf(FIXTURES['repeat-volta.musicxml']) });
+    await h.transport.load('s');
+    h.transport.seek('1:0:1'); // bar "2", pass 2 = timeline index 3
+    h.transport.toggleBarLoop();
+    expect(h.store().loop).toEqual({ startMeasure: 3, endMeasure: 3 });
+    h.transport.stop();
+    expect(h.store().positionBeat).toBe(6);
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    h.advance(5);
+    expect(h.played.length).toBeGreaterThan(4);
+    expect(h.played.map((p) => p.midi).slice(0, 4)).toEqual([74, 76, 74, 76]);
+    expect(h.played.every((p) => p.midi === 74 || p.midi === 76)).toBe(true);
+    expect(h.played[2].t).toBeCloseTo(t0 + 2 * 0.6, 9); // 100 bpm, 2-beat bar
+  });
+
+  it('a loop set while playing takes effect at its end', async () => {
+    const h = make();
+    await started(h);
+    h.advance(0.3);
+    h.transport.toggleBarLoop(); // bar 1
+    h.advance(5);
+    expect(h.played.every((p) => [72, 74, 76, 77].includes(p.midi))).toBe(true);
+    expect(h.played.length).toBeGreaterThan(4);
+  });
+});
+
+describe('transport repeats, seek and end', () => {
+  it('volta fixture: pass 1 then pass 2 sound in order; the cursor revisits the drawn bars', async () => {
+    const song = songOf(FIXTURES['repeat-volta.musicxml']);
+    const h = make({ song });
+    await started(h);
+    const keys: string[] = [];
+    const off = useTransportStore.subscribe((s, prev) => {
+      if (s.currentNoteKey !== prev.currentNoteKey && s.currentNoteKey) keys.push(s.currentNoteKey);
+    });
+    h.advance(10);
+    off();
+    expect(h.played.map((p) => p.midi)).toEqual(GOLDEN['repeat-volta.musicxml'].rows.map((r) => r[1]));
+    expect(keys).toEqual(GOLDEN['repeat-volta.musicxml'].rows.slice(1).map((r) => r[0]));
+  });
+
+  it('tap a note while playing: the cursor and the next sound start there', async () => {
+    const h = make();
+    await started(h);
+    h.advance(0.5);
+    const n = h.played.length;
+    h.transport.seek('2:1:0'); // bar 3's 2nd note
+    expect(h.voices.stopAll).toHaveBeenCalled();
+    expect(h.store().currentNoteKey).toBe('2:1:0');
+    const t = h.clock.now + START_DELAY_S;
+    h.advance(0.2);
+    expect(h.played[n]).toMatchObject({ midi: 86 });
+    expect(h.played[n].t).toBeCloseTo(t, 9);
+    expect(h.store().playing).toBe(true);
+  });
+
+  it('a tap that maps to no note (rest, blank) is ignored', async () => {
+    const h = make();
+    await h.transport.load('s');
+    const before = h.store();
+    h.transport.seek('9:0:0');
+    expect(h.store().currentNoteKey).toBe(before.currentNoteKey);
+    expect(h.store().positionBeat).toBe(before.positionBeat);
+  });
+
+  it('← / → move one note while stopped, and do nothing while playing', async () => {
+    const h = make();
+    await h.transport.load('s');
+    expect(h.store().currentNoteKey).toBe('0:0:0');
+    h.transport.step(1);
+    h.transport.step(1);
+    expect(h.store().currentNoteKey).toBe('0:2:0');
+    h.transport.step(-1);
+    expect(h.store()).toMatchObject({ currentNoteKey: '0:1:0', positionBeat: 1 });
+    h.transport.step(-1);
+    h.transport.step(-1);
+    expect(h.store().currentNoteKey).toBe('0:0:0');
+    h.transport.play();
+    await flush();
+    h.advance(0.1);
+    const key = h.store().currentNoteKey;
+    h.transport.step(1);
+    expect(h.store().currentNoteKey).toBe(key);
+  });
+
+  it('stop returns to the start; the song end stops with the cursor on the last note and releases the lease', async () => {
+    const h = make();
+    await started(h);
+    expect(h.leases()).toBe(1);
+    h.advance(1.2);
+    h.transport.stop();
+    expect(h.store()).toMatchObject({ playing: false, paused: false, positionBeat: 0, currentNoteKey: '0:0:0' });
+    expect(h.leases()).toBe(0);
+    expect(h.timers()).toBe(0);
+
+    h.transport.play();
+    await flush();
+    h.advance(9);
+    expect(h.store()).toMatchObject({ playing: false, currentNoteKey: '3:0:0', positionBeat: 12 });
+    expect(h.leases()).toBe(0);
+    expect(h.timers()).toBe(0);
+    // Play after the end starts over.
+    h.transport.play();
+    await flush();
+    expect(h.store().positionBeat).toBe(0);
+  });
+});
+
+describe('transport errors, interruption and leaving', () => {
+  it('samples fail: playback.samples, transport stays stopped, no lease held, nothing thrown', async () => {
+    const h = make({ voices: async () => err(appError('playback.samples', 'decode')) });
+    await h.transport.load('s');
+    h.transport.play();
+    expect(h.store().preparing).toBe(true);
+    await flush();
+    expect(h.store()).toMatchObject({ playing: false, preparing: false, error: { code: 'playback.samples' } });
+    expect(h.recordError).toHaveBeenCalledWith('playback.samples');
+    expect(h.leases()).toBe(0);
+    expect(h.timers()).toBe(0);
+  });
+
+  it('a context that cannot start: playback.audio', async () => {
+    const h = make({ output: async () => err(appError('playback.audio', 'no ctx')) });
+    await h.transport.load('s');
+    h.transport.play();
+    await flush();
+    expect(h.store().error?.code).toBe('playback.audio');
+    expect(h.loadVoices).not.toHaveBeenCalled();
+  });
+
+  it('the context is created in the play call itself (inside the gesture), and voices load once', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.play();
+    expect(h.engine.startOutput).toHaveBeenCalledOnce(); // synchronously
+    await flush();
+    h.transport.stop();
+    h.transport.play();
+    await flush();
+    expect(h.loadVoices).toHaveBeenCalledOnce();
+  });
+
+  it('an interruption pauses and flags the resume prompt; play resumes', async () => {
+    const h = make();
+    await started(h);
+    h.advance(1);
+    h.emitState('needsGesture');
+    expect(h.store()).toMatchObject({ playing: false, paused: true, interrupted: true });
+    expect(h.leases()).toBe(0);
+    h.transport.play();
+    await flush();
+    expect(h.store()).toMatchObject({ playing: true, interrupted: false });
+  });
+
+  it('leaving the screen: voices stop, timers and lease released, state reset', async () => {
+    const h = make();
+    await started(h);
+    h.advance(0.5);
+    h.transport.unload();
+    expect(h.voices.stopAll).toHaveBeenCalled();
+    expect(h.timers()).toBe(0);
+    expect(h.leases()).toBe(0);
+    expect(h.store()).toMatchObject({ playing: false, scoreId: null, songStatus: 'empty' });
+  });
+
+  it('stop during sample loading cancels the pending play', async () => {
+    let resolve: (r: Result<Voices, AppError>) => void = () => {};
+    const h = make({ voices: () => new Promise((r) => (resolve = r)) });
+    await h.transport.load('s');
+    h.transport.play();
+    await flush();
+    h.transport.stop();
+    resolve(ok(h.voices));
+    await flush();
+    expect(h.store().playing).toBe(false);
+    expect(h.leases()).toBe(0);
+  });
+});
+
+describe('transport samples', () => {
+  it('13 same-origin samples, C4..C7 every 3rd semitone', () => {
+    expect(SAMPLE_MIDIS).toEqual([60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96]);
+    expect(sampleFileOf(63)).toBe('Ds4.wav');
+    const urls = sampleUrls('/');
+    expect(urls[60]).toBe('/samples/flute/C4.wav');
+    expect(Object.values(urls).every((u) => u.startsWith('/samples/flute/'))).toBe(true);
+  });
+});

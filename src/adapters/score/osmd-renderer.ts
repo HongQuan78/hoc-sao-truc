@@ -29,11 +29,28 @@ export type SheetRenderer = {
   drawnNotes: () => GraphicalNote[];
   /** The SVG group of the note drawn for `key` (any pass), or null. */
   elementFor: (key: NoteKey) => Element | null;
+  /** The SVG group of part 1's drawn measure `measureIndex` (0-based source measure), or null. */
+  measureElementFor: (measureIndex: number) => Element | null;
+  /**
+   * The pass-0 NoteKey of the melody note drawn at (or nearest to, within
+   * `NOTE_HIT_SLOP_PX`) a point in client coordinates; null for rests and blank space.
+   */
+  noteAtPoint: (clientX: number, clientY: number) => NoteKey | null;
   /** Removes OSMD's listeners and its drawing. The renderer can't be used afterwards. */
   dispose: () => void;
 };
 
 const FONT_FAMILY = 'Be Vietnam Pro';
+
+/** How far from a drawn note a tap still selects it (touch targets, EXPERIENCE.md). */
+export const NOTE_HIT_SLOP_PX = 22;
+
+/** Distance from a point to a rectangle (0 inside). */
+function distanceTo(r: { left: number; right: number; top: number; bottom: number }, x: number, y: number): number {
+  const dx = Math.max(r.left - x, 0, x - r.right);
+  const dy = Math.max(r.top - y, 0, y - r.bottom);
+  return Math.hypot(dx, dy);
+}
 
 /**
  * The NoteKey (pass 0) of an OSMD source note, following the parser's rules
@@ -119,6 +136,24 @@ export async function createSheetRenderer(container: HTMLElement): Promise<Resul
     }
   };
 
+  /** Passless key → drawn element, rebuilt after a render or an autoResize redraw. */
+  function ensureIndex(): Map<string, Element> {
+    // An autoResize redraw replaces the SVG: a detached cached element means the index is stale.
+    const sample = index?.values().next().value;
+    if (index && (!sample || sample.isConnected)) return index;
+    const next = new Map<string, Element>();
+    for (const note of graphicalNotes(osmd)) {
+      const k = keyAt(note);
+      if (!k || isTieContinuation(note.sourceNote)) continue;
+      const short = passlessKey(k);
+      if (next.has(short)) continue;
+      const element = svgGroupOf(note);
+      if (element) next.set(short, element);
+    }
+    index = next;
+    return next;
+  }
+
   async function draw(xml: string, colors: SheetColors): Promise<Result<void, AppError>> {
     if (disposed) return err(appError('sheet.render', 'renderer disposed'));
     index = null;
@@ -161,20 +196,25 @@ export async function createSheetRenderer(container: HTMLElement): Promise<Resul
     },
     elementFor: (key) => {
       if (disposed) return null;
-      // An autoResize redraw replaces the SVG: a detached cached element means the index is stale.
-      const cached = index?.get(passlessKey(key)) ?? index?.values().next().value;
-      if (!index || (cached && !cached.isConnected)) {
-        index = new Map();
-        for (const note of graphicalNotes(osmd)) {
-          const k = keyAt(note);
-          if (!k || isTieContinuation(note.sourceNote)) continue;
-          const short = passlessKey(k);
-          if (index.has(short)) continue;
-          const element = svgGroupOf(note);
-          if (element) index.set(short, element);
-        }
+      return ensureIndex().get(passlessKey(key)) ?? null;
+    },
+    measureElementFor: (measureIndex) => {
+      if (disposed) return null;
+      try {
+        const measure = osmd.GraphicSheet?.MeasureList?.[measureIndex]?.[0];
+        return measure?.getSVGGElement?.() ?? null;
+      } catch {
+        return null;
       }
-      return index.get(passlessKey(key)) ?? null;
+    },
+    noteAtPoint: (x, y) => {
+      if (disposed) return null;
+      let best: { key: string; d: number } | null = null;
+      for (const [short, element] of ensureIndex()) {
+        const d = distanceTo(element.getBoundingClientRect(), x, y);
+        if (d <= NOTE_HIT_SLOP_PX && (!best || d < best.d)) best = { key: short, d };
+      }
+      return best ? `${best.key}:0` : null;
     },
     dispose: () => {
       if (disposed) return;

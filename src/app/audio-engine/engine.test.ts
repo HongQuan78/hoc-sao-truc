@@ -285,6 +285,132 @@ describe('audio engine — failure and recovery paths', () => {
   });
 });
 
+describe('audio engine — output-only playback (story 7)', () => {
+  it('startOutput creates and resumes the context inside the gesture without opening the mic', async () => {
+    const { engine, deps, ctx } = setup();
+    const pending = engine.startOutput();
+    expect(deps.createContext).toHaveBeenCalledOnce();
+    expect(ctx.resume).toHaveBeenCalled();
+    const r = await pending;
+    expect(r.ok && r.value).toBe(ctx);
+    expect(deps.openMic).not.toHaveBeenCalled();
+    expect(engine.state).toBe('idle');
+    expect(engine.timing()?.now).toBe(3.5);
+    // The mic still opens later on its own gesture, on the same context.
+    await engine.start();
+    expect(deps.createContext).toHaveBeenCalledOnce();
+    expect(deps.openMic).toHaveBeenCalledOnce();
+  });
+
+  it('a context that cannot be created resolves err(playback.audio)', async () => {
+    const { engine, deps } = setup({ createContext: () => err(appError('audio.context', 'boom')) });
+    const r = await engine.startOutput();
+    expect(!r.ok && r.error.code).toBe('playback.audio');
+    expect(deps.recordError).toHaveBeenCalledWith('playback.audio');
+    expect(engine.state).toBe('idle');
+  });
+
+  it('a rejected resume resolves err(playback.audio) without throwing', async () => {
+    const { engine, ctx } = setup();
+    ctx.resume.mockRejectedValue(new Error('not allowed'));
+    const r = await engine.startOutput();
+    expect(!r.ok && r.error.code).toBe('playback.audio');
+  });
+
+  it('a lease keeps the idle timer from suspending the context; releasing it lets the context sleep', async () => {
+    const { engine, ctx, streams } = setup();
+    const off = engine.pitch.subscribe(() => {});
+    await engine.start();
+    const release = engine.holdOutput();
+    off();
+    await vi.advanceTimersByTimeAsync(IDLE_STOP_MS * 2);
+    expect(streams[0].track.readyState).toBe('ended'); // the mic still stops
+    expect(ctx.suspend).not.toHaveBeenCalled();
+    expect(ctx.state).toBe('running');
+    release();
+    release(); // idempotent
+    await vi.advanceTimersByTimeAsync(IDLE_STOP_MS - 1);
+    expect(ctx.suspend).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ctx.suspend).toHaveBeenCalledOnce();
+  });
+
+  it('an output-only context is suspended 10 s after the last lease is released, not while one is held', async () => {
+    const { engine, ctx } = setup();
+    await engine.startOutput();
+    const a = engine.holdOutput();
+    const b = engine.holdOutput();
+    a();
+    await vi.advanceTimersByTimeAsync(IDLE_STOP_MS * 2);
+    expect(ctx.suspend).not.toHaveBeenCalled();
+    b();
+    await vi.advanceTimersByTimeAsync(IDLE_STOP_MS);
+    expect(ctx.suspend).toHaveBeenCalledOnce();
+  });
+
+  it.each(['interrupted', 'suspended'])('statechange to %s while a lease is held → needsGesture; startOutput from a tap resumes without the mic', async (s) => {
+    const { engine, ctx, deps } = setup();
+    await engine.startOutput();
+    const release = engine.holdOutput();
+    ctx.set(s);
+    expect(engine.state).toBe('needsGesture');
+    const r = await engine.startOutput();
+    expect(r.ok).toBe(true);
+    expect(engine.state).toBe('idle');
+    expect(deps.openMic).not.toHaveBeenCalled();
+    release();
+  });
+
+  it('resume() after an output interruption resumes the context without opening the mic', async () => {
+    const { engine, ctx, deps } = setup();
+    await engine.startOutput();
+    engine.holdOutput();
+    ctx.set('interrupted');
+    expect((await engine.resume()).ok).toBe(true);
+    expect(engine.state).toBe('idle');
+    expect(deps.openMic).not.toHaveBeenCalled();
+  });
+
+  it('interrupted during playback → lease released → resume() opens the mic', async () => {
+    const { engine, ctx, deps } = setup();
+    await engine.startOutput();
+    const release = engine.holdOutput();
+    ctx.set('interrupted');
+    expect(engine.state).toBe('needsGesture');
+    release();
+    engine.pitch.subscribe(() => {});
+    expect((await engine.resume()).ok).toBe(true);
+    expect(deps.openMic).toHaveBeenCalledOnce();
+    expect(engine.state).toBe('running');
+  });
+
+  it('an interruption while in error with a lease held still asks for a gesture', async () => {
+    const { engine, ctx } = setup({ openMic: vi.fn(async () => err(appError('mic.denied'))) });
+    await engine.start();
+    expect(engine.state).toBe('error');
+    engine.holdOutput();
+    ctx.set('interrupted');
+    expect(engine.state).toBe('needsGesture');
+  });
+
+  it('an output interruption that clears on its own returns to idle', async () => {
+    const { engine, ctx } = setup();
+    await engine.startOutput();
+    engine.holdOutput();
+    ctx.set('interrupted');
+    ctx.set('running');
+    expect(engine.state).toBe('idle');
+  });
+
+  it('without a lease, an output-only context changing state leaves the engine idle', async () => {
+    const { engine, ctx } = setup();
+    await engine.startOutput();
+    ctx.set('suspended');
+    expect(engine.state).toBe('idle');
+  });
+});
+
+
 describe('config bridge', () => {
   it('derives gateRms from settings and defaults a4/acceptHz until profiles exist', () => {
     expect(deriveEngineConfig({ ...DEFAULT_SETTINGS, noiseGateRms: 0.03 })).toEqual({
