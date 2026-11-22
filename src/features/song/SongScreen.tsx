@@ -49,10 +49,10 @@ export function SongScreen({ params }: { params: Record<string, string> }) {
           </div>
         ) : (
           <>
-            <SongBody key={score.id} scoreId={score.id} />
+            <SongBody key={`body:${score.id}`} scoreId={score.id} />
             <h1 className="type-headline-lg">{score.title}</h1>
             <NamingControls />
-            <SheetCanvas key={score.id} score={score} />
+            <SheetCanvas key={`sheet:${score.id}`} score={score} />
             <TransportBar />
           </>
         )}
