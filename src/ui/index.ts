@@ -19,7 +19,7 @@ export {
 } from './icons';
 export { FingeringDiagram, type FingeringDiagramProps } from './FingeringDiagram';
 export { NoteBadge, type NoteBadgeProps } from './NoteBadge';
-export { FEEDBACK_STYLE, type FeedbackKind, type FeedbackStyle, type FeedbackTone } from './feedback-style';
+export { FEEDBACK_STYLE, feedbackStyleOf, OCTAVE_DOWN_GLYPH, type FeedbackKind, type FeedbackStyle, type FeedbackTone } from './feedback-style';
 export { BreathRibbon, type BreathRibbonProps } from './BreathRibbon';
 export { drawPitchTrail, PitchTrail, type DrawTrailOptions, type PitchTrailProps } from './PitchTrail';
 export { Dialog, type DialogProps } from './Dialog';

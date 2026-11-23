@@ -8,6 +8,7 @@ import { NamingControls } from './NamingControls';
 import { SheetCanvas } from './SheetCanvas';
 import { TransportBar } from './TransportBar';
 import { useTransportShortcuts } from './use-transport-shortcuts';
+import { WaitPanel } from './WaitPanel';
 
 /** Loads the song into the transport while mounted; leaving stops playback and releases everything. */
 function useSongTransport(scoreId: string | null): void {
@@ -24,7 +25,11 @@ function SongBody({ scoreId }: { scoreId: string }) {
   return null;
 }
 
-/** Song (CAP-6, CAP-7): title, the "Tên nốt" row, the sheet with its play cursor and the transport bar. */
+/**
+ * Song (CAP-6, CAP-7, CAP-8): title, the "Tên nốt" row, the sheet with its
+ * play cursor (and, in Chờ, its live colouring), the Chờ mic card and the
+ * transport bar with the Nghe · Chờ switch.
+ */
 export function SongScreen({ params }: { params: Record<string, string> }) {
   const t = useT();
   const id = params.id ?? '';
@@ -53,6 +58,7 @@ export function SongScreen({ params }: { params: Record<string, string> }) {
             <h1 className="type-headline-lg">{score.title}</h1>
             <NamingControls />
             <SheetCanvas key={`sheet:${score.id}`} score={score} />
+            <WaitPanel />
             <TransportBar />
           </>
         )}

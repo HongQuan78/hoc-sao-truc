@@ -113,3 +113,52 @@ describe('evaluateHeld (AD-6)', () => {
     expect(run(steady(74, 2000), opts).at(-1)?.result).not.toBeNull();
   });
 });
+
+describe('evaluateHeld attempts (story 8)', () => {
+  const G5: HeldOptions = { ...ANY, target: 79, range: null };
+  const attempts = (steps: HeldStep[]) => steps.flatMap((s) => (s.attempt ? [s.attempt] : []));
+
+  it('a wrong note held for 300 ms yields one attempt (cents from the target), never a result', () => {
+    const steps = run(steady(81.1, 600), G5); // A5 +10c
+    const found = attempts(steps);
+    expect(found).toHaveLength(1);
+    expect(found[0].evaluation).toEqual({ state: 'wrong', cents: 210 });
+    expect(found[0].note).toBe(81);
+    expect(steps.findIndex((s) => s.attempt) * HOP_S * 1000).toBeGreaterThanOrEqual(300);
+    expect(steps.every((s) => s.result === null && s.signal === 'wrong')).toBe(true);
+  });
+
+  it('an octave above: state octave, octaveDir +1, cents folded to the target octave', () => {
+    const [found] = attempts(run(steady(91.08, 320), G5));
+    expect(found.evaluation).toEqual({ state: 'octave', octaveDir: 1, cents: 8 });
+    expect(found.midi).toBeCloseTo(91.08, 9);
+  });
+
+  it('an octave below: octaveDir −1', () => {
+    const [found] = attempts(run(steady(66.9, 320), { ...G5, target: 79 }));
+    expect(found.evaluation).toEqual({ state: 'octave', octaveDir: -1, cents: -10 });
+    const [two] = attempts(run(steady(55, 320), G5));
+    expect(two.evaluation).toMatchObject({ state: 'octave', octaveDir: -1 });
+  });
+
+  it('a short blip (120 ms) yields nothing', () => {
+    const steps = run([...steady(81, 120), ...Array.from({ length: 30 }, (_, i) => quiet(0.13 + i * HOP_S))], G5);
+    expect(attempts(steps)).toEqual([]);
+  });
+
+  it('overblown then right: the attempt comes first, then the note resolves', () => {
+    const steps = run([...steady(91, 320), ...steady(79, 320, 0.5)], G5);
+    expect(attempts(steps).map((a) => a.evaluation.state)).toEqual(['octave']);
+    expect(steps.at(-1)?.result?.evaluation.state).toBe('correct');
+  });
+
+  it('a new attempt needs a new hold: a long hold reports once; a gap > 150 ms starts another', () => {
+    expect(attempts(run(steady(81, 2000), G5))).toHaveLength(1);
+    const two = [...steady(81, 320), quiet(0.5), ...steady(83, 320, 0.7)];
+    expect(attempts(run(two, G5)).map((a) => a.note)).toEqual([81, 83]);
+  });
+
+  it('no attempts for the any-note target (setup unchanged)', () => {
+    expect(attempts(run(steady(74, 400)))).toEqual([]);
+  });
+});

@@ -1,7 +1,7 @@
 /**
  * Playwright harness (spine Testing): Chromium with a fake mic that plays a
  * synthetic WAV once (`%noloop`), against the production build served by
- * `vite preview`. Run with `npm run e2e` (which regenerates the WAV first).
+ * `vite preview` (built with `--mode e2e`). Run with `npm run e2e` (which regenerates the WAV first).
  */
 import { defineConfig, devices } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +37,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx vite build && npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
+    // `--mode e2e` swaps Wait mode's mic for the scripted `window.__fakePitch` (app/practice/fake-mic.ts).
+    command: `npx vite build --mode e2e && npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

@@ -559,3 +559,118 @@ describe('transport samples', () => {
     expect(Object.values(urls).every((u) => u.startsWith('/samples/flute/'))).toBe(true);
   });
 });
+
+describe('transport wait mode (story 8)', () => {
+  it('defaults to Nghe; setMode switches and stops playback', async () => {
+    const h = make();
+    await started(h);
+    expect(h.store().mode).toBe('listen');
+    h.advance(1);
+    h.transport.setMode('wait');
+    expect(h.store()).toMatchObject({ mode: 'wait', playing: false, paused: false, positionBeat: 0, currentNoteKey: '0:0:0' });
+    expect(h.timers()).toBe(0);
+    expect(h.leases()).toBe(0);
+  });
+
+  it('play in Chờ starts listening without clock, context, voices or lease; position moves only by advance()', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('wait');
+    h.transport.play();
+    expect(h.store()).toMatchObject({ playing: true, preparing: false });
+    expect(h.engine.startOutput).not.toHaveBeenCalled();
+    expect(h.loadVoices).not.toHaveBeenCalled();
+    expect(h.timers()).toBe(0);
+    expect(h.leases()).toBe(0);
+    h.advance(5);
+    expect(h.store().currentNoteKey).toBe('0:0:0');
+    expect(h.played).toEqual([]);
+    expect(h.clicks).toEqual([]);
+    expect(h.transport.advance()).toBe('advanced');
+    expect(h.store()).toMatchObject({ currentNoteKey: '0:1:0', positionBeat: 1 });
+    expect(h.transport.currentNote()?.midi).toBe(74);
+  });
+
+  it('advance() walks to the song end, then stops; the next play starts over', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('wait');
+    expect(h.transport.advance()).toBe('none'); // not listening
+    h.transport.play();
+    const outcomes = Array.from({ length: 11 }, () => h.transport.advance());
+    expect(outcomes.slice(0, 10).every((o) => o === 'advanced')).toBe(true);
+    expect(outcomes[10]).toBe('ended');
+    expect(h.store()).toMatchObject({ playing: false, paused: false, currentNoteKey: '3:0:0' });
+    h.transport.play();
+    expect(h.store()).toMatchObject({ playing: true, currentNoteKey: '0:0:0' });
+  });
+
+  it('loop A=bar 2, B=bar 3: the last note of bar 3 wraps to the first note of bar 2', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('wait');
+    h.transport.setLoop({ startMeasure: 1, endMeasure: 2 });
+    expect(h.store().currentNoteKey).toBe('0:0:0');
+    h.transport.stop(); // to A
+    expect(h.store().currentNoteKey).toBe('1:0:0');
+    expect(h.transport.runNotes().map((n) => n.noteKey)).toEqual(['1:0:0', '1:1:0', '1:2:0', '2:0:0', '2:1:0', '2:2:0']);
+    h.transport.play();
+    for (let i = 0; i < 5; i++) expect(h.transport.advance()).toBe('advanced');
+    expect(h.store().currentNoteKey).toBe('2:2:0');
+    expect(h.transport.advance()).toBe('wrapped');
+    expect(h.store()).toMatchObject({ currentNoteKey: '1:0:0', positionBeat: 4, playing: true });
+  });
+
+  it('pause keeps the place; seek and stop end listening; ← → only while stopped', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('wait');
+    h.transport.play();
+    h.transport.advance();
+    h.transport.togglePlay();
+    expect(h.store()).toMatchObject({ playing: false, paused: true, currentNoteKey: '0:1:0' });
+    h.transport.play();
+    h.transport.step(1);
+    expect(h.store().currentNoteKey).toBe('0:1:0'); // listening: no step
+    h.transport.seek('1:0:0');
+    expect(h.store()).toMatchObject({ playing: false, paused: false, currentNoteKey: '1:0:0' });
+    h.transport.step(1);
+    expect(h.store().currentNoteKey).toBe('1:1:0');
+    h.transport.play();
+    h.transport.stop();
+    expect(h.store()).toMatchObject({ playing: false, paused: false, currentNoteKey: '0:0:0' });
+  });
+
+  it('← → do nothing while paused in Chờ (the paused run keeps its place)', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('wait');
+    h.transport.play();
+    h.transport.advance();
+    h.transport.pause();
+    h.transport.step(1);
+    h.transport.step(-1);
+    expect(h.store()).toMatchObject({ paused: true, currentNoteKey: '0:1:0' });
+  });
+
+  it('a mic interruption pauses listening and flags the resume prompt', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('wait');
+    h.transport.play();
+    h.emitState('needsGesture');
+    expect(h.store()).toMatchObject({ playing: false, paused: true, interrupted: true });
+    h.transport.play();
+    expect(h.store()).toMatchObject({ playing: true, interrupted: false });
+  });
+
+  it('a tempo change in Chờ only sets the tempo (used by Nghe)', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('wait');
+    h.transport.play();
+    h.transport.setTempo(80);
+    expect(h.store()).toMatchObject({ tempoPct: 80, playing: true });
+    expect(h.timers()).toBe(0);
+  });
+});

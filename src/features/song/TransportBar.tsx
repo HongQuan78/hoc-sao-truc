@@ -1,14 +1,16 @@
 /**
  * Song transport bar (CAP-7; DESIGN.md → Transport bar, EXPERIENCE.md →
- * Tempo stepper). One `role="toolbar"`: play/pause, stop, tempo stepper,
- * metronome and A–B loop. On phones (< 768px) it shows play, tempo and "⋯",
- * which opens a sheet with the rest. The mode switch is not shown until the
- * practice modes exist (stories 8 and 10).
+ * Tempo stepper, Mode switch). One `role="toolbar"`: play/pause, stop,
+ * tempo stepper, metronome, A–B loop and the Nghe · Chờ mode switch. On
+ * phones (< 768px) it shows play, tempo, the mode switch and "⋯", which opens
+ * a sheet with the rest. In Chờ, play starts / pauses listening (the mic is
+ * opened from that gesture) and the metronome is hidden: nothing sounds.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import { ErrorNotice } from '../../app/error-boundary';
 import { useT, type TFunction } from '../../app/i18n';
-import { transport, useTransportStore, type TransportState } from '../../app/transport';
+import { waitPractice } from '../../app/practice';
+import { transport, useTransportStore, type TransportMode, type TransportState } from '../../app/transport';
 import { TEMPO_MAX_PCT, TEMPO_MIN_PCT } from '../../core/timing';
 import { Dialog, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, StopIcon, Toolbar } from '../../ui';
 
@@ -94,16 +96,18 @@ function ExtraControls({ t, s }: { t: TFunction; s: TransportState }) {
       <button type="button" className="icon-button button--secondary" aria-label={t('song.transport.stop')} title={t('song.transport.stop')} disabled={!ready} onClick={() => transport.stop()}>
         <StopIcon />
       </button>
-      <button
-        type="button"
-        className="choice transport__toggle"
-        aria-pressed={s.metronome}
-        aria-label={t('song.transport.metronome')}
-        title={t('song.transport.metronome')}
-        onClick={() => transport.toggleMetronome()}
-      >
-        <MetronomeIcon />
-      </button>
+      {s.mode === 'listen' && (
+        <button
+          type="button"
+          className="choice transport__toggle"
+          aria-pressed={s.metronome}
+          aria-label={t('song.transport.metronome')}
+          title={t('song.transport.metronome')}
+          onClick={() => transport.toggleMetronome()}
+        >
+          <MetronomeIcon />
+        </button>
+      )}
       <button
         type="button"
         className="choice transport__loop"
@@ -121,6 +125,21 @@ function ExtraControls({ t, s }: { t: TFunction; s: TransportState }) {
   );
 }
 
+const MODES: readonly TransportMode[] = ['listen', 'wait'];
+
+/** Nghe · Chờ (DESIGN.md → Transport bar: mode segmented control). Switching stops playback. */
+function ModeSwitch({ t, mode }: { t: TFunction; mode: TransportMode }) {
+  return (
+    <div className="mode-switch" role="group" aria-label={t('song.mode.aria')} data-testid="mode-switch">
+      {MODES.map((m) => (
+        <button key={m} type="button" className="choice" aria-pressed={mode === m} onClick={() => transport.setMode(m)} data-mode={m}>
+          {t(`song.mode.${m}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function TransportBar() {
   const t = useT();
   const s = useTransportStore();
@@ -128,7 +147,15 @@ export function TransportBar() {
   const [moreOpen, setMoreOpen] = useState(false);
   const ready = s.songStatus === 'ready';
   const busy = s.playing || s.preparing;
-  const playLabel = s.preparing ? t('song.transport.preparing') : s.playing ? t('song.transport.pause') : t('song.transport.play');
+  const wait = s.mode === 'wait';
+  const playLabel = wait
+    ? t(s.playing ? 'song.wait.pause' : 'song.wait.listen')
+    : s.preparing
+      ? t('song.transport.preparing')
+      : s.playing
+        ? t('song.transport.pause')
+        : t('song.transport.play');
+  const togglePlay = () => (wait ? waitPractice.togglePlay() : transport.togglePlay());
 
   return (
     <div className="transport" data-testid="transport">
@@ -137,7 +164,7 @@ export function TransportBar() {
           <ErrorNotice error={s.error} />
         </div>
       )}
-      {s.interrupted && !s.playing && (
+      {s.interrupted && !s.playing && !wait && (
         <div className="card transport__notice row" data-testid="transport-interrupted">
           <p className="type-body-lg">{t('song.transport.interrupted')}</p>
           <button type="button" className="button button--primary" onClick={() => transport.play()}>
@@ -153,7 +180,7 @@ export function TransportBar() {
           title={playLabel}
           aria-busy={s.preparing}
           disabled={!ready}
-          onClick={() => transport.togglePlay()}
+          onClick={togglePlay}
           data-testid="transport-play"
         >
           {busy ? <PauseIcon /> : <PlayIcon />}
@@ -165,6 +192,7 @@ export function TransportBar() {
           </output>
           <StepButton label={t('song.transport.faster')} glyph={PLUS} direction={1} disabled={s.tempoPct >= TEMPO_MAX_PCT} />
         </div>
+        <ModeSwitch t={t} mode={s.mode} />
         {phone ? (
           <button
             type="button"

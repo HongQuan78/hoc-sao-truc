@@ -10,8 +10,13 @@ import type { TimelineBar } from '../../core/musicxml';
 import type { NoteKey } from '../../core/schemas';
 import { TEMPO_DEFAULT_PCT, type BarLoop } from '../../core/timing';
 
-/** Song modes (EXPERIENCE.md → Mode switch). Only Nghe exists until stories 8 and 10. */
-export type TransportMode = 'listen';
+/**
+ * Song modes (EXPERIENCE.md → Mode switch): Nghe (`listen`) plays the song on
+ * the clock; Chờ (`wait`, story 8) has no clock — the position moves only
+ * through `advance()`, `seek` and `step`, and `playing` means "listening".
+ * Theo nhịp arrives in story 10.
+ */
+export type TransportMode = 'listen' | 'wait';
 
 export type TransportState = {
   scoreId: string | null;

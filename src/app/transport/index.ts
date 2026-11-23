@@ -15,7 +15,7 @@ import { sampleUrls } from './samples';
 import { createTransport, type LoadedSong, type Transport } from './transport';
 
 export { useTransportStore, INITIAL_TRANSPORT_STATE, type TransportMode, type TransportState } from './store';
-export { createTransport, LOOKAHEAD_S, START_DELAY_S, TICK_MS, type LoadedSong, type Transport, type TransportDeps, type TransportEngine } from './transport';
+export { createTransport, LOOKAHEAD_S, START_DELAY_S, TICK_MS, type AdvanceOutcome, type LoadedSong, type Transport, type TransportDeps, type TransportEngine } from './transport';
 export { SAMPLE_MIDIS, sampleFileOf, sampleUrls } from './samples';
 
 /** The song's notes (cached ExpectedNotes for its transpose) and its unrolled bars. */

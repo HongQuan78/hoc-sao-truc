@@ -887,6 +887,79 @@ a {
 .sheet__cursor[hidden] {
   display: none;
 }
+
+/* ---- Live note feedback (DESIGN.md → sheet-canvas, feedback quartet) ---- */
+/* CSS beats OSMD's fill/stroke presentation attributes; tokens switch with the theme. */
+.sheet-note--correct,
+.sheet-note--correct * {
+  fill: var(--color-feedback-correct);
+  stroke: var(--color-feedback-correct);
+}
+.sheet-note--offpitch,
+.sheet-note--offpitch * {
+  fill: var(--color-feedback-offpitch);
+  stroke: var(--color-feedback-offpitch);
+}
+.sheet-note--wrong,
+.sheet-note--wrong * {
+  fill: var(--color-feedback-wrong);
+  stroke: var(--color-feedback-wrong);
+}
+.sheet-note--octave,
+.sheet-note--octave * {
+  fill: var(--color-feedback-octave);
+  stroke: var(--color-feedback-octave);
+}
+.sheet__badges {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.sheet-badge {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 0 var(--spacing-1);
+  border-radius: var(--rounded-full);
+  font: var(--type-label-weight) 13px / 18px var(--type-label-family);
+  white-space: nowrap;
+}
+.sheet-badge--offpitch {
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-feedback-offpitch);
+}
+.sheet-badge--wrong {
+  background: var(--color-feedback-wrong-container);
+  color: var(--color-feedback-wrong);
+}
+.sheet-badge--octave {
+  background: var(--color-feedback-octave-container);
+  color: var(--color-feedback-octave);
+}
+.sheet__chip {
+  position: absolute;
+  z-index: 3;
+  transform: translateY(-100%);
+  min-height: var(--spacing-touch-min);
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-feedback-offpitch);
+  border-color: var(--color-feedback-offpitch);
+}
+
+/* ---- Mode switch and Wait-mode cards ---- */
+.mode-switch {
+  display: inline-flex;
+  gap: 0;
+  padding: 2px;
+  border-radius: var(--rounded-full);
+  border: 1px solid var(--color-outline-variant);
+}
+.mode-switch .choice {
+  border-color: transparent;
+}
+.song__wait-card {
+  align-items: center;
+}
 .transport {
   position: sticky;
   bottom: 0;

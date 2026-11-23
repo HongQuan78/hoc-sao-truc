@@ -40,7 +40,7 @@ import {
 } from '../../core/timing';
 import type { Voices } from '../../adapters/audio/voices';
 import type { EngineState } from '../audio-engine';
-import { INITIAL_TRANSPORT_STATE, useTransportStore, type TransportState } from './store';
+import { INITIAL_TRANSPORT_STATE, useTransportStore, type TransportMode, type TransportState } from './store';
 
 /** Scheduler timer period and how far ahead it schedules (s). */
 export const TICK_MS = 25;
@@ -77,9 +77,16 @@ export type TransportDeps = {
   cancelFrame(id: unknown): void;
 };
 
+/** What `advance()` did: the next note, back to loop A (a new run), the song end, or nothing. */
+export type AdvanceOutcome = 'advanced' | 'wrapped' | 'ended' | 'none';
+
 export type Transport = {
   load(scoreId: string): Promise<void>;
-  /** Call from the gesture (button, Space): creates or resumes the context synchronously. */
+  /**
+   * Call from the gesture (button, Space): creates or resumes the context synchronously.
+   * In `wait` mode it only starts listening: no clock, no voices, no context (the mic is
+   * opened by app/practice from the same gesture).
+   */
   play(): void;
   pause(): void;
   togglePlay(): void;
@@ -97,6 +104,17 @@ export type Transport = {
   /** The A–B button: set A → set B → clear. */
   cycleLoop(): void;
   toggleMetronome(): void;
+  /** Nghe ↔ Chờ. Switching stops playback. */
+  setMode(mode: TransportMode): void;
+  /**
+   * Wait mode, while listening: moves to the next note. At loop B it wraps to
+   * A's first note (`wrapped`, a new run); at the song end it stops (`ended`).
+   */
+  advance(): AdvanceOutcome;
+  /** The note at the cursor. */
+  currentNote(): ExpectedNote | null;
+  /** The notes a run started now would cover: from the cursor to loop B or the song end. */
+  runNotes(): ExpectedNote[];
   /** Leaving the Song screen: voices stop, timers cleared, lease released. The loaded samples are kept. */
   unload(): void;
   /** Frees the loaded samples; the next play loads them again. */
@@ -321,6 +339,12 @@ export function createTransport(deps: TransportDeps): Transport {
       const from = range ? range.startBeat : 0;
       set({ positionBeat: from, currentNoteKey: noteFrom(from)?.noteKey ?? null });
     }
+    if (s.mode === 'wait') {
+      // Chờ: the clock never runs and nothing sounds (no samples or clicks leak into the mic).
+      cancelPending();
+      set({ playing: true, paused: false, preparing: false, countingIn: false, interrupted: false, error: null });
+      return;
+    }
     const started = deps.engine.startOutput(); // synchronous create/resume inside the gesture (AD-2)
     const fromStop = !s.paused;
     const token = ++playToken;
@@ -342,6 +366,10 @@ export function createTransport(deps: TransportDeps): Transport {
 
   function pause(): void {
     cancelPending();
+    if (get().mode === 'wait') {
+      if (get().playing) set({ playing: false, paused: true });
+      return;
+    }
     if (!run) return;
     const t = now();
     const beat = t !== null ? liveBeat(run, t) : get().positionBeat;
@@ -363,6 +391,11 @@ export function createTransport(deps: TransportDeps): Transport {
     atEnd = false;
     const range = loopBeats();
     const patch: Partial<TransportState> = { positionBeat: note.startBeat, currentNoteKey: note.noteKey };
+    // Chờ: a seek ends the run (app/practice discards it), so listening stops too.
+    if (get().mode === 'wait') {
+      patch.playing = false;
+      patch.paused = false;
+    }
     if (range && (note.startBeat < range.startBeat - EPS || note.startBeat >= range.endBeat - EPS)) {
       patch.loop = null;
       patch.loopA = null;
@@ -389,6 +422,8 @@ export function createTransport(deps: TransportDeps): Transport {
   function step(direction: -1 | 1): void {
     const s = get();
     if (!song || s.playing || s.preparing || song.notes.length === 0) return;
+    // Chờ: ← → only while stopped; a paused run keeps its place.
+    if (s.mode === 'wait' && s.paused) return;
     const i = song.notes.findIndex((n) => n.noteKey === s.currentNoteKey);
     const from = i >= 0 ? i : Math.max(0, noteAtBeat(song.notes, s.positionBeat));
     const next = song.notes[Math.min(song.notes.length - 1, Math.max(0, from + direction))];
@@ -427,6 +462,41 @@ export function createTransport(deps: TransportDeps): Transport {
     else setLoop(normaliseLoop(s.loopA, bar));
   }
 
+  function setMode(mode: TransportMode): void {
+    if (get().mode === mode) return;
+    stop();
+    set({ mode, interrupted: false, error: null });
+  }
+
+  const indexOfCurrent = (): number => (song ? song.notes.findIndex((n) => n.noteKey === get().currentNoteKey) : -1);
+
+  function advance(): AdvanceOutcome {
+    const s = get();
+    if (!song || s.mode !== 'wait' || !s.playing) return 'none';
+    const i = indexOfCurrent();
+    if (i < 0) return 'none';
+    const next: ExpectedNote | undefined = song.notes[i + 1];
+    const range = loopBeats();
+    if (range && (!next || next.startBeat >= range.endBeat - EPS)) {
+      const first = noteFrom(range.startBeat);
+      if (first) set({ positionBeat: first.startBeat, currentNoteKey: first.noteKey });
+      return 'wrapped';
+    }
+    if (!next) {
+      atEnd = true;
+      set({ playing: false, paused: false });
+      return 'ended';
+    }
+    set({ positionBeat: next.startBeat, currentNoteKey: next.noteKey });
+    return 'advanced';
+  }
+
+  function runNotes(): ExpectedNote[] {
+    if (!song) return [];
+    const range = loopBeats();
+    return song.notes.slice(Math.max(0, indexOfCurrent())).filter((n) => !range || n.startBeat < range.endBeat - EPS);
+  }
+
   async function load(scoreId: string): Promise<void> {
     cancelPending();
     teardown(true);
@@ -463,7 +533,16 @@ export function createTransport(deps: TransportDeps): Transport {
 
   // A context interruption pauses playback and asks for a tap (AD-2).
   const offEngine = deps.engine.subscribeState((state) => {
-    if (state !== 'needsGesture' || (!run && !get().preparing)) return;
+    if (state !== 'needsGesture') return;
+    if (get().mode === 'wait') {
+      // The mic was interrupted: the run pauses (kept) and the resume prompt shows.
+      if (get().playing) {
+        pause();
+        set({ interrupted: true });
+      }
+      return;
+    }
+    if (!run && !get().preparing) return;
     pause();
     set({ interrupted: true });
   });
@@ -482,6 +561,10 @@ export function createTransport(deps: TransportDeps): Transport {
     toggleBarLoop,
     cycleLoop,
     toggleMetronome: () => set({ metronome: !get().metronome }),
+    setMode,
+    advance,
+    currentNote: () => (song ? (song.notes[indexOfCurrent()] ?? null) : null),
+    runNotes,
     unload,
     dropVoices: () => {
       if (run) return;

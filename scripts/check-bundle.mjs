@@ -3,6 +3,7 @@
  *   1. Initial JS (entry + modulepreloads in dist/index.html) ≤ 250 KB gzip.
  *   2. The service-worker precache totals ≤ 15 MB.
  *   3. No built asset loads anything from another origin.
+ *   4. No built JS contains the e2e-only fake mic (`__fakePitch`).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
@@ -122,6 +123,14 @@ for (const file of walk(dist)) {
     // In JS, protocol-relative matches are almost always comments or regexes; only absolute URLs count.
     if (!/^https?:/i.test(url) && extname(file) === '.js') continue;
     failures.push(`${rel} references another origin: ${url.slice(0, 120)}`);
+  }
+}
+
+// ---- 4. No e2e-only code (story 8): the scripted fake mic ships only in `vite build --mode e2e` ----
+for (const file of walk(dist)) {
+  if (!['.js', '.mjs'].includes(extname(file))) continue;
+  if (readFileSync(file, 'utf8').includes('__fakePitch')) {
+    failures.push(`${relative(dist, file).replace(/\\/g, '/')} contains the e2e fake mic (__fakePitch); build without --mode e2e`);
   }
 }
 
