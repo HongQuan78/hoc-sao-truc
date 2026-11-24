@@ -2,23 +2,38 @@
  * `usePracticeStore` (AD-3, AD-14): the low-rate facts of the Wait run for
  * the sheet colouring, the mic card, the chips and the live region. Written
  * only by app/practice, on result changes and advances —
- * never per frame. Rows have the `NoteResult` shape so story 9 can save a
- * finished run as is.
+ * never per frame. Rows have the `NoteResult` shape, so a finished run is
+ * saved as is; its Results (CAP-10) are published here as `summary`.
  */
 import { create } from 'zustand';
 import type { AppError } from '../../core/errors';
-import type { InstrumentProfile, NoteKey, NoteResult } from '../../core/schemas';
-import type { BarKey, ScoringConfig, WaitLive } from '../../core/scoring';
+import type { AbSection, InstrumentProfile, NoteKey, NoteResult } from '../../core/schemas';
+import type { BarKey, MissedBar, RunMetrics, ScoringConfig, Verdict, WaitLive } from '../../core/scoring';
 
 /** `idle`: no run yet (or cleared by a mode or song change). */
 export type PracticeRunStatus = 'idle' | 'running' | 'finished' | 'discarded';
 
-/** Captured when a run starts (AD-14). Offsets arrive with Theo nhịp (story 10). */
+/** Captured when a run starts (AD-14). Device offsets join it when the run is saved (`save-run.ts`). */
 export type RunSnapshot = {
   profile: InstrumentProfile | null;
   scoring: ScoringConfig;
   transpose: number;
   tempoPct: number;
+  /** The loop bars' measureIndex range when the run started; null without a loop (AD-14). */
+  abSection: AbSection | null;
+};
+
+/** The Results of the last finished run (CAP-10). */
+export type RunSummary = {
+  runId: string;
+  metrics: RunMetrics;
+  /** Most-missed bars, best first (at most 3). */
+  bars: readonly MissedBar[];
+  abSection: AbSection | null;
+  /** Null while the save (and the history lookup) is pending, or when history could not be read. */
+  verdict: Verdict | null;
+  /** Saving failed: Results still show, with an ErrorNotice. */
+  saveError: AppError | null;
 };
 
 /** A bar showing the "Thử chậm hơn?" chip. */
@@ -37,6 +52,12 @@ export type PracticeState = {
   chips: readonly ChipBar[];
   /** Opening the mic failed (denied, no device…): the mic card shows it. */
   micError: AppError | null;
+  /** The last finished run's Results; replaced by every finished pass. */
+  summary: RunSummary | null;
+  /** The Results sheet is open (song end, or a stop after a finished loop pass). */
+  sheetOpen: boolean;
+  /** Bumped after each saved session, so the history list reloads. */
+  historyVersion: number;
 };
 
 export const INITIAL_PRACTICE_STATE: PracticeState = {
@@ -48,6 +69,9 @@ export const INITIAL_PRACTICE_STATE: PracticeState = {
   live: null,
   chips: [],
   micError: null,
+  summary: null,
+  sheetOpen: false,
+  historyVersion: 0,
 };
 
 export const usePracticeStore = create<PracticeState>()(() => ({ ...INITIAL_PRACTICE_STATE }));

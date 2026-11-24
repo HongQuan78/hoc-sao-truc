@@ -9,19 +9,23 @@ export type DialogProps = {
   /** Esc and the ✕ button call this. A backdrop click does not (it would discard work in progress). */
   onClose: () => void;
   children: ReactNode;
+  /** `sheet` slides up from the bottom (the Results sheet); `dialog` is centred. */
+  variant?: 'dialog' | 'sheet';
+  /** Test hook on the dialog box. */
+  testId?: string;
 };
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * A modal dialog (EXPERIENCE.md: at most one level of dialogs). Mount it to
+ * A modal dialog or bottom sheet (EXPERIENCE.md: at most one level of dialogs or sheets). Mount it to
  * open it and unmount it to close it. While open, keys are handled on the
  * document, so Esc and the Tab trap keep working even when the focused
  * element inside unmounts and focus falls to <body>; on close, focus returns
  * to whatever opened it.
  */
-export function Dialog({ title, closeLabel, onClose, children }: DialogProps) {
+export function Dialog({ title, closeLabel, onClose, children, variant = 'dialog', testId }: DialogProps) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -68,8 +72,16 @@ export function Dialog({ title, closeLabel, onClose, children }: DialogProps) {
   }, []);
 
   return (
-    <div className="dialog-backdrop">
-      <div ref={ref} className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+    <div className={variant === 'sheet' ? 'dialog-backdrop dialog-backdrop--sheet' : 'dialog-backdrop'}>
+      <div
+        ref={ref}
+        className={variant === 'sheet' ? 'dialog dialog--sheet' : 'dialog'}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        data-testid={testId}
+      >
         <div className="dialog__header">
           <h2 id={titleId} className="type-headline-md">
             {title}

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { ErrorNotice } from '../../app/error-boundary';
-import { useT } from '../../app/i18n';
+import { formatDate, useT } from '../../app/i18n';
+import type { PracticeSummary } from '../../app/practice/history';
+import { useSettingsStore } from '../../app/stores/settings-store';
 import { hrefs } from '../../app/router';
 import type { StarterInfo } from '../../app/stores/library-store';
 import type { AppError } from '../../core/errors';
@@ -12,13 +14,16 @@ export type SongCardProps = {
   starter?: StarterInfo;
   /** Present for imported songs only: starter songs can't be deleted. */
   onDelete?: () => Promise<{ ok: boolean; error?: AppError }>;
+  /** Best % correct and last practised date; absent when the song has no history. */
+  practice?: PracticeSummary;
 };
 
 const DOTS = [1, 2, 3] as const;
 
-/** DESIGN.md → song-card: title, origin line, difficulty dots; "Xoá" with a one-step confirm. */
-export function SongCard({ score, starter, onDelete }: SongCardProps) {
+/** DESIGN.md → song-card: title, origin line, difficulty dots, best score; "Xoá" with a one-step confirm. */
+export function SongCard({ score, starter, onDelete, practice }: SongCardProps) {
   const t = useT();
+  const lang = useSettingsStore((s) => s.settings.language);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const [pending, setPending] = useState(false);
@@ -44,6 +49,11 @@ export function SongCard({ score, starter, onDelete }: SongCardProps) {
             <span key={n} className="difficulty__dot" data-on={n <= starter.difficulty} />
           ))}
         </span>
+      )}
+      {practice && (
+        <p className="type-caption song-card__best" data-testid="song-card-best">
+          {t('library.best', { pct: Math.round(practice.bestPct), date: formatDate(practice.lastAt, lang) })}
+        </p>
       )}
       {onDelete && (
         <div className="row">

@@ -11,13 +11,16 @@ import { engine } from '../audio-engine';
 import { useLibraryStore } from '../stores/library-store';
 import { selectActiveProfile, useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
+import { useStorageStore } from '../stores/storage-store';
 import { transport, useTransportStore } from '../transport';
 import { createFakeMic } from './fake-mic';
+import { abSectionOf, createRunSaver } from './save-run';
 import type { RunSnapshot } from './store';
 import { createWaitPractice, type PracticeMic, type WaitPractice } from './wait-practice';
 
 export { createHeldSession, SILENCE_HINT_MS, type HeldSession, type HeldStatus, type PitchSource } from './held-session';
-export { INITIAL_PRACTICE_STATE, usePracticeStore, type ChipBar, type PracticeRunStatus, type PracticeState, type RunSnapshot } from './store';
+export { INITIAL_PRACTICE_STATE, usePracticeStore, type ChipBar, type PracticeRunStatus, type PracticeState, type RunSnapshot, type RunSummary } from './store';
+export { abSectionOf, createRunSaver, sessionOf, type FinishedRun, type RunSaverDeps, type SaveOutcome, type SaveRun } from './save-run';
 export { createWaitSession, type WaitSession, type WaitSessionDeps } from './wait-session';
 export { CHIP_TEMPO_STEP, createWaitPractice, type PracticeMic, type WaitPractice } from './wait-practice';
 
@@ -29,6 +32,7 @@ function snapshot(): RunSnapshot {
     scoring: DEFAULT_SCORING_CONFIG,
     transpose: score?.transpose ?? 0,
     tempoPct: t.tempoPct,
+    abSection: abSectionOf(t.bars, t.loop),
   };
 }
 
@@ -47,4 +51,8 @@ export const waitPractice: WaitPractice = createWaitPractice({
   transportStore: useTransportStore,
   snapshot,
   newRunId: () => crypto.randomUUID(),
+  saveRun: createRunSaver({
+    db: () => useStorageStore.getState().db,
+    device: () => useSettingsStore.getState().settings.device,
+  }),
 });

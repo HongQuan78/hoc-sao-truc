@@ -1,12 +1,14 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createRunSaver, type FinishedRun } from '../../app/practice/save-run';
 import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
 import { useStorageStore } from '../../app/stores/storage-store';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
+import { DEFAULT_SCORING_CONFIG, runMetrics } from '../../core/scoring';
 import { FIXTURES } from '../../test-fixtures/musicxml/golden';
 import { ImportDialog } from './ImportDialog';
 import { LibraryScreen } from './LibraryScreen';
@@ -85,6 +87,32 @@ describe('Library screen (CAP-3)', () => {
     await waitFor(() => expect(cards()).toHaveLength(4));
     const db = useStorageStore.getState().db!;
     expect((await db.Score.toArray()).map((s) => s.title)).not.toContain('Bài cũ');
+  });
+});
+
+describe('Library practice summary (CAP-10)', () => {
+  /** A saved one-note Chờ run of `scoreId` at `at`, right or wrong. */
+  async function saveRun(scoreId: string, runId: string, at: number, right: boolean) {
+    const save = createRunSaver({ db: () => useStorageStore.getState().db, device: () => DEFAULT_SETTINGS.device, now: () => at });
+    const rows = [{ sessionId: runId, noteKey: '0:0:0', measureIndex: 0, expectedMidi: 74, measuredMidi: 74, centsFromTarget: 3, state: right ? ('correct' as const) : ('wrong' as const), onsetMs: null }];
+    const run: FinishedRun = {
+      runId,
+      scoreId,
+      notes: [],
+      rows,
+      snapshot: { profile: useProfileStore.getState().profiles[0], scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: 100, abSection: null },
+      metrics: runMetrics(1, rows),
+    };
+    expect((await save(run)).saved).toBe(true);
+  }
+
+  it('a card shows its best % and last practised date; a song without history shows nothing', async () => {
+    await saveRun('starter:trong-com', 'r1', new Date(2026, 10, 20, 9).getTime(), true);
+    await saveRun('starter:trong-com', 'r2', new Date(2026, 10, 23, 9).getTime(), false);
+    render(<LibraryScreen />);
+    const best = await within(card('Trống cơm')).findByTestId('song-card-best');
+    expect(best.textContent).toBe('Tốt nhất 100% · 23/11/2026');
+    for (const c of cards().filter((x) => !x.textContent?.includes('Trống cơm'))) expect(within(c).queryByTestId('song-card-best')).toBeNull();
   });
 });
 

@@ -7,6 +7,7 @@ import { DEFAULT_SCORING_CONFIG } from '../../core/scoring';
 import { xmlToNode } from '../../test-fixtures/musicxml/golden';
 import type { EngineState } from '../audio-engine';
 import { createTransport, INITIAL_TRANSPORT_STATE, useTransportStore, type LoadedSong, type Transport } from '../transport';
+import { abSectionOf, type SaveOutcome, type SaveRun } from './save-run';
 import { INITIAL_PRACTICE_STATE, usePracticeStore, type RunSnapshot } from './store';
 import { createWaitPractice, type PracticeMic, type WaitPractice } from './wait-practice';
 
@@ -87,13 +88,19 @@ function harness(opts: { denied?: boolean } = {}) {
     cancelFrame: () => {},
   });
   let runs = 0;
-  const snapshot = vi.fn((): RunSnapshot => ({ profile: null, scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: useTransportStore.getState().tempoPct }));
+  const snapshot = vi.fn((): RunSnapshot => {
+    const t = useTransportStore.getState();
+    return { profile: null, scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: t.tempoPct, abSection: abSectionOf(t.bars, t.loop) };
+  });
+  const outcome: { next: SaveOutcome } = { next: { verdict: { kind: 'first' }, saved: true, error: null } };
+  const saveRun = vi.fn<SaveRun>(async () => outcome.next);
   const practice: WaitPractice = createWaitPractice({
     mic,
     transport,
     transportStore: useTransportStore,
     snapshot,
     newRunId: () => `run-${++runs}`,
+    saveRun,
   });
   let t = 0;
   const emit = (f: PitchFrame) => [...listeners].forEach((fn) => fn(f));
@@ -115,7 +122,7 @@ function harness(opts: { denied?: boolean } = {}) {
     transportState.forEach((fn) => fn(state));
     micState.forEach((fn) => fn(state));
   };
-  return { mic, transport, practice, engine, loadVoices, listeners, intervals, snapshot, hold, rest, play, interrupt };
+  return { mic, transport, practice, engine, loadVoices, listeners, intervals, snapshot, saveRun, outcome, hold, rest, play, interrupt };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -271,6 +278,10 @@ describe('Wait session (AD-14)', () => {
     h.play(83);
     off();
     expect(statuses).toEqual(['run-1:finished', 'run-2:running']);
+    // The old pass is saved with its loop section, and drilling isn't interrupted.
+    expect(h.saveRun).toHaveBeenCalledOnce();
+    expect(h.saveRun.mock.calls[0][0]).toMatchObject({ runId: 'run-1', snapshot: { abSection: { fromMeasure: 0, toMeasure: 0 } } });
+    expect(pStore()).toMatchObject({ sheetOpen: false, summary: { runId: 'run-1' } });
     expect(tStore().currentNoteKey).toBe('1:1:0');
     expect(pStore()).toMatchObject({ runId: 'run-2', status: 'running' });
     expect(Object.keys(pStore().results)).toEqual(['1:0:0']);
@@ -332,5 +343,95 @@ describe('Wait session (AD-14)', () => {
     h.transport.setMode('listen');
     expect(pStore()).toMatchObject({ status: 'idle', results: {}, runId: null });
     expect(h.listeners.size).toBe(0);
+  });
+});
+
+describe('Results (CAP-10)', () => {
+  it('a finished song run is saved once with one row per note; the sheet opens with its metrics and verdict', async () => {
+    const h = make();
+    await listening(h);
+    h.rest(170);
+    h.hold(80, 320); // wrong first attempt on 0:0
+    for (const m of MIDIS) h.play(m);
+    expect(h.saveRun).toHaveBeenCalledOnce();
+    const run = h.saveRun.mock.calls[0][0];
+    expect(run).toMatchObject({ runId: 'run-1', scoreId: 's', snapshot: { abSection: null } });
+    expect(run.rows).toHaveLength(8);
+    expect(run.rows.map((r) => r.noteKey)).toEqual(run.notes.map((n) => n.noteKey));
+    expect(pStore()).toMatchObject({ sheetOpen: true, summary: { runId: 'run-1', verdict: null, saveError: null } });
+    expect(pStore().summary?.metrics.pctCorrect).toBeCloseTo(87.5);
+    expect(pStore().summary?.bars).toEqual([expect.objectContaining({ bar: '0:0', measureLabel: '1', misses: 1, firstNoteKey: '0:0:0' })]);
+    await flush();
+    expect(pStore()).toMatchObject({ historyVersion: 1, summary: { verdict: { kind: 'first' } } });
+  });
+
+  it('a failed save still shows Results, with the error', async () => {
+    const h = make();
+    h.outcome.next = { verdict: null, saved: false, error: appError('storage.write') };
+    await listening(h);
+    for (const m of MIDIS) h.play(m);
+    await flush();
+    expect(pStore()).toMatchObject({ sheetOpen: true, historyVersion: 0, summary: { saveError: { code: 'storage.write' } } });
+  });
+
+  it('a stop mid-run saves nothing and shows nothing', async () => {
+    const h = make();
+    await listening(h);
+    h.play(79);
+    h.transport.stop();
+    expect(pStore()).toMatchObject({ status: 'discarded', sheetOpen: false, summary: null });
+    expect(h.saveRun).not.toHaveBeenCalled();
+  });
+
+  it('loop passes save without opening the sheet; a stop then shows the last finished pass', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('wait');
+    h.transport.setLoop({ startMeasure: 1, endMeasure: 1 });
+    h.transport.stop();
+    h.practice.play();
+    await flush();
+    for (const m of [83, 84, 86, 88]) h.play(m);
+    expect(h.saveRun).toHaveBeenCalledTimes(1);
+    expect(h.saveRun.mock.calls[0][0].snapshot.abSection).toEqual({ fromMeasure: 1, toMeasure: 1 });
+    expect(pStore()).toMatchObject({ sheetOpen: false, summary: { runId: 'run-1' }, status: 'running' });
+    for (const m of [83, 84, 86, 88]) h.play(m);
+    expect(h.saveRun).toHaveBeenCalledTimes(2);
+    h.play(83); // the third pass is cut short by the stop
+    h.transport.stop();
+    expect(pStore()).toMatchObject({ sheetOpen: true, summary: { runId: 'run-2' } });
+    expect(h.saveRun).toHaveBeenCalledTimes(2);
+  });
+
+  it('"Luyện lại ô nhịp": loop on that bar, cursor on its first note, sheet closed, still in Chờ at the same tempo', async () => {
+    const h = make();
+    await listening(h);
+    h.transport.setTempo(70);
+    for (const m of MIDIS) h.play(m);
+    expect(pStore().sheetOpen).toBe(true);
+    h.practice.drillBar({ measureIndex: 1, passIndex: 0, firstNoteKey: '1:0:0' });
+    expect(pStore().sheetOpen).toBe(false);
+    expect(tStore()).toMatchObject({ mode: 'wait', loop: { startMeasure: 1, endMeasure: 1 }, currentNoteKey: '1:0:0', tempoPct: 70, playing: false });
+    expect(Object.keys(pStore().results)).toHaveLength(8); // the colouring stays
+  });
+
+  it('"Chơi lại cả bài": no loop, back to the start, sheet closed and listening again', async () => {
+    const h = make();
+    await listening(h);
+    for (const m of MIDIS) h.play(m);
+    h.transport.setLoop({ startMeasure: 1, endMeasure: 1 });
+    h.practice.replayAll();
+    await flush();
+    expect(pStore()).toMatchObject({ sheetOpen: false, runId: 'run-2', status: 'running' });
+    expect(tStore()).toMatchObject({ loop: null, currentNoteKey: '0:0:0', playing: true });
+  });
+
+  it('closeResults keeps the colouring', async () => {
+    const h = make();
+    await listening(h);
+    for (const m of MIDIS) h.play(m);
+    h.practice.closeResults();
+    expect(pStore().sheetOpen).toBe(false);
+    expect(Object.keys(pStore().results)).toHaveLength(8);
   });
 });

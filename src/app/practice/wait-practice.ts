@@ -3,11 +3,12 @@
  * gesture (play, "Bật micro", "Thử lại", "Nghe tiếp"), starts listening on
  * the transport only once the mic is open, and owns the Wait session.
  * Mic failures go to `usePracticeStore.micError`; the transport stays
- * stopped and Nghe stays usable.
+ * stopped and Nghe stays usable. It also carries the Results sheet's
+ * actions: "Luyện lại ô nhịp {n}" and "Chơi lại cả bài" (CAP-10).
  */
 import type { AppError } from '../../core/errors';
 import type { Result } from '../../core/result';
-import type { BarKey } from '../../core/scoring';
+import type { BarKey, MissedBar } from '../../core/scoring';
 import type { AudioEngine } from '../audio-engine';
 import type { Transport } from '../transport';
 import { usePracticeStore } from './store';
@@ -21,7 +22,7 @@ export const CHIP_TEMPO_STEP = 20;
 
 export type WaitPracticeDeps = Omit<WaitSessionDeps, 'source' | 'transport'> & {
   mic: PracticeMic;
-  transport: Pick<Transport, 'play' | 'pause' | 'setTempo' | 'advance' | 'runNotes'>;
+  transport: Pick<Transport, 'play' | 'pause' | 'stop' | 'seek' | 'setLoop' | 'setTempo' | 'advance' | 'runNotes'>;
   transportStore: TransportStoreLike;
 };
 
@@ -35,6 +36,12 @@ export type WaitPractice = {
   enableMic(): void;
   /** The chip: tempo −20 points, chip dismissed. */
   slowerFromChip(bar: BarKey): void;
+  /** "Luyện lại ô nhịp {n}": loop that bar, cursor on its first note, sheet closed; stays in Chờ, tempo unchanged. */
+  drillBar(bar: Pick<MissedBar, 'measureIndex' | 'passIndex' | 'firstNoteKey'>): void;
+  /** Gesture, "Chơi lại cả bài": no loop, back to the start, sheet closed, listening again. */
+  replayAll(): void;
+  /** Esc / ✕ on the Results sheet; the colouring stays. */
+  closeResults(): void;
   dispose(): void;
 };
 
@@ -75,6 +82,20 @@ export function createWaitPractice(deps: WaitPracticeDeps): WaitPractice {
       transport.setTempo(transportStore.getState().tempoPct - CHIP_TEMPO_STEP);
       session.dismissChip(bar);
     },
+    drillBar(bar) {
+      const i = transportStore.getState().bars.findIndex((b) => b.measureIndex === bar.measureIndex && b.passIndex === bar.passIndex);
+      session.closeResults();
+      if (i < 0) return;
+      transport.setLoop({ startMeasure: i, endMeasure: i });
+      transport.seek(bar.firstNoteKey);
+    },
+    replayAll() {
+      session.closeResults();
+      transport.setLoop(null);
+      transport.stop();
+      play();
+    },
+    closeResults: () => session.closeResults(),
     dispose() {
       offStore();
       session.dispose();

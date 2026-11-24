@@ -67,3 +67,81 @@ test('wait mode: the cursor waits for each note, notes colour, ↑8 is reported 
   expect(requests.some((u) => u.includes('/samples/flute/'))).toBe(false);
   expect(errors).toEqual([]);
 });
+
+/** The bits of IndexedDB the seed uses (this tsconfig has no DOM lib). */
+type IdbTx = { objectStore(name: string): { put(value: unknown): void }; oncomplete: (() => void) | null; onerror: (() => void) | null; error: unknown };
+type IdbDb = { transaction(names: string[], mode: 'readwrite'): IdbTx; close(): void };
+type IdbOpen = { result: IdbDb; error: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null };
+
+/** Stores a flute profile and makes it active, straight in IndexedDB (sessions need a profile). */
+async function seedProfile(page: Page) {
+  await page.goto('/#/tuner');
+  await expect(page.getByTestId('tuner-no-profile')).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = (globalThis as unknown as { indexedDB: { open(name: string): IdbOpen } }).indexedDB.open('flutepractice');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction(['InstrumentProfile', 'Settings'], 'readwrite');
+          tx.objectStore('InstrumentProfile').put({ id: 'e2e-flute', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 440 });
+          tx.objectStore('Settings').put({
+            id: 'settings',
+            activeProfileId: 'e2e-flute',
+            naming: { style: 'solfege', octaveNumbers: false, accidentals: 'sharp', fingeringNames: false, holeDiagram: true },
+            theme: 'system',
+            language: 'vi',
+            largeText: false,
+            address: 'ban',
+            noiseGateRms: 0.01,
+            device: { micOffsetMs: null, tapOffsetMs: 0 },
+          });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+}
+
+test('results: finish a song, see Results, drill a bar, and find the run in history after a reload', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await seedProfile(page);
+
+  await page.goto('/#/song/starter:trong-com');
+  await page.reload();
+  await expect(page.locator('.sheet')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+  await page.keyboard.press('2');
+  await page.getByTestId('transport-play').click();
+  await expect(page.getByRole('button', { name: 'Tạm dừng nghe' })).toBeVisible();
+
+  // The first note is missed once, then every note is played right to the end.
+  const firstKey = await cursorKey(page);
+  await playNote(page, (await target(page))! + 1);
+  const sheet = page.getByRole('dialog', { name: 'Kết quả' });
+  for (let i = 0; i < 400 && !(await sheet.isVisible()); i++) await playNote(page, (await target(page))!);
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByTestId('results-ontime')).toHaveText('—');
+  await expect(sheet.getByText('Chế độ Chờ không chấm nhịp')).toBeVisible();
+  await expect(sheet.getByText('Lần đầu — đây là điểm xuất phát của bạn.')).toBeVisible();
+  await expect(sheet.getByTestId('results-bar')).toHaveCount(1);
+
+  // Luyện lại: the loop is on that bar, the cursor on its first note, the sheet closed, still Chờ.
+  await sheet.getByRole('button', { name: /^Luyện lại ô nhịp / }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Đang lặp ô nhịp/ })).toBeVisible();
+  expect(await cursorKey(page)).toBe(firstKey);
+  await expect(page.getByRole('button', { name: 'Chờ' })).toHaveAttribute('aria-pressed', 'true');
+
+  // History survives a reload.
+  await page.reload();
+  await expect(page.locator('.sheet')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+  await page.getByText('Lần luyện').click();
+  await expect(page.getByTestId('history-item')).toHaveCount(1);
+  await expect(page.getByTestId('history-item')).toContainText('Cả bài');
+  expect(errors).toEqual([]);
+});

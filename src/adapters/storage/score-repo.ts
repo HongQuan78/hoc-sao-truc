@@ -2,6 +2,7 @@ import type { AppError } from '../../core/errors';
 import { err, ok, type Result } from '../../core/result';
 import { validateScore, type Score } from '../../core/schemas';
 import { toStorageError, toWriteError, type FlutePracticeDb } from './db';
+import { deleteSessionsOf } from './practice-repo';
 
 export type ScoreRepo = {
   /** Every stored score that passes the schema; invalid rows are skipped. */
@@ -10,7 +11,7 @@ export type ScoreRepo = {
   get(id: string): Promise<Result<Score | null, AppError>>;
   /** Validates against the core schema before writing (AD-8). */
   put(score: Score): Promise<Result<Score, AppError>>;
-  /** Deletes the score and every cached ExpectedNote row derived from it, atomically. */
+  /** Deletes the score, every cached ExpectedNote row and its practice history (sessions + rows), atomically. */
   remove(id: string): Promise<Result<void, AppError>>;
 };
 
@@ -51,8 +52,9 @@ export function createScoreRepo(db: FlutePracticeDb): ScoreRepo {
     },
     async remove(id) {
       try {
-        await db.transaction('rw', db.Score, db.ExpectedNote, async () => {
+        await db.transaction('rw', [db.Score, db.ExpectedNote, db.PracticeSession, db.NoteResult], async () => {
           await db.ExpectedNote.where('scoreId').equals(id).delete();
+          await deleteSessionsOf(db, id);
           await db.Score.delete(id);
         });
         return ok(undefined);

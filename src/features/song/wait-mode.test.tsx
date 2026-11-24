@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { INITIAL_PRACTICE_STATE, usePracticeStore } from '../../app/practice';
+import { createRunSaver, INITIAL_PRACTICE_STATE, usePracticeStore } from '../../app/practice';
 import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
@@ -9,7 +9,8 @@ import { useSettingsStore } from '../../app/stores/settings-store';
 import { useStorageStore } from '../../app/stores/storage-store';
 import { INITIAL_TRANSPORT_STATE, transport, useTransportStore } from '../../app/transport';
 import type { PitchFrame } from '../../core/pitch';
-import { DEFAULT_SETTINGS } from '../../core/schemas';
+import { DEFAULT_SETTINGS, type AbSection } from '../../core/schemas';
+import { DEFAULT_SCORING_CONFIG, runMetrics } from '../../core/scoring';
 import { ANNOUNCE_EVERY_MS } from './WaitPanel';
 
 /** The engine is mocked at the app boundary: the mic opens (or is denied) on demand, frames are pushed by hand. */
@@ -255,5 +256,133 @@ describe('Song in Chờ (CAP-8)', () => {
     expect(live.textContent).toMatch(/^Ô nhịp/); // throttled
     act(() => vi.advanceTimersByTime(ANNOUNCE_EVERY_MS));
     expect(live.textContent).toMatch(/^Xong lượt: đúng \d+ trên \d+ nốt\.$/);
+  });
+});
+
+describe('Results and history (CAP-10)', () => {
+  /** Plays every remaining note right (the first one first as `firstMidi`, if given) until listening ends. */
+  const finish = (firstMidi?: number) => {
+    if (firstMidi !== undefined) play(firstMidi);
+    for (let i = 0; i < 500 && useTransportStore.getState().playing; i++) play(transport.currentNote()!.midi);
+  };
+  const listen = async () => {
+    await act(async () => fireEvent.click(toolbar().getByRole('button', { name: 'Bắt đầu nghe' })));
+  };
+  const sheet = () => screen.queryByRole('dialog', { name: 'Kết quả' });
+
+  it('a finished run is saved and opens Results: ring, metrics, bar list, "Lần đầu"; history lists it', async () => {
+    await openSong();
+    act(() => transport.setMode('wait'));
+    await listen();
+    const first = transport.currentNote()!;
+    finish(first.midi + 1); // a wrong first attempt on the first note
+    expect(sheet()).toBeTruthy();
+    const dlg = within(sheet()!);
+    const total = usePracticeStore.getState().noteKeys.length;
+    const pct = Math.round((100 * (total - 1)) / total);
+    expect(dlg.getByTestId('results-pct').textContent).toBe(`${pct}%`);
+    expect(dlg.getByRole('img', { name: `Đúng ${pct}% số nốt` })).toBeTruthy();
+    expect(dlg.getByTestId('results-ontime').textContent).toBe('—');
+    expect(dlg.getByText('Chế độ Chờ không chấm nhịp')).toBeTruthy();
+    expect(dlg.getAllByTestId('results-bar')).toHaveLength(1);
+    expect(dlg.getByRole('button', { name: `Luyện lại ô nhịp ${first.measureLabel}` })).toBeTruthy();
+    expect(dlg.getByText('✓')).toBeTruthy(); // legend glyphs, not colour alone
+    expect(dlg.getByText('✕')).toBeTruthy();
+    expect(await dlg.findByText('Lần đầu — đây là điểm xuất phát của bạn.')).toBeTruthy();
+
+    const db = useStorageStore.getState().db!;
+    const sessions = await db.PracticeSession.toArray();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ scoreId: 'starter:trong-com', mode: 'wait', abSection: null, pctOnTime: null });
+    expect(await db.NoteResult.where('sessionId').equals(sessions[0].id).count()).toBe(total);
+
+    const history = screen.getByTestId('practice-history');
+    await waitFor(() => expect(within(history).getAllByTestId('history-item')).toHaveLength(1));
+    expect(within(history).getByTestId('history-item').textContent).toContain('Cả bài');
+    expect(within(history).getByTestId('history-item').textContent).toContain(`đúng ${pct}%`);
+  });
+
+  it('"Luyện lại ô nhịp": loop on that bar, cursor on its first note, sheet closed, still Chờ', async () => {
+    await openSong();
+    act(() => transport.setMode('wait'));
+    await listen();
+    const first = transport.currentNote()!;
+    finish(first.midi + 1);
+    await act(async () => fireEvent.click(within(sheet()!).getByRole('button', { name: `Luyện lại ô nhịp ${first.measureLabel}` })));
+    expect(sheet()).toBeNull();
+    const s = useTransportStore.getState();
+    expect(s).toMatchObject({ mode: 'wait', currentNoteKey: first.noteKey, tempoPct: 100, playing: false });
+    expect(s.loop).not.toBeNull();
+    expect(s.bars[s.loop!.startMeasure].measureIndex).toBe(first.measureIndex);
+  });
+
+  it('Esc closes Results and keeps the colouring; "Chơi lại cả bài" listens again; a better run is a personal best', async () => {
+    await openSong();
+    act(() => transport.setMode('wait'));
+    await listen();
+    const first = transport.currentNote()!;
+    finish(first.midi + 1);
+    await within(sheet()!).findByTestId('results-verdict');
+    act(() => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    });
+    expect(sheet()).toBeNull();
+    expect(Object.keys(usePracticeStore.getState().results).length).toBeGreaterThan(0);
+    act(() => usePracticeStore.setState({ sheetOpen: true }));
+    await act(async () => fireEvent.click(within(sheet()!).getByTestId('results-replay')));
+    expect(sheet()).toBeNull();
+    expect(useTransportStore.getState()).toMatchObject({ playing: true, loop: null, currentNoteKey: first.noteKey });
+    finish();
+    const dlg = within(sheet()!);
+    expect(await dlg.findByText('Tốt nhất từ trước tới giờ')).toBeTruthy();
+    expect(dlg.getByTestId('results-ring').getAttribute('data-best')).toBe('true');
+    expect(dlg.getByTestId('results-clean').textContent).toBe('Không có ô nhịp nào sai');
+  });
+
+  it('a failed save still opens Results, with the error notice; nothing is half-written', async () => {
+    await openSong();
+    const db = useStorageStore.getState().db!;
+    const bulkAdd = vi.spyOn(db.NoteResult, 'bulkAdd').mockRejectedValue(new Error('QuotaExceededError'));
+    act(() => transport.setMode('wait'));
+    await listen();
+    finish();
+    expect(sheet()).toBeTruthy();
+    const notice = await within(sheet()!).findByRole('alert');
+    expect(notice.getAttribute('data-code')).toBe('storage.write');
+    expect(within(notice).getByText('Chưa lưu được')).toBeTruthy();
+    expect(bulkAdd).toHaveBeenCalled();
+    expect(await db.PracticeSession.count()).toBe(0);
+    expect(await db.NoteResult.count()).toBe(0);
+    bulkAdd.mockRestore();
+  });
+
+  it('history labels looped sessions by measureLabel: "Ô a–b", or "Ô a" for one bar; fields read apart', async () => {
+    const save = createRunSaver({ db: () => useStorageStore.getState().db, device: () => DEFAULT_SETTINGS.device });
+    const saveLoop = async (runId: string, abSection: AbSection) => {
+      const rows = [{ sessionId: runId, noteKey: '1:0:0', measureIndex: 1, expectedMidi: 74, measuredMidi: 74, centsFromTarget: 2, state: 'correct' as const, onsetMs: null }];
+      const snapshot = { profile: useProfileStore.getState().profiles[0], scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: 100, abSection };
+      expect((await save({ runId, scoreId: 'starter:trong-com', notes: [], rows, snapshot, metrics: runMetrics(1, rows) })).saved).toBe(true);
+    };
+    await saveLoop('loop-a', { fromMeasure: 2, toMeasure: 3 });
+    await saveLoop('loop-b', { fromMeasure: 1, toMeasure: 1 });
+    await openSong();
+    // Labels unlike any index (a MusicXML number can be anything), so a raw index can't pass for one.
+    act(() => useTransportStore.setState((st) => ({ bars: st.bars.map((bar) => ({ ...bar, measureLabel: 'm' + bar.measureIndex })) })));
+    const history = screen.getByTestId('practice-history');
+    await waitFor(() => expect(within(history).getAllByTestId('history-section')).toHaveLength(2));
+    const sections = within(history).getAllByTestId('history-section').map((e) => e.textContent);
+    expect(sections.sort()).toEqual(['Ô m1', 'Ô m2–m3']);
+    expect(within(history).getAllByTestId('history-item')[0].textContent).toMatch(/, Chờ, Ô m/);
+  });
+
+  it('a stop mid-run saves nothing and shows no Results; history shows its empty state', async () => {
+    await openSong();
+    act(() => transport.setMode('wait'));
+    await listen();
+    play(transport.currentNote()!.midi);
+    act(() => key('Escape'));
+    expect(sheet()).toBeNull();
+    expect(await useStorageStore.getState().db!.PracticeSession.count()).toBe(0);
+    expect(await screen.findByTestId('history-empty')).toBeTruthy();
   });
 });

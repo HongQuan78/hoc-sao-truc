@@ -5,6 +5,8 @@ import { useLibraryStore } from '../../app/stores/library-store';
 import { transport } from '../../app/transport';
 import { TopBar } from '../../ui';
 import { NamingControls } from './NamingControls';
+import { PracticeHistory } from './PracticeHistory';
+import { ResultsSheet } from './ResultsSheet';
 import { SheetCanvas } from './SheetCanvas';
 import { TransportBar } from './TransportBar';
 import { useTransportShortcuts } from './use-transport-shortcuts';
@@ -27,8 +29,9 @@ function SongBody({ scoreId }: { scoreId: string }) {
 
 /**
  * Song (CAP-6, CAP-7, CAP-8): title, the "Tên nốt" row, the sheet with its
- * play cursor (and, in Chờ, its live colouring), the Chờ mic card and the
- * transport bar with the Nghe · Chờ switch.
+ * play cursor (and, in Chờ, its live colouring), the Chờ mic card, the
+ * "Lần luyện" history, the transport bar with the Nghe · Chờ switch, and the
+ * Results sheet when a Chờ run ends (CAP-10).
  */
 export function SongScreen({ params }: { params: Record<string, string> }) {
   const t = useT();
@@ -59,7 +62,9 @@ export function SongScreen({ params }: { params: Record<string, string> }) {
             <NamingControls />
             <SheetCanvas key={`sheet:${score.id}`} score={score} />
             <WaitPanel />
+            <PracticeHistory key={`history:${score.id}`} scoreId={score.id} />
             <TransportBar />
+            <ResultsSheet />
           </>
         )}
       </section>
