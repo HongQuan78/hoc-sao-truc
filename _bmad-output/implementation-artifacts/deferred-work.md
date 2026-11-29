@@ -46,3 +46,6 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/10-tempo-mode-latency-calibration.md`
   summary: Latency calibration (CAP-13): a Settings "Độ trễ" card showing the offsets, a tap-along calibration (4 lead-in + 8 clicks at 100 BPM; tapOffsetMs = median tap lag; micOffsetMs = tapOffsetMs + engine input latency, the human's option A of 2026-11-29; fewer than 6 taps or a spread of 60 ms or more → try again), a reset, and the once-only "Có vẻ âm thanh bị trễ. Hiệu chỉnh độ trễ?" suggestion after a Theo nhịp run (median onsetMs ≥ 60 ms over ≥ 8 onsets).
   evidence: Split from story 10 on 2026-11-29 (spec about 2,700 tokens). Tempo mode ships first with the default mic offset (outputLatency + baseLatency).
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/11-midi-import-experimental.md`
+  summary: Engraving quality of MIDI-converted MusicXML — add `<tuplet>` start/stop brackets for triplet groups and split notes along beat/compound-meter boundaries instead of greedy longest-value-first.
+  evidence: Unverified (medium if true). `core/midi/musicxml.ts` writes `<time-modification>` without `<tuplet>` and `pieces()` ignores beat position; settle by importing a syncopated and a triplet MIDI and inspecting the OSMD render on the Song screen.

@@ -55,6 +55,7 @@ const coreForbiddenPackages = [
   'react-dom/*',
   'dexie',
   'tone',
+  '@tonejs/*',
   'opensheetmusicdisplay',
   'zustand',
   'zustand/*',
@@ -129,6 +130,25 @@ export default tseslint.config(
           `MemberExpression[property.value=${AUDIO_NAMES}]`,
           `ObjectPattern > Property[key.name=${AUDIO_NAMES}]`,
         ].map((selector) => ({ selector, message: AUDIO_OWNER_MESSAGE })),
+      ],
+    },
+  },
+  {
+    // CAP-4: @tonejs/midi (unmaintained) is isolated behind one adapter. Core files get the
+    // same ban through coreForbiddenPackages, since their block below replaces this rule.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/adapters/score/midi-to-musicxml.ts', 'src/test-fixtures/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@tonejs/midi',
+              message: 'Only adapters/score/midi-to-musicxml.ts may import @tonejs/midi; use decodeMidi (CAP-4).',
+            },
+          ],
+        },
       ],
     },
   },

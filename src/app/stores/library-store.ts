@@ -18,7 +18,13 @@ import { useStorageStore } from './storage-store';
 export type StarterInfo = Pick<SongContent, 'slug' | 'difficulty' | 'originKey' | 'provisional'>;
 
 /** What saving an import needs (an `ImportDraft` from app/library/import fits). */
-export type ImportInput = { musicXml: string; meta: ScoreMeta; notes: readonly ParsedNote[] };
+export type ImportInput = {
+  musicXml: string;
+  meta: ScoreMeta;
+  notes: readonly ParsedNote[];
+  /** Where the MusicXML came from; MIDI conversions carry the "Thử nghiệm" marker. Default 'musicxml'. */
+  source?: 'musicxml' | 'midi';
+};
 
 export type ImportRequest = {
   open: boolean;
@@ -64,13 +70,13 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
   importRequest: { open: false, file: null, nonce: 0 },
   hydrate: (scores, starters) => set({ scores, starters, loaded: true }),
 
-  saveImport: async ({ musicXml, meta, notes }, transpose) => {
+  saveImport: async ({ musicXml, meta, notes, source = 'musicxml' }, transpose) => {
     const db = useStorageStore.getState().db;
     if (!db) return err(appError('storage.write', 'no database'));
     const score: Score = {
       id: crypto.randomUUID(),
       title: meta.title,
-      source: 'musicxml',
+      source,
       musicXml,
       transpose,
       originalTempoBpm: meta.tempoBpm,

@@ -77,7 +77,8 @@ export default defineConfig(({ isPreview }) => {
           codeSplitting: {
             groups: [
               { name: 'osmd', test: /[\\/]node_modules[\\/]opensheetmusicdisplay[\\/]/ },
-              { name: 'tone', test: /[\\/]node_modules[\\/](tone|@tonejs)[\\/]/ },
+              // Tone.js and its @tonejs helpers, but not @tonejs/midi: that loads only with the Import dialog.
+              { name: 'tone', test: /[\\/]node_modules[\\/](tone[\\/]|@tonejs[\\/](?!midi[\\/]))/ },
             ],
           },
         },

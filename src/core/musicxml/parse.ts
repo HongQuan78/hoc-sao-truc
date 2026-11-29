@@ -49,7 +49,8 @@ const durationOf = (node: XmlNode): number => Math.max(0, num(textAt(node, 'dura
 
 const STEP_PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
-const MAX_UNROLLED_MEASURES = 10_000;
+/** Upper bound on played measures (repeats unrolled); also caps MIDI conversion size. */
+export const MAX_UNROLLED_MEASURES = 10_000;
 
 type RawEvent = {
   onset: number;
