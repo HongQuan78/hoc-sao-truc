@@ -60,12 +60,12 @@ function runOf(runId: string, states: NoteState[], extra: Partial<FinishedRun['s
     scoreId: 'song',
     notes,
     rows,
-    snapshot: { profile, scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: 80, abSection: null, ...extra },
+    snapshot: { mode: 'wait', profile, scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: 80, abSection: null, offsets: { micOffsetMs: 0, tapOffsetMs: 12 }, ...extra },
     metrics: runMetrics(notes.length, rows),
   };
 }
 
-const saver = (device = { micOffsetMs: null as number | null, tapOffsetMs: 12 }) => createRunSaver({ db: () => db, device: () => device, now: () => 1234 });
+const saver = () => createRunSaver({ db: () => db, now: () => 1234 });
 
 describe('app/practice save-run', () => {
   it('stores exactly one valid PracticeSession and one valid NoteResult per run note', async () => {
@@ -106,6 +106,14 @@ describe('app/practice save-run', () => {
     expect(again.verdict).toEqual({ kind: 'other', previousBest: 25 });
   });
 
+  it('a tempo run ignores Chờ history of the same score and section; it is stored as tempo', async () => {
+    const save = saver();
+    await save(runOf('w1', ['correct', 'correct', 'correct', 'correct']));
+    const tempo = await save(runOf('t1', ['correct', 'wrong', 'wrong', 'wrong'], { mode: 'tempo' }));
+    expect(tempo.verdict).toEqual({ kind: 'first' });
+    expect(await db.PracticeSession.get('t1')).toMatchObject({ mode: 'tempo' });
+  });
+
   it('without a flute profile nothing is stored, but the verdict still comes back', async () => {
     const persist = stubPersist();
     const out = await saver()(runOf('r1', ['correct', 'correct', 'correct', 'correct'], { profile: null }));
@@ -125,7 +133,7 @@ describe('app/practice save-run', () => {
     expect(await db.PracticeSession.count()).toBe(1);
     expect(await db.NoteResult.count()).toBe(4);
     expect(persist).not.toHaveBeenCalled();
-    const none = await createRunSaver({ db: () => null, device: () => ({ micOffsetMs: 0, tapOffsetMs: 0 }) })(runOf('r9', ['correct', 'correct', 'correct', 'correct']));
+    const none = await createRunSaver({ db: () => null })(runOf('r9', ['correct', 'correct', 'correct', 'correct']));
     expect(none.error?.code).toBe('storage.write');
   });
 

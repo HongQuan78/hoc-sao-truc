@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  align,
   anchorAt,
   barAtBeat,
   beatToTime,
@@ -149,5 +150,15 @@ describe('core/timing lookups', () => {
     expect(songEndBeat([bar(0, 4), bar(4, 4)], [{ startBeat: 6, durationBeat: 1 }])).toBe(8);
     expect(songEndBeat([bar(0, 4)], [{ startBeat: 3, durationBeat: 3 }])).toBe(6);
     expect(songEndBeat([], [])).toBe(0);
+  });
+});
+
+describe('core/timing align (AD-7)', () => {
+  it('align(t, offsetMs) = t − offsetMs/1000; positionAt stays raw (unclamped)', () => {
+    expect(align(2, 30)).toBeCloseTo(1.97);
+    expect(align(2, 0)).toBe(2);
+    const a: Anchor = { t0: 1, beat0: 0, bpm: 60, pct: 100 };
+    expect(positionAt([a], 0.5)).toBeCloseTo(-0.5);
+    expect(positionAt([a], 100)).toBeCloseTo(99);
   });
 });

@@ -11,9 +11,9 @@ const inside = (target: EventTarget | null, selector: string): boolean => target
 
 /**
  * Song shortcuts (EXPERIENCE.md → Interaction Primitives): Space play/pause
- * (in Chờ: start / pause listening, opening the mic from the key press), Esc
- * stop, [ ] tempo, L loop on the current bar, M metronome (Nghe only), 1 / 2
- * mode Nghe / Chờ, ← → one note (while stopped). Skipped while typing, with a modifier held, inside an open
+ * (in Chờ and Theo nhịp through the practice controller, opening the mic from
+ * the key press), Esc stop, [ ] tempo, L loop on the current bar, M metronome
+ * (not in Chờ), 1 / 2 / 3 mode Nghe / Chờ / Theo nhịp, ← → one note (while stopped). Skipped while typing, with a modifier held, inside an open
  * dialog, and for arrows inside the transport toolbar (which uses them to
  * move focus). T / B / N stay with the shell.
  */
@@ -27,11 +27,12 @@ export function useTransportShortcuts(): void {
       // Holding [ ] repeats the tempo step; everything else acts once per press.
       if (e.repeat && e.key !== '[' && e.key !== ']') return;
       let act: (() => void) | null = null;
-      const wait = useTransportStore.getState().mode === 'wait';
+      const mode = useTransportStore.getState().mode;
+      const wait = mode === 'wait';
       if (e.code === 'Space' || e.key === ' ') {
         // A focused button or link keeps its native Space activation.
         if (inside(e.target, 'button, [role="button"], a')) return;
-        act = () => (wait ? waitPractice.togglePlay() : transport.togglePlay());
+        act = () => (mode === 'listen' ? transport.togglePlay() : waitPractice.togglePlay());
       }
       else if (e.key === 'Escape') act = () => transport.stop();
       else if (e.key === '[') act = () => transport.nudgeTempo(-1);
@@ -40,6 +41,7 @@ export function useTransportShortcuts(): void {
       else if ((e.key === 'm' || e.key === 'M') && !wait) act = () => transport.toggleMetronome();
       else if (e.key === '1') act = () => transport.setMode('listen');
       else if (e.key === '2') act = () => transport.setMode('wait');
+      else if (e.key === '3') act = () => transport.setMode('tempo');
       else if (e.key === 'ArrowLeft') act = () => transport.step(-1);
       else if (e.key === 'ArrowRight') act = () => transport.step(1);
       if (!act) return;

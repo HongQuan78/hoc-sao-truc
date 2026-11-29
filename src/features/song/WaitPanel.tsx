@@ -1,9 +1,10 @@
 /**
- * Chờ (CAP-8) on the Song screen: the mic card states (EXPERIENCE.md → Mic
- * not yet allowed, Mic denied) and a polite live region that announces the
- * bar at each new bar, each wrong / octave attempt (its `note.state.*` word)
- * and a summary when the run ends — at most once per second (Accessibility
- * Floor). Shown only in Chờ; Nghe never needs the mic.
+ * Chờ (CAP-8) and Theo nhịp (CAP-9) on the Song screen: the mic card states
+ * (EXPERIENCE.md → Mic not yet allowed, Mic denied) and a polite live region
+ * that announces the bar at each new bar, each wrong / octave attempt in Chờ
+ * (its `note.state.*` word) and a summary when the run ends — at most once
+ * per second (Accessibility Floor). Nghe never needs the mic. The
+ * "Thử chậm hơn?" chips are Chờ only (the Theo nhịp session never raises them).
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { ErrorNotice } from '../../app/error-boundary';
@@ -24,6 +25,7 @@ function MicCard() {
   const micError = usePracticeStore((s) => s.micError);
   const interrupted = useTransportStore((s) => s.interrupted);
   const listening = useTransportStore((s) => s.playing);
+  const tempo = useTransportStore((s) => s.mode === 'tempo');
   const error = micError ?? (engineState === 'error' ? waitPractice.mic.lastError : null);
 
   if (error) {
@@ -71,7 +73,7 @@ function MicCard() {
   if (!listening) return null;
   return (
     <p className="type-body-md muted" data-testid="wait-hint">
-      {t('song.wait.hint')}
+      {t(tempo ? 'song.tempo.hint' : 'song.wait.hint')}
     </p>
   );
 }
@@ -112,7 +114,7 @@ function useAnnouncer(region: RefObject<HTMLElement | null>, t: TFunction): void
     };
     let lastBar: string | null = null;
     const offTransport = useTransportStore.subscribe((s, prev) => {
-      if (s.mode !== 'wait' || !s.playing) {
+      if (s.mode === 'listen' || !s.playing) {
         lastBar = null;
         return;
       }
@@ -141,7 +143,7 @@ export function WaitPanel() {
   const region = useRef<HTMLDivElement>(null);
   useAnnouncer(region, t);
   let card: ReactNode = null;
-  if (mode === 'wait') card = <MicCard />;
+  if (mode === 'wait' || mode === 'tempo') card = <MicCard />;
   return (
     <>
       {card}

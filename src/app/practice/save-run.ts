@@ -9,7 +9,7 @@ import type { FlutePracticeDb } from '../../adapters/storage/db';
 import { createPracticeRepo } from '../../adapters/storage/practice-repo';
 import { appError, type AppError } from '../../core/errors';
 import type { BarLoop } from '../../core/timing';
-import type { AbSection, DeviceSettings, ExpectedNote, NoteResult, PracticeSession } from '../../core/schemas';
+import type { AbSection, ExpectedNote, NoteResult, PracticeSession } from '../../core/schemas';
 import { verdictOf, type RunMetrics, type Verdict } from '../../core/scoring';
 import { recordErrorCode } from '../error-boundary/diagnostics';
 import { requestPersistentStorage } from '../storage/persist';
@@ -35,7 +35,6 @@ export type SaveRun = (run: FinishedRun) => Promise<SaveOutcome>;
 
 export type RunSaverDeps = {
   db: () => FlutePracticeDb | null;
-  device: () => DeviceSettings;
   now?: () => number;
 };
 
@@ -47,14 +46,14 @@ export function abSectionOf(bars: readonly { measureIndex: number }[], loop: Bar
   return { fromMeasure: Math.min(...inLoop), toMeasure: Math.max(...inLoop) };
 }
 
-export function sessionOf(run: FinishedRun, profile: NonNullable<RunSnapshot['profile']>, device: DeviceSettings, at: number): PracticeSession {
-  const { scoring, transpose, tempoPct, abSection } = run.snapshot;
+export function sessionOf(run: FinishedRun, profile: NonNullable<RunSnapshot['profile']>, at: number): PracticeSession {
+  const { mode, scoring, transpose, tempoPct, abSection, offsets } = run.snapshot;
   return {
     id: run.runId,
     scoreId: run.scoreId,
     profileId: profile.id,
     at,
-    mode: 'wait',
+    mode,
     tempoPct,
     abSection,
     snapshot: {
@@ -65,7 +64,7 @@ export function sessionOf(run: FinishedRun, profile: NonNullable<RunSnapshot['pr
         heldMinMs: scoring.heldMinMs,
         durationRatio: scoring.durationRatio,
       },
-      offsets: { micOffsetMs: device.micOffsetMs ?? 0, tapOffsetMs: device.tapOffsetMs },
+      offsets: { micOffsetMs: offsets.micOffsetMs, tapOffsetMs: offsets.tapOffsetMs },
       transpose,
       tempoPct,
     },
@@ -89,12 +88,12 @@ export function createRunSaver(deps: RunSaverDeps): SaveRun {
     if (!db) return { verdict: null, saved: false, error: report(appError('storage.write', 'no database')) };
     const repo = createPracticeRepo(db);
     const earlier = await repo.listForScore(run.scoreId);
-    const section = { scoreId: run.scoreId, mode: 'wait' as const, abSection: run.snapshot.abSection };
+    const section = { scoreId: run.scoreId, mode: run.snapshot.mode, abSection: run.snapshot.abSection };
     const verdict = earlier.ok ? verdictOf(run.metrics.pctCorrect, section, earlier.value) : null;
     const profile = run.snapshot.profile;
     // No flute profile: the session can't be stored (it needs one); Results still show.
     if (!profile) return { verdict, saved: false, error: null };
-    const stored = await repo.saveRun(sessionOf(run, profile, deps.device(), now()), run.rows);
+    const stored = await repo.saveRun(sessionOf(run, profile, now()), run.rows);
     if (!stored.ok) return { verdict, saved: false, error: report(stored.error) };
     void requestPersistentStorage();
     return { verdict, saved: true, error: null };

@@ -357,10 +357,10 @@ describe('Results and history (CAP-10)', () => {
   });
 
   it('history labels looped sessions by measureLabel: "Ô a–b", or "Ô a" for one bar; fields read apart', async () => {
-    const save = createRunSaver({ db: () => useStorageStore.getState().db, device: () => DEFAULT_SETTINGS.device });
+    const save = createRunSaver({ db: () => useStorageStore.getState().db });
     const saveLoop = async (runId: string, abSection: AbSection) => {
       const rows = [{ sessionId: runId, noteKey: '1:0:0', measureIndex: 1, expectedMidi: 74, measuredMidi: 74, centsFromTarget: 2, state: 'correct' as const, onsetMs: null }];
-      const snapshot = { profile: useProfileStore.getState().profiles[0], scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: 100, abSection };
+      const snapshot = { mode: 'wait' as const, profile: useProfileStore.getState().profiles[0], scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: 100, abSection, offsets: { micOffsetMs: 0, tapOffsetMs: 0 } };
       expect((await save({ runId, scoreId: 'starter:trong-com', notes: [], rows, snapshot, metrics: runMetrics(1, rows) })).saved).toBe(true);
     };
     await saveLoop('loop-a', { fromMeasure: 2, toMeasure: 3 });

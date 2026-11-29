@@ -3,6 +3,7 @@
  * listening ends. A score ring split into feedback colours with a glyph +
  * word legend (AD-6), three metrics, the most-missed bars with "Luyện lại ô
  * nhịp {n}", and "Chơi lại cả bài". Esc / ✕ closes it and keeps the colouring.
+ * A Theo nhịp run shows its % on time ("—" when no onset was detected).
  */
 import { ErrorNotice } from '../../app/error-boundary';
 import { useT } from '../../app/i18n';
@@ -117,7 +118,7 @@ export function ResultsSheet() {
           <dd className="type-headline-md" data-testid="results-ontime">
             {metrics.pctOnTime === null ? t('song.results.none') : t('song.results.pctValue', { pct: Math.round(metrics.pctOnTime) })}
           </dd>
-          {metrics.pctOnTime === null && <dd className="type-caption muted">{t('song.results.onTimeWait')}</dd>}
+          {summary.mode === 'wait' && <dd className="type-caption muted">{t('song.results.onTimeWait')}</dd>}
         </div>
       </dl>
 

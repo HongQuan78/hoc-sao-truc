@@ -1,5 +1,5 @@
 /**
- * `usePracticeStore` (AD-3, AD-14): the low-rate facts of the Wait run for
+ * `usePracticeStore` (AD-3, AD-14): the low-rate facts of the Chờ or Theo nhịp run for
  * the sheet colouring, the mic card, the chips and the live region. Written
  * only by app/practice, on result changes and advances —
  * never per frame. Rows have the `NoteResult` shape, so a finished run is
@@ -7,25 +7,32 @@
  */
 import { create } from 'zustand';
 import type { AppError } from '../../core/errors';
-import type { AbSection, InstrumentProfile, NoteKey, NoteResult } from '../../core/schemas';
+import type { AbSection, InstrumentProfile, NoteKey, NoteResult, PracticeMode } from '../../core/schemas';
 import type { BarKey, MissedBar, RunMetrics, ScoringConfig, Verdict, WaitLive } from '../../core/scoring';
 
 /** `idle`: no run yet (or cleared by a mode or song change). */
 export type PracticeRunStatus = 'idle' | 'running' | 'finished' | 'discarded';
 
-/** Captured when a run starts (AD-14). Device offsets join it when the run is saved (`save-run.ts`). */
+/** Captured when a run starts (AD-14), latency offsets included. */
 export type RunSnapshot = {
+  mode: PracticeMode;
   profile: InstrumentProfile | null;
   scoring: ScoringConfig;
   transpose: number;
   tempoPct: number;
   /** The loop bars' measureIndex range when the run started; null without a loop (AD-14). */
   abSection: AbSection | null;
+  /**
+   * micOffsetMs = Settings.device.micOffsetMs, else outputLatency + baseLatency
+   * when the run started; applied only through `core/timing.align`.
+   */
+  offsets: { micOffsetMs: number; tapOffsetMs: number };
 };
 
 /** The Results of the last finished run (CAP-10). */
 export type RunSummary = {
   runId: string;
+  mode: PracticeMode;
   metrics: RunMetrics;
   /** Most-missed bars, best first (at most 3). */
   bars: readonly MissedBar[];
@@ -58,6 +65,8 @@ export type PracticeState = {
   sheetOpen: boolean;
   /** Bumped after each saved session, so the history list reloads. */
   historyVersion: number;
+  /** The Theo nhịp headphone hint is showing (first Theo nhịp play on this device). */
+  headphoneHint: boolean;
 };
 
 export const INITIAL_PRACTICE_STATE: PracticeState = {
@@ -72,6 +81,7 @@ export const INITIAL_PRACTICE_STATE: PracticeState = {
   summary: null,
   sheetOpen: false,
   historyVersion: 0,
+  headphoneHint: false,
 };
 
 export const usePracticeStore = create<PracticeState>()(() => ({ ...INITIAL_PRACTICE_STATE }));

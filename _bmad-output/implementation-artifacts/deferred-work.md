@@ -43,3 +43,6 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/7-playback-cursor-tempo-metronome-ab-loop.md`
   summary: Honour tempo changes inside a song (later `<sound tempo>` / `<metronome>` marks) in the parser and the transport's beat→time mapping.
   evidence: `core/musicxml/parse.ts` reads only the first `<sound tempo>` (story 5). Story 7 playback now plays the whole song at one bpm, so songs with a tempo change play at the wrong speed after it.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/10-tempo-mode-latency-calibration.md`
+  summary: Latency calibration (CAP-13): a Settings "Độ trễ" card showing the offsets, a tap-along calibration (4 lead-in + 8 clicks at 100 BPM; tapOffsetMs = median tap lag; micOffsetMs = tapOffsetMs + engine input latency, the human's option A of 2026-11-29; fewer than 6 taps or a spread of 60 ms or more → try again), a reset, and the once-only "Có vẻ âm thanh bị trễ. Hiệu chỉnh độ trễ?" suggestion after a Theo nhịp run (median onsetMs ≥ 60 ms over ≥ 8 onsets).
+  evidence: Split from story 10 on 2026-11-29 (spec about 2,700 tokens). Tempo mode ships first with the default mic offset (outputLatency + baseLatency).

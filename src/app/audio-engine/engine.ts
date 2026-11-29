@@ -18,6 +18,10 @@ export type EngineTiming = {
   now: number;
   /** baseLatency + the mic track's reported latency (s); 0 where absent. */
   inputLatencyS: number;
+  /** AudioContext.outputLatency (s); 0 where absent. */
+  outputLatencyS: number;
+  /** AudioContext.baseLatency (s); 0 where absent. */
+  baseLatencyS: number;
 };
 
 export type AudioEngine = {
@@ -382,8 +386,9 @@ export function createAudioEngine(deps: EngineDeps): AudioEngine {
       const track = stream?.getAudioTracks()[0];
       const settings = (track?.getSettings?.() ?? {}) as MediaTrackSettings & { latency?: number };
       const trackLatency = typeof settings.latency === 'number' ? settings.latency : 0;
-      const base = typeof ctx.baseLatency === 'number' ? ctx.baseLatency : 0;
-      return { now: ctx.currentTime, inputLatencyS: base + trackLatency };
+      const base = typeof ctx.baseLatency === 'number' && Number.isFinite(ctx.baseLatency) ? ctx.baseLatency : 0;
+      const output = typeof ctx.outputLatency === 'number' && Number.isFinite(ctx.outputLatency) ? ctx.outputLatency : 0;
+      return { now: ctx.currentTime, inputLatencyS: base + trackLatency, outputLatencyS: output, baseLatencyS: base };
     },
   };
 }

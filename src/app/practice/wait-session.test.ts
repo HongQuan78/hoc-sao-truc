@@ -90,7 +90,7 @@ function harness(opts: { denied?: boolean } = {}) {
   let runs = 0;
   const snapshot = vi.fn((): RunSnapshot => {
     const t = useTransportStore.getState();
-    return { profile: null, scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: t.tempoPct, abSection: abSectionOf(t.bars, t.loop) };
+    return { mode: 'wait', profile: null, scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: t.tempoPct, abSection: abSectionOf(t.bars, t.loop), offsets: { micOffsetMs: 0, tapOffsetMs: 0 } };
   });
   const outcome: { next: SaveOutcome } = { next: { verdict: { kind: 'first' }, saved: true, error: null } };
   const saveRun = vi.fn<SaveRun>(async () => outcome.next);

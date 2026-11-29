@@ -19,7 +19,6 @@ import type { PitchFrame } from '../../core/pitch';
 import type { NoteKey } from '../../core/schemas';
 import {
   discardRun,
-  mostMissedBars,
   runMetrics,
   runRows,
   dismissChip as dismissRunChip,
@@ -32,16 +31,13 @@ import {
 } from '../../core/scoring';
 import type { Transport, TransportState } from '../transport';
 import type { PitchSource } from './held-session';
+import { publishResults, type TransportStoreLike } from './publish-results';
 import type { SaveRun } from './save-run';
-import { INITIAL_PRACTICE_STATE, usePracticeStore, type ChipBar, type PracticeState, type RunSnapshot, type RunSummary } from './store';
+import { INITIAL_PRACTICE_STATE, usePracticeStore, type ChipBar, type PracticeState, type RunSnapshot } from './store';
+
+export type { TransportStoreLike } from './publish-results';
 
 export type WaitTransport = Pick<Transport, 'advance' | 'runNotes'>;
-
-/** The transport store (zustand's `getState` / `subscribe`). */
-export type TransportStoreLike = {
-  getState(): TransportState;
-  subscribe(fn: (state: TransportState, prev: TransportState) => void): () => void;
-};
 
 export type WaitSessionDeps = {
   source: PitchSource;
@@ -103,31 +99,10 @@ export function createWaitSession(deps: WaitSessionDeps): WaitSession {
 
   /** Publishes a finished run's Results and saves it; `open` shows the sheet now (song end). */
   function finishRun(run: WaitRun, open: boolean): void {
-    const snap = snapshot;
-    const scoreId = transportStore.getState().scoreId;
-    if (!snap) return;
+    if (!snapshot) return;
     const rows = runRows(run);
-    const metrics = runMetrics(run.notes.length, rows);
-    const summary: RunSummary = {
-      runId: run.runId,
-      metrics,
-      bars: mostMissedBars(run.notes, rows),
-      abSection: snap.abSection,
-      verdict: null,
-      saveError: null,
-    };
     pendingResults = !open;
-    set(open ? { summary, sheetOpen: true } : { summary });
-    if (!scoreId) return;
-    void deps.saveRun({ runId: run.runId, scoreId, notes: run.notes, rows, snapshot: snap, metrics }).then((outcome) => {
-      const state = usePracticeStore.getState();
-      // Ignore a save that lands after the song or mode changed (the store was cleared).
-      if (transportStore.getState().scoreId !== scoreId) return;
-      const patch: Partial<PracticeState> = {};
-      if (outcome.saved) patch.historyVersion = state.historyVersion + 1;
-      if (state.summary?.runId === run.runId) patch.summary = { ...state.summary, verdict: outcome.verdict, saveError: outcome.error };
-      if (Object.keys(patch).length > 0) set(patch);
-    });
+    publishResults(deps, { runId: run.runId, notes: run.notes, rows, metrics: runMetrics(run.notes.length, rows), snapshot }, open);
   }
 
   function onFrame(frame: PitchFrame): void {

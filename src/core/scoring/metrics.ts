@@ -3,13 +3,15 @@
  *
  * - % correct = (correct + offpitch) / run notes;
  * - mean cents = mean |centsFromTarget| over correct + offpitch (null if none);
- * - % on time is Theo nhịp only, so a Chờ run has null;
+ * - % on time is Theo nhịp only (a Chờ run has null): notes whose |onsetMs| is
+ *   within `onTimeMs(tempoPct)` over notes with an onset (null when none);
  * - most-missed bars: misses (wrong + octave + missed) grouped by unrolled bar,
  *   top 3 with ≥ 1 miss, by misses, then miss share, then play order;
  * - the verdict compares only earlier sessions of the same score, mode and
  *   abSection (AD-14).
  */
 import type { AbSection, ExpectedNote, NoteResult, NoteState, PracticeMode, PracticeSession } from '../schemas';
+import { DEFAULT_SCORING_CONFIG } from './config';
 import { barKeyOf, type BarKey } from './wait-run';
 
 export type RunCounts = Record<NoteState, number>;
@@ -27,12 +29,24 @@ export type RunMetrics = {
 const isRight = (s: NoteState) => s === 'correct' || s === 'offpitch';
 const isMiss = (s: NoteState) => s === 'wrong' || s === 'octave' || s === 'missed';
 
-/** Metrics of a run over its `total` notes and its first-attempt rows. */
-export function runMetrics(total: number, rows: readonly NoteResult[]): RunMetrics {
+/** On time (AD-6): the onset within ±onTimeMs(tempoPct). */
+export const isOnTime = (onsetMs: number, tempoPct: number): boolean => Math.abs(onsetMs) <= DEFAULT_SCORING_CONFIG.onTimeMs(tempoPct);
+
+/**
+ * Metrics of a run over its `total` notes and its first-attempt rows.
+ * `tempoPct` (Theo nhịp only) turns on % on time.
+ */
+export function runMetrics(total: number, rows: readonly NoteResult[], tempoPct?: number): RunMetrics {
   const counts: RunCounts = { correct: 0, offpitch: 0, wrong: 0, missed: 0, octave: 0 };
   let centsSum = 0;
   let centsN = 0;
+  let onsets = 0;
+  let onTime = 0;
   for (const r of rows) {
+    if (tempoPct !== undefined && r.onsetMs !== null) {
+      onsets++;
+      if (isOnTime(r.onsetMs, tempoPct)) onTime++;
+    }
     counts[r.state]++;
     if (isRight(r.state) && r.centsFromTarget !== null) {
       centsSum += Math.abs(r.centsFromTarget);
@@ -45,7 +59,7 @@ export function runMetrics(total: number, rows: readonly NoteResult[]): RunMetri
     counts,
     pctCorrect: total > 0 ? (100 * right) / total : 0,
     meanCents: centsN > 0 ? centsSum / centsN : null,
-    pctOnTime: null,
+    pctOnTime: tempoPct !== undefined && onsets > 0 ? (100 * onTime) / onsets : null,
   };
 }
 

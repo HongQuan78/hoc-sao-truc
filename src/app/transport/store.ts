@@ -14,9 +14,11 @@ import { TEMPO_DEFAULT_PCT, type BarLoop } from '../../core/timing';
  * Song modes (EXPERIENCE.md → Mode switch): Nghe (`listen`) plays the song on
  * the clock; Chờ (`wait`, story 8) has no clock — the position moves only
  * through `advance()`, `seek` and `step`, and `playing` means "listening".
- * Theo nhịp arrives in story 10.
+ * Theo nhịp (`tempo`, story 10) plays like Nghe while app/practice grades
+ * the learner; every play from stop or pause has a one-bar count-in whose
+ * clicks always sound, and a seek stops playback.
  */
-export type TransportMode = 'listen' | 'wait';
+export type TransportMode = 'listen' | 'wait' | 'tempo';
 
 export type TransportState = {
   scoreId: string | null;
@@ -40,6 +42,10 @@ export type TransportState = {
   preparing: boolean;
   countingIn: boolean;
   metronome: boolean;
+  /** Flute samples sound in Theo nhịp (off after "Chỉ dùng máy đếm nhịp"); session-only. */
+  flute: boolean;
+  /** The last run reached the song end by itself; cleared by play, stop, seek and load. */
+  ended: boolean;
   /** The audio context was interrupted while playing; a tap resumes. */
   interrupted: boolean;
   error: AppError | null;
@@ -60,6 +66,8 @@ export const INITIAL_TRANSPORT_STATE: TransportState = {
   preparing: false,
   countingIn: false,
   metronome: false,
+  flute: true,
+  ended: false,
   interrupted: false,
   error: null,
 };

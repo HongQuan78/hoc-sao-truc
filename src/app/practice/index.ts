@@ -1,45 +1,60 @@
 /**
- * Practice orchestration (AD-14). The app's one Chờ controller, wired to the
+ * Practice orchestration (AD-14). The app's one practice controller (Chờ and Theo nhịp), wired to the
  * audio engine (or, in the e2e build only, a scripted fake mic), the
  * transport and the stores that make up a run's snapshot.
  *
  * Setup and the Tuner import `./held-session` directly, so this module (and
  * the transport it pulls in) stays in the Song chunk.
  */
-import { DEFAULT_SCORING_CONFIG } from '../../core/scoring';
 import { engine } from '../audio-engine';
 import { useLibraryStore } from '../stores/library-store';
-import { selectActiveProfile, useProfileStore } from '../stores/profile-store';
+import { useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useStorageStore } from '../stores/storage-store';
 import { transport, useTransportStore } from '../transport';
 import { createFakeMic } from './fake-mic';
-import { abSectionOf, createRunSaver } from './save-run';
-import type { RunSnapshot } from './store';
+import { createRunSaver } from './save-run';
+import { buildSnapshot } from './snapshot';
+import { usePracticeStore, type RunSnapshot } from './store';
 import { createWaitPractice, type PracticeMic, type WaitPractice } from './wait-practice';
 
 export { createHeldSession, SILENCE_HINT_MS, type HeldSession, type HeldStatus, type PitchSource } from './held-session';
 export { INITIAL_PRACTICE_STATE, usePracticeStore, type ChipBar, type PracticeRunStatus, type PracticeState, type RunSnapshot, type RunSummary } from './store';
 export { abSectionOf, createRunSaver, sessionOf, type FinishedRun, type RunSaverDeps, type SaveOutcome, type SaveRun } from './save-run';
 export { createWaitSession, type WaitSession, type WaitSessionDeps } from './wait-session';
-export { CHIP_TEMPO_STEP, createWaitPractice, type PracticeMic, type WaitPractice } from './wait-practice';
+export { createTimedSession, DRAIN_EXTRA_MS, micOffsetOf, type TimedSession, type TimedSessionDeps, type Timers } from './timed-session';
+export { publishResults, type TransportStoreLike } from './publish-results';
+export { buildSnapshot, type SnapshotInput } from './snapshot';
+export { CHIP_TEMPO_STEP, createWaitPractice, type HeadphoneChoice, type HeadphoneHintFlag, type PracticeMic, type WaitPractice } from './wait-practice';
 
 function snapshot(): RunSnapshot {
-  const t = useTransportStore.getState();
-  const score = useLibraryStore.getState().scores.find((s) => s.id === t.scoreId);
-  return {
-    profile: selectActiveProfile(useProfileStore.getState().profiles, useSettingsStore.getState().settings),
-    scoring: DEFAULT_SCORING_CONFIG,
-    transpose: score?.transpose ?? 0,
-    tempoPct: t.tempoPct,
-    abSection: abSectionOf(t.bars, t.loop),
-  };
+  return buildSnapshot({
+    transport: useTransportStore.getState(),
+    scores: useLibraryStore.getState().scores,
+    settings: useSettingsStore.getState().settings,
+    profiles: useProfileStore.getState().profiles,
+    timing: engine.timing(),
+  });
 }
 
-/** The e2e build drives Wait mode through `window.__fakePitch` (e2e/wait-mode.spec.ts). */
+/** The e2e fake breathes this long before a repeated pitch (just over one hop). */
+const FAKE_BREATH_S = 0.012;
+
+/** The e2e build drives practice through `window.__fakePitch` (e2e/wait-mode.spec.ts, e2e/tempo-mode.spec.ts). */
 function practiceMic(): PracticeMic {
   if (import.meta.env.MODE !== 'e2e') return engine;
-  const fake = createFakeMic();
+  const fake = createFakeMic({
+    now: () => engine.timing()?.now ?? null,
+    // What the transport sounded one mic offset ago (the latency the run's snapshot undoes),
+    // with a breath just before a repeated pitch so it re-attacks.
+    sounding: (t) => {
+      const played = t - (usePracticeStore.getState().snapshot?.offsets.micOffsetMs ?? 0) / 1000;
+      const n = transport.soundingNote(played);
+      if (!n) return null;
+      const next = transport.soundingNote(played + FAKE_BREATH_S);
+      return next && next !== n && next.midi === n.midi ? null : n.midi;
+    },
+  });
   // `target()`: the sounding MIDI of the note at the cursor, so the spec can play the song.
   (globalThis as { __fakePitch?: unknown }).__fakePitch = { ...fake.api, target: () => transport.currentNote()?.midi ?? null };
   return fake.mic;
@@ -51,8 +66,12 @@ export const waitPractice: WaitPractice = createWaitPractice({
   transportStore: useTransportStore,
   snapshot,
   newRunId: () => crypto.randomUUID(),
-  saveRun: createRunSaver({
-    db: () => useStorageStore.getState().db,
-    device: () => useSettingsStore.getState().settings.device,
-  }),
+  saveRun: createRunSaver({ db: () => useStorageStore.getState().db }),
+  headphoneHint: {
+    seen: () => useSettingsStore.getState().settings.device.headphoneHintSeen,
+    markSeen: () => {
+      const { settings, update } = useSettingsStore.getState();
+      void update({ device: { ...settings.device, headphoneHintSeen: true } });
+    },
+  },
 });

@@ -163,6 +163,8 @@ describe('audio engine — frames and config (AD-3)', () => {
     const timing = engine.timing();
     expect(timing?.now).toBe(3.5);
     expect(timing?.inputLatencyS).toBeCloseTo(0.017, 9);
+    expect(timing?.outputLatencyS).toBeCloseTo(0.02, 9);
+    expect(timing?.baseLatencyS).toBeCloseTo(0.005, 9);
   });
 });
 

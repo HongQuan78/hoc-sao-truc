@@ -43,6 +43,21 @@ describe('adapters/storage/db', () => {
     expect(again.ok && again.value.largeText).toBe(true);
   });
 
+  it('settings repo reads an old row (no headphoneHintSeen) with that field at its default', async () => {
+    const r = await openDb({}, freshName());
+    if (!r.ok) throw new Error('open failed');
+    opened.push(r.value);
+    const { headphoneHintSeen: _seen, ...oldDevice } = DEFAULT_SETTINGS.device;
+    const { holeDiagram: _hole, ...oldNaming } = DEFAULT_SETTINGS.naming;
+    await r.value.Settings.put({ ...DEFAULT_SETTINGS, largeText: true, device: { ...oldDevice, micOffsetMs: 42 }, naming: oldNaming } as never);
+    const got = await createSettingsRepo(r.value).get();
+    expect(got.ok).toBe(true);
+    if (!got.ok) return;
+    expect(got.value.device).toEqual({ micOffsetMs: 42, tapOffsetMs: 0, headphoneHintSeen: false });
+    expect(got.value.naming.holeDiagram).toBe(true);
+    expect(got.value.largeText).toBe(true);
+  });
+
   it('closes and notifies on versionchange from a newer tab', async () => {
     const name = freshName();
     const onVersionChange = vi.fn();

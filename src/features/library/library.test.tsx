@@ -93,14 +93,14 @@ describe('Library screen (CAP-3)', () => {
 describe('Library practice summary (CAP-10)', () => {
   /** A saved one-note Chờ run of `scoreId` at `at`, right or wrong. */
   async function saveRun(scoreId: string, runId: string, at: number, right: boolean) {
-    const save = createRunSaver({ db: () => useStorageStore.getState().db, device: () => DEFAULT_SETTINGS.device, now: () => at });
+    const save = createRunSaver({ db: () => useStorageStore.getState().db, now: () => at });
     const rows = [{ sessionId: runId, noteKey: '0:0:0', measureIndex: 0, expectedMidi: 74, measuredMidi: 74, centsFromTarget: 3, state: right ? ('correct' as const) : ('wrong' as const), onsetMs: null }];
     const run: FinishedRun = {
       runId,
       scoreId,
       notes: [],
       rows,
-      snapshot: { profile: useProfileStore.getState().profiles[0], scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: 100, abSection: null },
+      snapshot: { mode: 'wait', profile: useProfileStore.getState().profiles[0], scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: 100, abSection: null, offsets: { micOffsetMs: 0, tapOffsetMs: 0 } },
       metrics: runMetrics(1, rows),
     };
     expect((await save(run)).saved).toBe(true);

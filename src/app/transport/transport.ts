@@ -9,12 +9,18 @@
  * when the current note changes or the beat steps.
  *
  * Every dependency is injected so tests run on a fake clock.
+ *
+ * Theo nhịp (`tempo`) plays like Nghe; app/practice maps its aligned mic
+ * frames to beats through `beatAt`, which reads the run's anchors (kept
+ * after a natural end until the next play, stop, seek or load, because
+ * aligned frames lag the clock).
  */
 import { appError, type AppError, type ErrorCode } from '../../core/errors';
 import type { TimelineBar } from '../../core/musicxml';
 import type { Result } from '../../core/result';
 import type { ExpectedNote, NoteKey } from '../../core/schemas';
 import {
+  anchorAt,
   barAtBeat,
   barLengthOf,
   beatToTime,
@@ -77,6 +83,12 @@ export type TransportDeps = {
   cancelFrame(id: unknown): void;
 };
 
+/** Anchors stay this long after they are superseded, so lagging (aligned) frames still map to beats (s). */
+export const ANCHOR_KEEP_S = 2;
+
+/** A moment on the beat axis: the beat and how long one beat lasts there. */
+export type BeatAt = { beat: number; msPerBeat: number };
+
 /** What `advance()` did: the next note, back to loop A (a new run), the song end, or nothing. */
 export type AdvanceOutcome = 'advanced' | 'wrapped' | 'ended' | 'none';
 
@@ -104,7 +116,10 @@ export type Transport = {
   /** The A–B button: set A → set B → clear. */
   cycleLoop(): void;
   toggleMetronome(): void;
-  /** Nghe ↔ Chờ. Switching stops playback. */
+  /** Theo nhịp: flute samples on / off (the metronome and count-in still sound). */
+  setFlute(on: boolean): void;
+  toggleFlute(): void;
+  /** Nghe ↔ Chờ ↔ Theo nhịp. Switching stops playback. */
   setMode(mode: TransportMode): void;
   /**
    * Wait mode, while listening: moves to the next note. At loop B it wraps to
@@ -115,6 +130,15 @@ export type Transport = {
   currentNote(): ExpectedNote | null;
   /** The notes a run started now would cover: from the cursor to loop B or the song end. */
   runNotes(): ExpectedNote[];
+  /** The notes of one loop pass (A to B), for the passes after a wrap; [] without a loop. */
+  passNotes(): ExpectedNote[];
+  /**
+   * The raw (unclamped) beat at context time `t`, from the current run's
+   * anchors, or the last run's after a natural end; null when there are none.
+   */
+  beatAt(t: number): BeatAt | null;
+  /** The note sounding at context time `t` (startBeat ≤ beat < its end), else null. */
+  soundingNote(t: number): ExpectedNote | null;
   /** Leaving the Song screen: voices stop, timers cleared, lease released. The loaded samples are kept. */
   unload(): void;
   /** Frees the loaded samples; the next play loads them again. */
@@ -151,6 +175,8 @@ export function createTransport(deps: TransportDeps): Transport {
   let voices: Voices | null = null;
   let voicesLoading: Promise<Result<Voices, AppError>> | null = null;
   let run: Run | null = null;
+  /** The anchors of a run that ended by itself, until the next play, stop, seek or load. */
+  let endedAnchors: Anchor[] | null = null;
   /** Bumped to cancel a pending play (stop, pause, unload, a newer play). */
   let playToken = 0;
   let loadToken = 0;
@@ -199,17 +225,23 @@ export function createTransport(deps: TransportDeps): Transport {
     const spb = secondsPerBeat(seg.bpm, seg.pct);
     // After a main-thread stall, overdue events are dropped rather than burst out at once.
     const late = (beat: number) => beatToTime(seg, beat) < tNow - EPS;
-    for (let i = lowerBound(song.notes, from); i < song.notes.length; i++) {
+    const s = get();
+    const tempo = s.mode === 'tempo';
+    // "Chỉ dùng máy đếm nhịp": no flute samples in Theo nhịp (Nghe always plays them).
+    for (let i = lowerBound(song.notes, from); i < song.notes.length && (s.flute || !tempo); i++) {
       const n = song.notes[i];
       if (n.startBeat >= to - EPS) break;
       if (n.startBeat < run.countInEnd - EPS || late(n.startBeat)) continue;
       const durBeat = Math.min(n.durationBeat, endBeat - n.startBeat);
       voices.playNote(n.midi, beatToTime(seg, n.startBeat), durBeat * spb);
     }
-    if (!get().metronome) return;
-    for (const c of run.countIn) {
-      if (c.beat >= from - EPS && c.beat < to - EPS && !late(c.beat)) voices.click(beatToTime(seg, c.beat), c.accent);
+    // The Theo nhịp count-in always clicks, metronome or not.
+    if (s.metronome || tempo) {
+      for (const c of run.countIn) {
+        if (c.beat >= from - EPS && c.beat < to - EPS && !late(c.beat)) voices.click(beatToTime(seg, c.beat), c.accent);
+      }
     }
+    if (!s.metronome) return;
     for (let i = lowerBound(song.clicks, from); i < song.clicks.length; i++) {
       const c = song.clicks[i];
       if (c.startBeat >= to - EPS) break;
@@ -251,9 +283,10 @@ export function createTransport(deps: TransportDeps): Transport {
   function checkEnd(t: number): boolean {
     if (!run || run.endAt === null || t < run.endAt - EPS || !song) return false;
     const last = song.notes[song.notes.length - 1];
+    endedAnchors = run.anchors;
     teardown(false);
     atEnd = true;
-    set({ playing: false, paused: false, countingIn: false, positionBeat: last?.startBeat ?? 0, currentNoteKey: last?.noteKey ?? null });
+    set({ playing: false, paused: false, countingIn: false, ended: true, positionBeat: last?.startBeat ?? 0, currentNoteKey: last?.noteKey ?? null });
     return true;
   }
 
@@ -263,8 +296,8 @@ export function createTransport(deps: TransportDeps): Transport {
     r.frameId = deps.requestFrame(frame);
     const t = now();
     if (t === null || checkEnd(t)) return;
-    // Drop segments that are over, keeping the one in force.
-    while (r.anchors.length > 1 && r.anchors[1].t0 <= t) r.anchors.shift();
+    // Drop segments that have been over for a while (aligned mic frames lag), keeping the one in force.
+    while (r.anchors.length > 1 && r.anchors[1].t0 <= t - ANCHOR_KEEP_S) r.anchors.shift();
     const beat = liveBeat(r, t);
     const s = get();
     const key = noteAt(beat)?.noteKey ?? null;
@@ -333,6 +366,8 @@ export function createTransport(deps: TransportDeps): Transport {
     const s = get();
     if (!song || s.playing || s.preparing || song.notes.length === 0) return;
     // After the song ended, play starts over.
+    endedAnchors = null;
+    if (s.ended) set({ ended: false });
     if (atEnd) {
       atEnd = false;
       const range = loopBeats();
@@ -355,7 +390,8 @@ export function createTransport(deps: TransportDeps): Transport {
       const v = await ensureVoices(ctx.value);
       if (token !== playToken) return;
       if (!v.ok) return fail(v.error);
-      begin(fromStop && get().metronome);
+      // Theo nhịp: every play from stop or pause counts in; Nghe only from stop with the metronome on.
+      begin(get().mode === 'tempo' || (fromStop && get().metronome));
     });
   }
 
@@ -379,22 +415,30 @@ export function createTransport(deps: TransportDeps): Transport {
 
   function stop(): void {
     atEnd = false;
+    endedAnchors = null;
     cancelPending();
     teardown(true);
     const range = loopBeats();
     const from = range ? range.startBeat : 0;
-    set({ playing: false, paused: false, countingIn: false, positionBeat: from, currentNoteKey: noteFrom(from)?.noteKey ?? null });
+    set({ playing: false, paused: false, countingIn: false, ended: false, positionBeat: from, currentNoteKey: noteFrom(from)?.noteKey ?? null });
   }
 
   /** Moves to `note`; a target outside the loop clears it. */
   function moveTo(note: ExpectedNote): void {
     atEnd = false;
+    endedAnchors = null;
     const range = loopBeats();
-    const patch: Partial<TransportState> = { positionBeat: note.startBeat, currentNoteKey: note.noteKey };
-    // Chờ: a seek ends the run (app/practice discards it), so listening stops too.
-    if (get().mode === 'wait') {
+    const patch: Partial<TransportState> = { positionBeat: note.startBeat, currentNoteKey: note.noteKey, ended: false };
+    // Chờ and Theo nhịp: a seek ends the run (app/practice discards it), so playback stops too.
+    const mode = get().mode;
+    if (mode === 'wait' || mode === 'tempo') {
       patch.playing = false;
       patch.paused = false;
+    }
+    if (mode === 'tempo') {
+      cancelPending();
+      teardown(true);
+      patch.countingIn = false;
     }
     if (range && (note.startBeat < range.startBeat - EPS || note.startBeat >= range.endBeat - EPS)) {
       patch.loop = null;
@@ -491,6 +535,26 @@ export function createTransport(deps: TransportDeps): Transport {
     return 'advanced';
   }
 
+  function passNotes(): ExpectedNote[] {
+    const range = loopBeats();
+    if (!song || !range) return [];
+    return song.notes.filter((n) => n.startBeat >= range.startBeat - EPS && n.startBeat < range.endBeat - EPS);
+  }
+
+  function beatAt(t: number): BeatAt | null {
+    const anchors = run?.anchors ?? endedAnchors;
+    const a = anchors ? anchorAt(anchors, t) : null;
+    if (!a) return null;
+    return { beat: timeToBeat(a, t), msPerBeat: 1000 * secondsPerBeat(a.bpm, a.pct) };
+  }
+
+  function soundingNote(t: number): ExpectedNote | null {
+    const at = beatAt(t);
+    if (!song || !at) return null;
+    const n = song.notes[noteAtBeat(song.notes, at.beat)];
+    return n && at.beat < n.startBeat + n.durationBeat - EPS ? n : null;
+  }
+
   function runNotes(): ExpectedNote[] {
     if (!song) return [];
     const range = loopBeats();
@@ -500,11 +564,13 @@ export function createTransport(deps: TransportDeps): Transport {
   async function load(scoreId: string): Promise<void> {
     cancelPending();
     teardown(true);
+    endedAnchors = null;
     song = null;
     const token = ++loadToken;
     useTransportStore.setState({
       ...INITIAL_TRANSPORT_STATE,
       metronome: get().metronome,
+      flute: get().flute,
       scoreId,
       songStatus: 'loading',
       tempoPct: TEMPO_DEFAULT_PCT,
@@ -527,8 +593,9 @@ export function createTransport(deps: TransportDeps): Transport {
     cancelPending();
     teardown(true);
     loadToken++;
+    endedAnchors = null;
     song = null;
-    useTransportStore.setState({ ...INITIAL_TRANSPORT_STATE, metronome: get().metronome });
+    useTransportStore.setState({ ...INITIAL_TRANSPORT_STATE, metronome: get().metronome, flute: get().flute });
   }
 
   // A context interruption pauses playback and asks for a tap (AD-2).
@@ -561,10 +628,15 @@ export function createTransport(deps: TransportDeps): Transport {
     toggleBarLoop,
     cycleLoop,
     toggleMetronome: () => set({ metronome: !get().metronome }),
+    setFlute: (flute) => set({ flute }),
+    toggleFlute: () => set({ flute: !get().flute }),
     setMode,
     advance,
     currentNote: () => (song ? (song.notes[indexOfCurrent()] ?? null) : null),
     runNotes,
+    passNotes,
+    beatAt,
+    soundingNote,
     unload,
     dropVoices: () => {
       if (run) return;

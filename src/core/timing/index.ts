@@ -67,11 +67,20 @@ export function anchorAt(anchors: readonly Anchor[], t: number): Anchor | null {
   return found;
 }
 
-/** The beat sounding at time `t`, given segments ordered by `t0`. */
+/**
+ * The beat sounding at time `t`, given segments ordered by `t0`. Raw: never
+ * clamped to the song, and extrapolated from the first segment before it.
+ */
 export function positionAt(anchors: readonly Anchor[], t: number): number | null {
   const a = anchorAt(anchors, t);
   return a ? timeToBeat(a, t) : null;
 }
+
+/**
+ * Latency compensation (AD-7): a mic frame stamped `t` (context seconds) was
+ * played at `t − offsetMs/1000`. Called only from app/practice.
+ */
+export const align = (t: number, offsetMs: number): number => t - offsetMs / 1000;
 
 /** A bar's nominal length in quarter beats from its signature (4/4 → 4, 6/8 → 3). */
 export const barLengthOf = (sig: { beats: number; beatType: number }): number => (sig.beats * 4) / sig.beatType;

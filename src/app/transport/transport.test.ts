@@ -674,3 +674,123 @@ describe('transport wait mode (story 8)', () => {
     expect(h.timers()).toBe(0);
   });
 });
+
+describe('transport Theo nhịp (story 10)', () => {
+  async function tempoStarted(h: ReturnType<typeof harness>) {
+    await h.transport.load('s');
+    h.transport.setMode('tempo');
+    h.transport.play();
+    await flush();
+    return h.clock.now + START_DELAY_S;
+  }
+
+  it('plays on the clock like Nghe, with a one-bar count-in whose clicks sound with the metronome off', async () => {
+    const h = make();
+    const t0 = await tempoStarted(h);
+    expect(h.store()).toMatchObject({ mode: 'tempo', playing: true, countingIn: true, metronome: false });
+    expect(h.engine.startOutput).toHaveBeenCalledOnce();
+    h.advance(3);
+    const countIn = h.clicks.filter((c) => c.t < t0 + 2 - 1e-9);
+    expect(countIn.map((c) => c.accent)).toEqual([true, false, false, false]);
+    // No bar clicks after the count-in: the metronome is off.
+    expect(h.clicks).toHaveLength(4);
+    expect(h.played[0]).toMatchObject({ midi: 72 });
+    expect(h.played[0].t).toBeCloseTo(t0 + 2, 9);
+  });
+
+  it('a play after pause counts in again', async () => {
+    const h = make();
+    await tempoStarted(h);
+    h.advance(3);
+    h.transport.pause();
+    const n = h.clicks.length;
+    h.transport.play();
+    await flush();
+    expect(h.store().countingIn).toBe(true);
+    h.advance(2.5);
+    expect(h.clicks.length - n).toBe(4);
+  });
+
+  it('flute off: no samples in Theo nhịp (clicks still sound); Nghe always plays them', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('tempo');
+    h.transport.setFlute(false);
+    h.transport.toggleMetronome();
+    h.transport.play();
+    await flush();
+    h.advance(4);
+    expect(h.played).toEqual([]);
+    expect(h.clicks.length).toBeGreaterThan(4);
+    h.transport.setMode('listen');
+    h.transport.play();
+    await flush();
+    h.advance(3); // count-in (metronome on), then notes
+    expect(h.played.length).toBeGreaterThan(0);
+    h.transport.toggleFlute();
+    expect(h.store().flute).toBe(true);
+  });
+
+  it('a seek stops playback (the run is over), releasing the lease and timers', async () => {
+    const h = make();
+    await tempoStarted(h);
+    h.advance(3);
+    h.transport.seek('1:0:0');
+    expect(h.store()).toMatchObject({ playing: false, paused: false, countingIn: false, currentNoteKey: '1:0:0', positionBeat: 4 });
+    expect(h.leases()).toBe(0);
+    expect(h.timers()).toBe(0);
+    expect(h.transport.beatAt(h.clock.now)).toBeNull();
+  });
+
+  it('beatAt is raw: before the first note during the count-in, past the end after a natural end, until play / stop', async () => {
+    const h = make();
+    const t0 = await tempoStarted(h);
+    expect(h.transport.beatAt(t0)).toEqual({ beat: expect.closeTo(-4, 9), msPerBeat: 500 });
+    h.advance(11);
+    expect(h.store()).toMatchObject({ playing: false, ended: true });
+    // The song ends at beat 16 (t0 + 2 + 8 s); a lagging frame from after it still maps.
+    expect(h.transport.beatAt(t0 + 10.5)?.beat).toBeCloseTo(17, 9);
+    expect(h.transport.soundingNote(t0 + 2 + 6.5)?.midi).toBe(89);
+    expect(h.transport.soundingNote(t0 + 10.5)).toBeNull();
+    h.transport.stop();
+    expect(h.store().ended).toBe(false);
+    expect(h.transport.beatAt(t0 + 10.5)).toBeNull();
+  });
+
+  it('play clears ended; a tempo change keeps the beat continuous', async () => {
+    const h = make();
+    const t0 = await tempoStarted(h);
+    h.advance(11);
+    h.transport.play();
+    expect(h.store().ended).toBe(false);
+    await flush();
+    const t1 = h.clock.now + START_DELAY_S;
+    h.advance(3);
+    const before = h.transport.beatAt(h.clock.now + LOOKAHEAD_S)!;
+    h.transport.setTempo(50);
+    const after = h.transport.beatAt(h.clock.now + LOOKAHEAD_S)!;
+    expect(after.beat).toBeCloseTo(before.beat, 6);
+    h.advance(1);
+    expect(h.transport.beatAt(h.clock.now + 1)?.msPerBeat).toBe(1000);
+    expect(t1).toBeGreaterThan(t0);
+  });
+
+  it('passNotes: the loop range notes; runNotes the first pass; anchors survive a wrap for lagging frames', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('tempo');
+    expect(h.transport.passNotes()).toEqual([]);
+    h.transport.setLoop({ startMeasure: 1, endMeasure: 1 });
+    h.transport.stop();
+    expect(h.transport.passNotes().map((n) => n.midi)).toEqual([79, 81, 83]);
+    expect(h.transport.runNotes().map((n) => n.midi)).toEqual([79, 81, 83]);
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    h.advance(4.5); // count-in 2 s + one pass of 2 s, then into the second pass
+    // A frame from just before the wrap (aligned, lagging) still reads the first pass.
+    expect(h.transport.beatAt(t0 + 3.9)?.beat).toBeCloseTo(7.8, 6);
+    expect(h.transport.beatAt(t0 + 4.1)?.beat).toBeCloseTo(4.2, 6);
+    expect(h.store().playing).toBe(true);
+  });
+});

@@ -1,10 +1,13 @@
 /**
  * Song transport bar (CAP-7; DESIGN.md → Transport bar, EXPERIENCE.md →
  * Tempo stepper, Mode switch). One `role="toolbar"`: play/pause, stop,
- * tempo stepper, metronome, A–B loop and the Nghe · Chờ mode switch. On
- * phones (< 768px) it shows play, tempo, the mode switch and "⋯", which opens
- * a sheet with the rest. In Chờ, play starts / pauses listening (the mic is
- * opened from that gesture) and the metronome is hidden: nothing sounds.
+ * tempo stepper, metronome, A–B loop and the Nghe · Chờ · Theo nhịp mode
+ * switch. On phones (< 768px) it shows play, tempo, the mode switch and "⋯",
+ * which opens a sheet with the rest. In Chờ, play starts / pauses listening
+ * (the mic is opened from that gesture) and the metronome is hidden: nothing
+ * sounds. In Theo nhịp, play opens the mic and starts the song from the same
+ * gesture (through the practice controller), and a "Tiếng sáo" toggle sits
+ * next to the metronome.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import { ErrorNotice } from '../../app/error-boundary';
@@ -96,7 +99,7 @@ function ExtraControls({ t, s }: { t: TFunction; s: TransportState }) {
       <button type="button" className="icon-button button--secondary" aria-label={t('song.transport.stop')} title={t('song.transport.stop')} disabled={!ready} onClick={() => transport.stop()}>
         <StopIcon />
       </button>
-      {s.mode === 'listen' && (
+      {s.mode !== 'wait' && (
         <button
           type="button"
           className="choice transport__toggle"
@@ -106,6 +109,11 @@ function ExtraControls({ t, s }: { t: TFunction; s: TransportState }) {
           onClick={() => transport.toggleMetronome()}
         >
           <MetronomeIcon />
+        </button>
+      )}
+      {s.mode === 'tempo' && (
+        <button type="button" className="choice transport__toggle" aria-pressed={s.flute} onClick={() => transport.toggleFlute()} data-testid="transport-flute">
+          {t('song.tempo.flute')}
         </button>
       )}
       <button
@@ -125,9 +133,9 @@ function ExtraControls({ t, s }: { t: TFunction; s: TransportState }) {
   );
 }
 
-const MODES: readonly TransportMode[] = ['listen', 'wait'];
+const MODES: readonly TransportMode[] = ['listen', 'wait', 'tempo'];
 
-/** Nghe · Chờ (DESIGN.md → Transport bar: mode segmented control). Switching stops playback. */
+/** Nghe · Chờ · Theo nhịp (DESIGN.md → Transport bar: mode segmented control). Switching stops playback. */
 function ModeSwitch({ t, mode }: { t: TFunction; mode: TransportMode }) {
   return (
     <div className="mode-switch" role="group" aria-label={t('song.mode.aria')} data-testid="mode-switch">
@@ -155,7 +163,8 @@ export function TransportBar() {
       : s.playing
         ? t('song.transport.pause')
         : t('song.transport.play');
-  const togglePlay = () => (wait ? waitPractice.togglePlay() : transport.togglePlay());
+  // Chờ and Theo nhịp go through the practice controller, which opens the mic from this gesture.
+  const togglePlay = () => (s.mode === 'listen' ? transport.togglePlay() : waitPractice.togglePlay());
 
   return (
     <div className="transport" data-testid="transport">
@@ -164,7 +173,7 @@ export function TransportBar() {
           <ErrorNotice error={s.error} />
         </div>
       )}
-      {s.interrupted && !s.playing && !wait && (
+      {s.interrupted && !s.playing && s.mode === 'listen' && (
         <div className="card transport__notice row" data-testid="transport-interrupted">
           <p className="type-body-lg">{t('song.transport.interrupted')}</p>
           <button type="button" className="button button--primary" onClick={() => transport.play()}>
