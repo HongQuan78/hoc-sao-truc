@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { App } from './App';
+import { useLibraryStore } from './app/stores/library-store';
 import { useProfileStore } from './app/stores/profile-store';
 import { useStorageStore } from './app/stores/storage-store';
 
@@ -12,14 +13,16 @@ const setHash = (hash: string) => {
 afterEach(() => {
   setHash('');
   useProfileStore.setState({ profiles: [], loaded: false });
+  useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
   useStorageStore.setState({ db: null, issue: null });
 });
 
 describe('App (composition root)', () => {
-  it('a song deep link hides the nav and shows the song id', async () => {
+  it('a song deep link hides the nav and opens the Song screen (unknown id: not found)', async () => {
+    useLibraryStore.setState({ scores: [], starters: {}, loaded: true });
     setHash('#/song/x');
     render(<App />);
-    expect(await screen.findByText('Mã bài: x')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Không tìm thấy bài' })).toBeTruthy();
     expect(screen.queryAllByRole('navigation')).toHaveLength(0);
     expect(screen.getByRole('link', { name: 'Quay lại' }).getAttribute('href')).toBe('#/library');
   });
@@ -98,5 +101,29 @@ describe('App (composition root)', () => {
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Bài nhạc' })).toBeTruthy();
     expect(screen.queryByText('Đang tải…')).toBeNull();
+  });
+
+  it('a file dropped on any screen opens the Import dialog (EXPERIENCE.md → Drop zone)', async () => {
+    useStorageStore.setState({ issue: { code: 'storage.blocked' } });
+    setHash('#/tuner');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Máy đo nốt' });
+    const drag = (type: string, files: File[] = []) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], files } });
+      return e;
+    };
+    act(() => {
+      window.dispatchEvent(drag('dragenter'));
+    });
+    expect(screen.getByText('Thả file vào đây để nhập bài')).toBeTruthy();
+    await act(async () => {
+      window.dispatchEvent(drag('drop', [new File(['MThd'], 'song.mid')]));
+    });
+    expect(await screen.findByRole('dialog', { name: 'Nhập bài' })).toBeTruthy();
+    expect(await screen.findByText('Chưa đọc được loại file này')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Chọn file khác' })).toBeTruthy();
+    await act(async () => useLibraryStore.getState().closeImport());
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

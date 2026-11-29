@@ -25,3 +25,12 @@ export const FEEDBACK_STYLE: Record<FeedbackKind, FeedbackStyle> = {
   near: { glyph: '∿', wordKey: 'note.zone.near', tone: 'offpitch' },
   far: { glyph: '✕', wordKey: 'note.zone.far', tone: 'wrong' },
 };
+
+/** The octave glyph for an octave below (DESIGN.md: ↑8 / ↓8). */
+export const OCTAVE_DOWN_GLYPH = '↓8';
+
+/** The style of a feedback kind; an octave error picks ↑8 or ↓8 by `octaveDir`. */
+export function feedbackStyleOf(kind: FeedbackKind, octaveDir?: 1 | -1): FeedbackStyle {
+  const style = FEEDBACK_STYLE[kind];
+  return kind === 'octave' && octaveDir === -1 ? { ...style, glyph: OCTAVE_DOWN_GLYPH } : style;
+}

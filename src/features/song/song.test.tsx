@@ -1,0 +1,221 @@
+import 'fake-indexeddb/auto';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { bootStorage } from '../../app/storage/boot';
+import { useLibraryStore } from '../../app/stores/library-store';
+import { useProfileStore } from '../../app/stores/profile-store';
+import { useSettingsStore } from '../../app/stores/settings-store';
+import { useStorageStore } from '../../app/stores/storage-store';
+import { DEFAULT_SETTINGS } from '../../core/schemas';
+import { SongScreen } from './SongScreen';
+
+/** The renderer is mocked at the adapter boundary: jsdom can't lay a sheet out. */
+const renderer = vi.hoisted(() => ({
+  render: vi.fn(),
+  keyAt: vi.fn(),
+  elementFor: vi.fn(),
+  measureElementFor: vi.fn(),
+  noteAtPoint: vi.fn(),
+  drawnNotes: vi.fn(() => []),
+  dispose: vi.fn(),
+  create: vi.fn(),
+}));
+
+/** Tone is mocked at the voices adapter; the engine runs on a fake AudioContext (no mic). */
+const voices = vi.hoisted(() => ({
+  playNote: vi.fn(),
+  click: vi.fn(),
+  stopAll: vi.fn(),
+  dispose: vi.fn(),
+  create: vi.fn(),
+}));
+
+vi.mock('../../adapters/audio/voices', () => ({
+  createVoices: (...args: unknown[]) => voices.create(...args),
+}));
+
+vi.mock('../../adapters/score/osmd-renderer', () => ({
+  createSheetRenderer: (...args: unknown[]) => renderer.create(...args),
+}));
+
+const ok = <T,>(value: T) => ({ ok: true as const, value });
+
+let counter = 0;
+let dbName = '';
+
+beforeEach(async () => {
+  renderer.render.mockImplementation(async () => ok(undefined));
+  renderer.create.mockImplementation(async () =>
+    ok({
+      render: renderer.render,
+      keyAt: renderer.keyAt,
+      elementFor: renderer.elementFor,
+      measureElementFor: renderer.measureElementFor,
+      noteAtPoint: renderer.noteAtPoint,
+      drawnNotes: renderer.drawnNotes,
+      dispose: renderer.dispose,
+    }),
+  );
+  renderer.elementFor.mockReturnValue(null);
+  renderer.measureElementFor.mockReturnValue(null);
+  renderer.noteAtPoint.mockReturnValue(null);
+  voices.create.mockImplementation(async () =>
+    ok({ playNote: voices.playNote, click: voices.click, stopAll: voices.stopAll, dispose: voices.dispose }),
+  );
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
+  useProfileStore.setState({ profiles: [], loaded: false });
+  useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
+  dbName = `song-ui-test-${++counter}`;
+  await bootStorage(dbName);
+  await useProfileStore.getState().create({ name: 'Sáo Rê', tong: 'D', holes: 6 });
+});
+
+afterEach(() => {
+  useStorageStore.getState().db?.close();
+  useStorageStore.setState({ db: null });
+});
+
+const lastXml = (): string => renderer.render.mock.calls.at(-1)?.[0] as string;
+const lyricTexts = (xml: string): string[] => [...xml.matchAll(/<lyric number="(\d)"><syllabic>single<\/syllabic><text>([^<]*)<\/text>/g)].map((m) => `${m[1]}:${m[2]}`);
+
+async function openSong(id = 'starter:trong-com') {
+  render(<SongScreen params={{ id }} />);
+  await waitFor(() => expect(renderer.render).toHaveBeenCalled());
+}
+
+describe('Song screen (CAP-6)', () => {
+  it('starter song: title, labelled sheet group, names and diagrams under the melody', async () => {
+    await openSong();
+    expect(screen.getByRole('heading', { name: 'Trống cơm' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Bản nhạc: Trống cơm' })).toBeTruthy();
+    const lyrics = lyricTexts(lastXml());
+    expect(lyrics.length).toBeGreaterThan(0);
+    expect(lyrics.filter((l) => l.startsWith('1:')).every((l) => /^1:(Đô|Rê|Mi|Fa|Sol|La|Si)/.test(l))).toBe(true);
+    expect(lyrics.filter((l) => l.startsWith('2:')).every((l) => /^2:([●○◐]{6}|—)$/.test(l))).toBe(true);
+    expect(renderer.render.mock.calls.at(-1)?.[1]).toEqual({ staff: expect.any(String), label: expect.any(String) });
+    await waitFor(() => expect(screen.queryByText('Đang vẽ bản nhạc…')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Đô Rê Mi' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Thế bấm' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Tên thế bấm' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('style Đô Rê Mi → C D E → Tắt re-renders without a reload, and survives a reload', async () => {
+    await openSong();
+    const calls = renderer.render.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'C D E' }));
+    await waitFor(() => expect(renderer.render.mock.calls.length).toBeGreaterThan(calls));
+    expect(useSettingsStore.getState().settings.naming.style).toBe('letter');
+    expect(lyricTexts(lastXml()).filter((l) => l.startsWith('1:')).every((l) => /^1:[A-G]/.test(l))).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tắt' }));
+    await waitFor(() => expect(useSettingsStore.getState().settings.naming.style).toBe('off'));
+    await waitFor(() => expect(lyricTexts(lastXml()).every((l) => /^1:([●○◐]{6}|—)$/.test(l))).toBe(true));
+    expect(screen.getByRole('button', { name: 'Tắt' }).getAttribute('aria-pressed')).toBe('true');
+    expect(renderer.create).toHaveBeenCalledTimes(1);
+
+    // App reload: a fresh boot reads the stored choice back.
+    useStorageStore.getState().db?.close();
+    useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
+    await act(() => bootStorage(dbName));
+    expect(useSettingsStore.getState().settings.naming.style).toBe('off');
+  });
+
+  it('"Thế bấm" off drops the diagram line; "Tên thế bấm" adds the fingering-name line', async () => {
+    await openSong();
+    fireEvent.click(screen.getByRole('button', { name: 'Thế bấm' }));
+    await waitFor(() => expect(useSettingsStore.getState().settings.naming.holeDiagram).toBe(false));
+    await waitFor(() => expect(lastXml()).not.toMatch(/[●○◐]/));
+    expect(lyricTexts(lastXml()).every((l) => l.startsWith('1:'))).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tên thế bấm' }));
+    await waitFor(() => expect(lyricTexts(lastXml()).some((l) => l.startsWith('2:'))).toBe(true));
+    expect(screen.getByRole('button', { name: 'Tên thế bấm' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('fast taps compose: queued writes each start from the previous result', async () => {
+    await openSong();
+    fireEvent.click(screen.getByRole('button', { name: 'Thế bấm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thế bấm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tên thế bấm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'C D E' }));
+    await waitFor(() => expect(useSettingsStore.getState().settings.naming.style).toBe('letter'));
+    expect(useSettingsStore.getState().settings.naming).toMatchObject({ holeDiagram: true, fingeringNames: true, style: 'letter' });
+  });
+
+  it('re-renders with the new token colours when the theme changes', async () => {
+    const root = document.documentElement;
+    await openSong();
+    root.style.setProperty('--color-staff-ink', '#D5DEE3');
+    root.style.setProperty('--color-on-surface', '#E6EEF2');
+    try {
+      await act(async () => {
+        root.dataset.theme = 'dark';
+      });
+      await waitFor(() => expect(renderer.render.mock.calls.at(-1)?.[1]).toEqual({ staff: '#D5DEE3', label: '#E6EEF2' }));
+    } finally {
+      root.style.removeProperty('--color-staff-ink');
+      root.style.removeProperty('--color-on-surface');
+      delete root.dataset.theme;
+    }
+  });
+
+  it('re-renders the diagram and fingering-name lines when the active flute changes', async () => {
+    await act(() => useSettingsStore.getState().update({ naming: { ...DEFAULT_SETTINGS.naming, fingeringNames: true } }));
+    await openSong();
+    await waitFor(() => expect(lyricTexts(lastXml()).some((l) => l.startsWith('3:'))).toBe(true));
+    const fingering = (xml: string) => lyricTexts(xml).filter((l) => !l.startsWith('1:'));
+    const before = fingering(lastXml());
+    await act(async () => {
+      await useProfileStore.getState().create({ name: 'Sáo Sol', tong: 'G', holes: 6 });
+    });
+    await waitFor(() => expect(fingering(lastXml())).not.toEqual(before));
+    expect(renderer.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed settings write keeps the previous render and shows the error', async () => {
+    await openSong();
+    await waitFor(() => expect(screen.queryByText('Đang vẽ bản nhạc…')).toBeNull());
+    const calls = renderer.render.mock.calls.length;
+    useStorageStore.getState().db?.close();
+    useStorageStore.setState({ db: null });
+    fireEvent.click(screen.getByRole('button', { name: 'C D E' }));
+    expect(await screen.findByText('Chưa lưu được')).toBeTruthy();
+    expect(useSettingsStore.getState().settings.naming.style).toBe('solfege');
+    expect(renderer.render.mock.calls.length).toBe(calls);
+    expect(renderer.dispose).not.toHaveBeenCalled();
+  });
+
+  it('unknown id: "Không tìm thấy bài" with a link back to the Library', () => {
+    render(<SongScreen params={{ id: 'nope' }} />);
+    expect(screen.getByRole('heading', { name: 'Không tìm thấy bài' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Về thư viện' }).getAttribute('href')).toBe('#/library');
+    expect(renderer.create).not.toHaveBeenCalled();
+  });
+
+  it('shows a loading state until the library is loaded', () => {
+    useLibraryStore.setState({ loaded: false });
+    render(<SongScreen params={{ id: 'starter:trong-com' }} />);
+    expect(screen.getByRole('status').textContent).toBe('Đang mở bài…');
+  });
+
+  it('OSMD failure: the sheet.render error card with "Về thư viện", nothing thrown', async () => {
+    renderer.render.mockImplementation(async () => ({ ok: false as const, error: { code: 'sheet.render' as const, detail: 'boom' } }));
+    await openSong();
+    expect(await screen.findByText('Chưa vẽ được bản nhạc')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Về thư viện' }).getAttribute('href')).toBe('#/library');
+  });
+
+  it('malformed stored XML: the error card without calling the renderer', async () => {
+    useLibraryStore.setState((s) => ({ scores: s.scores.map((x) => (x.id === 'starter:trong-com' ? { ...x, musicXml: '<score-partwise><oops' } : x)) }));
+    render(<SongScreen params={{ id: 'starter:trong-com' }} />);
+    expect(await screen.findByText('Chưa vẽ được bản nhạc')).toBeTruthy();
+    expect(renderer.render).not.toHaveBeenCalled();
+  });
+
+  it('disposes the renderer on unmount', async () => {
+    const view = render(<SongScreen params={{ id: 'starter:trong-com' }} />);
+    await waitFor(() => expect(renderer.render).toHaveBeenCalled());
+    view.unmount();
+    expect(renderer.dispose).toHaveBeenCalledTimes(1);
+  });
+});

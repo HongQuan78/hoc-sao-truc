@@ -3,6 +3,7 @@
  *   1. Initial JS (entry + modulepreloads in dist/index.html) ≤ 250 KB gzip.
  *   2. The service-worker precache totals ≤ 15 MB.
  *   3. No built asset loads anything from another origin.
+ *   4. No built JS contains the e2e-only fake mic (`__fakePitch`).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
@@ -28,6 +29,9 @@ const INERT_URL_PREFIXES = [
   'https://tinyurl.com/y2uuvskb', // Dexie: link in a console warning text
   'http://bit.ly/2kdckMn', // Dexie: link in an error message text
   'https://bit.ly/wb-precache', // Workbox: link in an error message text
+  'https://stuk.github.io/jszip/documentation/howto/read_zip.html', // OSMD (JSZip): link in an error message text
+  'https://github.com/0xfe/vexflow/issues/104', // OSMD (VexFlow): link in a console warning text
+  'https://theremin.music.uiowa.edu/MIS.html', // samples/flute/LICENSE.txt: the sample source credit (plain text, never fetched)
 ];
 
 const failures = [];
@@ -82,6 +86,24 @@ else console.log(`  worklet  ${worklets[0]} precached`);
 if (initial.has(`/${worklets[0]}`) || [...initial].some((s) => s.includes('pitch-worklet'))) {
   failures.push('the pitch worklet must not be part of the initial JS');
 }
+// Story 7 (AD-10): the flute samples are precached within 2 MB, and Tone.js stays in its lazy chunk.
+const SAMPLES_LIMIT = 2 * 1024 * 1024;
+const samples = precached.filter((u) => /(^|\/)samples\/flute\/[^/]+\.wav$/.test(u));
+let sampleBytes = 0;
+for (const u of samples) {
+  try {
+    sampleBytes += statSync(join(dist, u.replace(/^\//, ''))).size;
+  } catch {
+    // already reported as a missing precache entry
+  }
+}
+console.log(`  samples  ${samples.length} flute WAVs precached, ${kb(sampleBytes)} (limit ${kb(SAMPLES_LIMIT)})`);
+if (samples.length === 0) failures.push('the flute samples (samples/flute/*.wav) are not precached');
+if (sampleBytes > SAMPLES_LIMIT) failures.push(`flute samples ${kb(sampleBytes)} exceed ${kb(SAMPLES_LIMIT)}`);
+const toneChunks = readdirSync(join(dist, 'assets')).filter((f) => /^tone-[^/]+\.js$/.test(f));
+if (toneChunks.length === 0) failures.push('no lazy tone chunk found in dist/assets');
+if ([...initial].some((src) => /(^|\/)tone-[^/]+\.js$/.test(src))) failures.push('Tone.js must not be part of the initial JS');
+
 // Offline reload of any hash route needs navigations served from the precached shell.
 if (!/createHandlerBoundToURL\(\s*["']\/?index\.html["']\s*\)/.test(sw)) {
   failures.push('sw.js has no navigation fallback to the precached index.html (offline reload would fail)');
@@ -101,6 +123,14 @@ for (const file of walk(dist)) {
     // In JS, protocol-relative matches are almost always comments or regexes; only absolute URLs count.
     if (!/^https?:/i.test(url) && extname(file) === '.js') continue;
     failures.push(`${rel} references another origin: ${url.slice(0, 120)}`);
+  }
+}
+
+// ---- 4. No e2e-only code (story 8): the scripted fake mic ships only in `vite build --mode e2e` ----
+for (const file of walk(dist)) {
+  if (!['.js', '.mjs'].includes(extname(file))) continue;
+  if (readFileSync(file, 'utf8').includes('__fakePitch')) {
+    failures.push(`${relative(dist, file).replace(/\\/g, '/')} contains the e2e fake mic (__fakePitch); build without --mode e2e`);
   }
 }
 

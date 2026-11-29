@@ -54,3 +54,11 @@ export const renderToken = (tr: TFunction, token: { key: string; params: TParams
 /** Hz with one decimal in the UI language's number format (e.g. 445,0 in vi). */
 export const formatHz = (hz: number, lang: string): string =>
   new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(hz);
+
+/** A date (e.g. 24/11/2026 in vi) in the UI language. */
+export const formatDate = (at: number, lang: string): string =>
+  new Intl.DateTimeFormat(lang, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(at);
+
+/** A date and time (e.g. 24/11/2026, 18:05 in vi) in the UI language. */
+export const formatDateTime = (at: number, lang: string): string =>
+  new Intl.DateTimeFormat(lang, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(at);

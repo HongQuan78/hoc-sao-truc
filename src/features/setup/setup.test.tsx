@@ -40,7 +40,7 @@ vi.mock('../../app/content/fingering', async (importOriginal) => {
   };
 });
 
-import { detectBrowser } from './browser';
+import { detectBrowser } from '../../app/mic';
 import { SetupScreen } from './SetupScreen';
 
 let counter = 0;

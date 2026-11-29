@@ -6,7 +6,8 @@ export type Language = 'vi' | 'en';
 export type Address = 'ban' | 'anh' | 'chi' | 'bac' | 'em';
 
 export type NamingSettings = {
-  style: 'solfege' | 'letter';
+  /** 'off' hides names on the sheet; everywhere else it reads as 'solfege'. */
+  style: 'solfege' | 'letter' | 'off';
   octaveNumbers: boolean;
   accidentals: 'sharp' | 'flat';
   fingeringNames: boolean;
@@ -17,6 +18,8 @@ export type DeviceSettings = {
   /** Null until calibrated; then the default is outputLatency + baseLatency (AD-7). */
   micOffsetMs: number | null;
   tapOffsetMs: number;
+  /** The Theo nhịp headphone hint has been shown on this device (story 10). */
+  headphoneHintSeen: boolean;
 };
 
 export const SETTINGS_ID = 'settings';
@@ -50,7 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   largeText: false,
   address: 'ban',
   noiseGateRms: 0.01,
-  device: { micOffsetMs: null, tapOffsetMs: 0 },
+  device: { micOffsetMs: null, tapOffsetMs: 0, headphoneHintSeen: false },
 };
 
 export const validateSettings = validator<Settings>(
@@ -59,7 +62,7 @@ export const validateSettings = validator<Settings>(
     id: oneOf(SETTINGS_ID),
     activeProfileId: nullable(nonEmptyStr),
     naming: shape({
-      style: oneOf('solfege', 'letter'),
+      style: oneOf('solfege', 'letter', 'off'),
       octaveNumbers: bool,
       accidentals: oneOf('sharp', 'flat'),
       fingeringNames: bool,
@@ -70,6 +73,6 @@ export const validateSettings = validator<Settings>(
     largeText: bool,
     address: oneOf('ban', 'anh', 'chi', 'bac', 'em'),
     noiseGateRms: num,
-    device: shape({ micOffsetMs: nullable(num), tapOffsetMs: num }),
+    device: shape({ micOffsetMs: nullable(num), tapOffsetMs: num, headphoneHintSeen: bool }),
   }),
 );

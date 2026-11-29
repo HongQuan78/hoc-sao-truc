@@ -16,3 +16,22 @@ export {
   type PitchFrame,
 } from './frame';
 export { createPitchPipeline, type PitchPipeline } from './pipeline';
+export {
+  clampCents,
+  createPitchTrail,
+  formatCents,
+  RIBBON_RANGE_CENTS,
+  RIBBON_RATE,
+  RIBBON_RATE_REDUCED_MOTION,
+  smoothToward,
+  trailSegments,
+  TRAIL_KEEP_S,
+  TRAIL_MAX_GAP_S,
+  TRAIL_MAX_JUMP_CENTS,
+  TRAIL_WINDOW_S,
+  tuneZoneOf,
+  tunerCentsOf,
+  type PitchTrail,
+  type TrailSample,
+  type TrailSegment,
+} from './tuner';

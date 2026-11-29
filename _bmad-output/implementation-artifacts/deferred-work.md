@@ -16,3 +16,33 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/2-audio-engine-pitch-detection-harness.md`
   summary: Check whether a mic DC offset keeps the NSDF positive and suppresses detection. The fix would be subtracting the window mean.
   evidence: maybe-false, medium if true. Settle with a test adding a DC offset to a flute-like tone.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
+  summary: Let learners hide starter songs in the Library (EXPERIENCE says starters "can't be deleted, only hidden").
+  evidence: The human chose delete-for-imports only in story 5. Hiding needs a Settings field and a Dexie version(2) migration with its test.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
+  summary: Decide what happens to a stored `starter:<slug>` Score whose slug no longer ships in content (currently hidden from the Library and kept forever with its cache and history).
+  evidence: low. `splitLibrary` drops starter rows not in the loaded starters map. It only matters once a later build removes or renames a starter.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
+  summary: Prove the `.mxl` inflate cap holds for an archive that under-declares `originalSize`. fflate truncates silently without a CRC check.
+  evidence: maybe-false, medium if true. Settle with a fixture whose central directory is patched to a small size, asserting `import.badFile` and bounded memory.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
+  summary: Test the soft fallbacks in the library store (`saveImport` keeps the Score when the ExpectedNote write fails; `expectedNotes` returns rebuilt rows when caching fails).
+  evidence: low. The trigger is narrow (IDB quota or write errors). Pin it when story 6+ first consumes `expectedNotes`.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/6-sheet-view-note-names-fingering.md`
+  summary: Sheet zoom (pinch and Ctrl+scroll, per the EXPERIENCE sheet canvas row), to be added with the story 7 sheet interactions.
+  evidence: The human chose to defer zoom from story 6 on 2026-11-22.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/6-sheet-view-note-names-fingering.md`
+  summary: At phone width (about 390px) with the default hole-diagram line on, the diagrams overlap in tight bars such as four eighth notes. Fix with story 7 zoom or a smaller diagram lyric font.
+  evidence: Seen in the story 6 Playwright check. Raising OSMD's lyric stretch didn't help. The default settings show diagrams, so most phone users will see it.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/7-playback-cursor-tempo-metronome-ab-loop.md`
+  summary: Remember the playback tempo per song (EXPERIENCE tempo stepper row), with a Score field and a Dexie version(2) migration.
+  evidence: The human chose session-only tempo in story 7 on 2026-11-22 to avoid the first irreversible schema step there.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/7-playback-cursor-tempo-metronome-ab-loop.md`
+  summary: Sheet gestures (pinch and Ctrl+scroll zoom, drag across bars to set an A–B loop with draggable handles) and the phone-width diagram overlap.
+  evidence: The human deferred them again in story 7 on 2026-11-22. Loops are set with the A–B button and L only.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/7-playback-cursor-tempo-metronome-ab-loop.md`
+  summary: Honour tempo changes inside a song (later `<sound tempo>` / `<metronome>` marks) in the parser and the transport's beat→time mapping.
+  evidence: `core/musicxml/parse.ts` reads only the first `<sound tempo>` (story 5). Story 7 playback now plays the whole song at one bpm, so songs with a tempo change play at the wrong speed after it.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/10-tempo-mode-latency-calibration.md`
+  summary: Latency calibration (CAP-13): a Settings "Độ trễ" card showing the offsets, a tap-along calibration (4 lead-in + 8 clicks at 100 BPM; tapOffsetMs = median tap lag; micOffsetMs = tapOffsetMs + engine input latency, the human's option A of 2026-11-29; fewer than 6 taps or a spread of 60 ms or more → try again), a reset, and the once-only "Có vẻ âm thanh bị trễ. Hiệu chỉnh độ trễ?" suggestion after a Theo nhịp run (median onsetMs ≥ 60 ms over ≥ 8 onsets).
+  evidence: Split from story 10 on 2026-11-29 (spec about 2,700 tokens). Tempo mode ships first with the default mic offset (outputLatency + baseLatency).

@@ -78,6 +78,11 @@ describe('core/music naming tokens (AD-4)', () => {
     expect(tongName('Bb', N)).toEqual({ key: 'note.solfege.Bflat', params: { octave: '' } });
     expect(tongName('D', { style: 'letter' }).key).toBe('note.letter.D');
   });
+
+  it("treats style 'off' as solfège outside the sheet", () => {
+    expect(naming(74, { ...N, style: 'off' }, null).key).toBe('note.solfege.D');
+    expect(tongName('Bb', { style: 'off' }).key).toBe('note.solfege.Bflat');
+  });
 });
 
 describe('core/music A4 calibration (CAP-1)', () => {

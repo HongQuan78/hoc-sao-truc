@@ -14,9 +14,10 @@ export const MAX_PRECACHE_FILE_BYTES = 5 * 1024 * 1024;
 /**
  * Explicit precache globs (AD-10). Fonts ship as woff2 only — the woff
  * fallbacks that @fontsource also emits are never precached.
- * Later stories add samples/, songs and lessons here.
+ * The flute samples (story 7) are matched by extension. Later stories add
+ * songs and lessons here.
  */
-export const PRECACHE_GLOBS = ['**/*.{js,css,html}', 'assets/*.woff2', 'icons/*.png', 'favicon.svg'];
+export const PRECACHE_GLOBS = ['**/*.{js,css,html}', 'assets/*.woff2', 'icons/*.png', 'favicon.svg', 'samples/flute/*.wav'];
 
 export default defineConfig(({ isPreview }) => {
   const isTest = Boolean(process.env.VITEST);
