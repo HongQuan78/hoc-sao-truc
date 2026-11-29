@@ -20,13 +20,17 @@ export type SongCardProps = {
 
 const DOTS = [1, 2, 3] as const;
 
-/** DESIGN.md → song-card: title, origin line, difficulty dots, best score; "Xoá" with a one-step confirm. */
+/**
+ * DESIGN.md → song-card: title, origin line, difficulty dots, best score; "Xoá"
+ * with a one-step confirm. MIDI imports carry the "Thử nghiệm" chip and warning line.
+ */
 export function SongCard({ score, starter, onDelete, practice }: SongCardProps) {
   const t = useT();
   const lang = useSettingsStore((s) => s.settings.language);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const [pending, setPending] = useState(false);
+  const midi = score.source === 'midi';
 
   const remove = async () => {
     if (!onDelete) return;
@@ -42,7 +46,15 @@ export function SongCard({ score, starter, onDelete, practice }: SongCardProps) 
       <a className="song-card__link type-title" href={hrefs.song(score.id)}>
         {score.title}
       </a>
-      <p className="type-caption muted">{t(starter ? starter.originKey : 'library.origin.imported')}</p>
+      <p className="type-caption muted">{t(starter ? starter.originKey : midi ? 'library.origin.midi' : 'library.origin.imported')}</p>
+      {midi && (
+        <>
+          <span className="experimental-chip" data-testid="experimental-chip">
+            {t('library.experimental')}
+          </span>
+          <p className="type-caption song-card__warning">{t('library.midiWarning')}</p>
+        </>
+      )}
       {starter && (
         <span className="difficulty" role="img" aria-label={t('library.difficulty', { n: starter.difficulty })}>
           {DOTS.map((n) => (

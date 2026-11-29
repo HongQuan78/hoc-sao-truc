@@ -9,6 +9,7 @@ import { useSettingsStore } from '../../app/stores/settings-store';
 import { useStorageStore } from '../../app/stores/storage-store';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { DEFAULT_SCORING_CONFIG, runMetrics } from '../../core/scoring';
+import { buildMidi, THREE_TRACKS, type FixtureSong } from '../../test-fixtures/midi/build';
 import { FIXTURES } from '../../test-fixtures/musicxml/golden';
 import { ImportDialog } from './ImportDialog';
 import { LibraryScreen } from './LibraryScreen';
@@ -150,6 +151,8 @@ describe('Import dialog (CAP-3, CAP-5)', () => {
     const saved = useLibraryStore.getState().scores.find((s) => s.title === 'Bài thấp')!;
     expect(saved.transpose).toBe(2);
     expect(saved.musicXml).toBe(LOW_SONG);
+    expect(saved.source).toBe('musicxml');
+    expect(screen.queryByTestId('import-midi-marker')).toBeNull();
   });
 
   it('lists out-of-range notes by bar, each name once, across repeat passes', async () => {
@@ -200,9 +203,10 @@ describe('Import dialog (CAP-3, CAP-5)', () => {
   });
 
   it.each([
-    ['song.mid', 'MThd', 'Chưa đọc được loại file này'],
-    ['bad.xml', '<score-partwise>', 'File bị hỏng hoặc không phải MusicXML'],
-    ['timewise.xml', '<score-timewise><part-list/></score-timewise>', 'File bị hỏng hoặc không phải MusicXML'],
+    ['song.pdf', '%PDF', 'Chưa đọc được loại file này'],
+    ['song.mid', 'MThd', 'File bị hỏng hoặc không đọc được'],
+    ['bad.xml', '<score-partwise>', 'File bị hỏng hoặc không đọc được'],
+    ['timewise.xml', '<score-timewise><part-list/></score-timewise>', 'File bị hỏng hoặc không đọc được'],
   ])('%s → a plain-language error that keeps "Chọn file khác"', async (name, text, title) => {
     await openWith(new File([text], name));
     expect(await screen.findByText(title)).toBeTruthy();
@@ -214,7 +218,7 @@ describe('Import dialog (CAP-3, CAP-5)', () => {
     render(<ImportDialog />);
     expect(screen.getByRole('dialog', { name: 'Nhập bài' })).toBeTruthy();
     const input = screen.getByTestId('import-file-input') as HTMLInputElement;
-    expect(input.accept).toBe('.musicxml,.xml,.mxl');
+    expect(input.accept).toBe('.musicxml,.xml,.mxl,.mid,.midi');
     await act(async () =>
       fireEvent.change(input, { target: { files: [new File([FIXTURES['pickup.musicxml']], 'Lý ngựa ô.musicxml')] } }),
     );
@@ -227,5 +231,151 @@ describe('Import dialog (CAP-3, CAP-5)', () => {
     render(<ImportDialog />);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(useLibraryStore.getState().importRequest.open).toBe(false);
+  });
+});
+
+const midiFile = (spec: FixtureSong, name = 'ba-be.mid') => new File([buildMidi(spec) as BlobPart], name);
+
+describe('MIDI import (CAP-4)', () => {
+  it('3 tracks: pick the melody, snap, fix key and time, save; the card shows the chip after a reload', async () => {
+    await openWith(midiFile(THREE_TRACKS));
+    expect(await screen.findByText('Chọn bè giai điệu')).toBeTruthy();
+    const tracks = within(screen.getByTestId('midi-tracks')).getAllByRole('button');
+    expect(tracks).toHaveLength(2); // drums hidden
+    const sao = tracks.find((b) => b.textContent?.startsWith('Sáo'))!;
+    const bass = tracks.find((b) => b.textContent?.startsWith('Bass'))!;
+    expect(sao.textContent).toContain('5 nốt');
+    expect(sao.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(bass);
+    expect(bass.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(sao);
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+
+    expect(screen.getByText('Làm tròn nhịp')).toBeTruthy();
+    const stats = screen.getByTestId('midi-stats');
+    expect(within(stats).getByText('Số nốt bị dịch: 0')).toBeTruthy();
+    expect(within(stats).getByText('Lệch lưới: 0%')).toBeTruthy();
+    expect(within(stats).getByText('Số nốt sau khi làm tròn: 5')).toBeTruthy();
+    expect(screen.queryByTestId('import-offgrid')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Móc kép (1/16)' }));
+    expect(screen.getByRole('button', { name: 'Móc kép (1/16)' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+
+    const key = screen.getByLabelText('Giọng (dấu hoá)') as HTMLSelectElement;
+    const beats = screen.getByLabelText('Số phách mỗi ô nhịp') as HTMLSelectElement;
+    expect(key.value).toBe('2'); // from the file's key signature
+    expect(beats.value).toBe('3');
+    expect(screen.getByText('Giọng lấy từ file.')).toBeTruthy();
+    fireEvent.change(key, { target: { value: '1' } });
+    fireEvent.change(beats, { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }));
+
+    const marker = await screen.findByTestId('import-midi-marker');
+    expect(within(marker).getByText('Thử nghiệm')).toBeTruthy();
+    expect(within(marker).getByText('Nhịp có thể lệch — kiểm tra trước khi luyện.')).toBeTruthy();
+    const summary = screen.getByTestId('import-summary');
+    expect(within(summary).getByText('Ba bè')).toBeTruthy();
+    expect(within(summary).getByText('1 dấu thăng')).toBeTruthy();
+    expect(within(summary).getByText('2/4')).toBeTruthy();
+    expect(within(summary).getByText('♩ = 90')).toBeTruthy();
+    expect(within(summary).getByText('5')).toBeTruthy();
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Lưu vào thư viện' })));
+    await waitFor(() => expect(useLibraryStore.getState().importRequest.open).toBe(false));
+    const saved = useLibraryStore.getState().scores.find((s) => s.title === 'Ba bè')!;
+    expect(saved.source).toBe('midi');
+    expect(saved.keyFifths).toBe(1);
+    expect(saved.timeSignature).toEqual({ beats: 2, beatType: 4 });
+    expect(saved.musicXml).toContain('<fifths>1</fifths>');
+    expect(saved.musicXml).toContain('<time><beats>2</beats><beat-type>4</beat-type></time>');
+    const notes = await useLibraryStore.getState().expectedNotes(saved.id);
+    expect(notes.ok && notes.value.map((n) => n.midi)).toEqual([74, 76, 78, 79, 81]);
+
+    // Reload: a fresh store hydrated from the same database.
+    const name = useStorageStore.getState().db!.name;
+    useStorageStore.getState().db?.close();
+    useStorageStore.setState({ db: null });
+    useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
+    await bootStorage(name);
+    render(<LibraryScreen />);
+    const c = card('Ba bè');
+    expect(within(c).getByTestId('experimental-chip').textContent).toBe('Thử nghiệm');
+    expect(within(c).getByText('Đã nhập · MIDI')).toBeTruthy();
+    expect(within(c).getByText('Nhịp có thể lệch — kiểm tra trước khi luyện.')).toBeTruthy();
+    expect(within(card('Trống cơm')).queryByTestId('experimental-chip')).toBeNull();
+  });
+
+  it('a single-track live-played file skips the track step, warns at quantise and preview, and still saves', async () => {
+    const jitter = [0.2, -0.22, 0.21, 0, -0.2, 0, 0.23, -0.21];
+    const live: FixtureSong = {
+      tracks: [{ name: 'Live', notes: jitter.map((j, i): [number, number, number] => [74 + (i % 5), i + 1 + j, 0.8]) }],
+    };
+    await openWith(midiFile(live, 'live.mid'));
+    expect(await screen.findByText('Làm tròn nhịp')).toBeTruthy();
+    expect(screen.queryByText('Chọn bè giai điệu')).toBeNull();
+    expect(screen.getByTestId('import-offgrid')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    expect(screen.getByText('Giọng được đoán từ các nốt. Bạn sửa lại nếu chưa đúng nhé.')).toBeTruthy();
+    expect(screen.getByText('File không ghi nhịp nên tạm đặt 4/4.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }));
+    expect(await screen.findByTestId('import-offgrid')).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Lưu vào thư viện' })));
+    await waitFor(() => expect(useLibraryStore.getState().scores.some((s) => s.source === 'midi')).toBe(true));
+  });
+
+  it('picking the non-preselected track: its own guessed key, and its pitches are saved', async () => {
+    const gMajorHigh: [number, number, number][] = [[79, 0, 2], [81, 2, 1], [83, 3, 1], [84, 4, 1], [86, 5, 2], [88, 7, 1], [90, 8, 1], [91, 9, 2], [86, 11, 1]];
+    const fMajorLow: [number, number, number][] = [[65, 0, 2], [67, 2, 1], [69, 3, 1], [70, 4, 1], [72, 5, 2], [74, 7, 1], [76, 8, 1], [77, 9, 2], [72, 11, 1]];
+    await openWith(midiFile({ tracks: [{ name: 'Cao', notes: gMajorHigh }, { name: 'Tram', notes: fMajorLow }] }, 'hai-be.mid'));
+    const tracks = within(await screen.findByTestId('midi-tracks')).getAllByRole('button');
+    const cao = tracks.find((b) => b.textContent?.startsWith('Cao'))!;
+    const tram = tracks.find((b) => b.textContent?.startsWith('Tram'))!;
+    expect(cao.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(tram);
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    expect((screen.getByLabelText('Giọng (dấu hoá)') as HTMLSelectElement).value).toBe('-1');
+    expect(screen.getByText('Giọng được đoán từ các nốt. Bạn sửa lại nếu chưa đúng nhé.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }));
+    await screen.findByTestId('import-midi-marker');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Lưu vào thư viện' })));
+    await waitFor(() => expect(useLibraryStore.getState().scores.some((s) => s.source === 'midi')).toBe(true));
+    const saved = useLibraryStore.getState().scores.find((s) => s.source === 'midi')!;
+    expect(saved.keyFifths).toBe(-1);
+    const notes = await useLibraryStore.getState().expectedNotes(saved.id);
+    expect(notes.ok && notes.value.map((n) => n.midi)).toEqual(fMajorLow.map(([m]) => m));
+  });
+
+  it('Back to the track step and Continue on the same track keeps the edited key/time; focus follows the step', async () => {
+    await openWith(midiFile(THREE_TRACKS));
+    await screen.findByText('Chọn bè giai điệu');
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Làm tròn nhịp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    fireEvent.change(screen.getByLabelText('Giọng (dấu hoá)'), { target: { value: '-3' } });
+    fireEvent.change(screen.getByLabelText('Số phách mỗi ô nhịp'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('Loại phách'), { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Chọn bè giai điệu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    expect((screen.getByLabelText('Giọng (dấu hoá)') as HTMLSelectElement).value).toBe('-3');
+    expect((screen.getByLabelText('Số phách mỗi ô nhịp') as HTMLSelectElement).value).toBe('6');
+    expect((screen.getByLabelText('Loại phách') as HTMLSelectElement).value).toBe('8');
+  });
+
+  it('a damaged .mid: neutral badFile title with the MIDI next step', async () => {
+    await openWith(new File(['MThd garbage garbage garbage'], 'hong.mid'));
+    expect(await screen.findByText('File bị hỏng hoặc không đọc được')).toBeTruthy();
+    expect(screen.getByText(/File MIDI này bị hỏng/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Chọn file khác' })).toBeTruthy();
+  });
+
+  it('drums only: import.noMelody with the MIDI next step and "Chọn file khác"', async () => {
+    await openWith(midiFile({ tracks: [{ name: 'Drums', channel: 9, notes: [[36, 0, 1], [38, 1, 1]] }] }, 'trong.mid'));
+    expect(await screen.findByText('Không tìm thấy giai điệu')).toBeTruthy();
+    expect(screen.getByText(/File MIDI này không có bè giai điệu rõ ràng/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Chọn file khác' })).toBeTruthy();
   });
 });

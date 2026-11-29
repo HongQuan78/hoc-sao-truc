@@ -13,10 +13,21 @@ import { useLibraryStore } from '../stores/library-store';
 import { useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useStorageStore } from '../stores/storage-store';
+import { ok } from '../../core/result';
+import type { ScoreFileLike } from '../../adapters/score/read-file';
 import { activeRange, prepareImport, rangeReport } from './import';
 import { upsertStarter } from './starters';
 
 let counter = 0;
+
+/** prepareImport for a score file: the draft itself (MIDI files stop for choices instead). */
+async function prepareDraft(file: ScoreFileLike) {
+  const r = await prepareImport(file);
+  if (!r.ok) return r;
+  if (r.value.kind !== 'draft') throw new Error('expected a score draft');
+  return ok(r.value.draft);
+}
+
 let dbName = '';
 
 const db = () => useStorageStore.getState().db!;
@@ -101,7 +112,7 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
   it('a valid file is previewed, saved, cached under PARSER_VERSION and survives a reload', async () => {
     const persist = vi.fn(async () => true);
     vi.stubGlobal('navigator', { ...navigator, storage: { persist, persisted: async () => false } });
-    const draft = await prepareImport(fileOf('ties.musicxml', FIXTURES['ties.musicxml']));
+    const draft = await prepareDraft(fileOf('ties.musicxml', FIXTURES['ties.musicxml']));
     expect(draft.ok).toBe(true);
     if (!draft.ok) return;
     expect(draft.value.meta).toMatchObject({ title: 'Ties', noteCount: 4, tempoBpm: 90 });
@@ -127,7 +138,7 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
       ),
       'score.musicxml': strToU8(FIXTURES['chords.musicxml']),
     });
-    const draft = await prepareImport(new File([zip], 'chords.mxl'));
+    const draft = await prepareDraft(new File([zip], 'chords.mxl'));
     if (!draft.ok) throw new Error(`prepare failed: ${draft.error.code}`);
     const saved = await useLibraryStore.getState().saveImport(draft.value, 0);
     if (!saved.ok) throw new Error('save failed');
@@ -137,13 +148,13 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
   });
 
   it('wrong type, too large, malformed and melody-less files are typed errors', async () => {
-    const mid = await prepareImport(fileOf('song.mid', 'MThd'));
-    expect(!mid.ok && mid.error.code).toBe('import.unsupported');
-    const big = await prepareImport({ name: 'big.musicxml', size: 6 * 1024 * 1024, arrayBuffer: vi.fn() });
+    const pdf = await prepareDraft(fileOf('song.pdf', '%PDF'));
+    expect(!pdf.ok && pdf.error.code).toBe('import.unsupported');
+    const big = await prepareDraft({ name: 'big.musicxml', size: 6 * 1024 * 1024, arrayBuffer: vi.fn() });
     expect(!big.ok && big.error.code).toBe('import.tooLarge');
-    const bad = await prepareImport(fileOf('bad.xml', '<score-partwise>'));
+    const bad = await prepareDraft(fileOf('bad.xml', '<score-partwise>'));
     expect(!bad.ok && bad.error.code).toBe('import.badFile');
-    const rests = await prepareImport(
+    const rests = await prepareDraft(
       fileOf('rests.xml', '<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1"><note><rest/><duration>4</duration></note></measure></part></score-partwise>'),
     );
     expect(!rests.ok && rests.error.code).toBe('import.noMelody');
@@ -153,7 +164,7 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
   it('one note below the flute: suggestion +2; accepted, the cached notes are all in range', async () => {
     const range = activeRange({ tong: 'D', holes: 6 })!;
     expect(range).toEqual({ low: 74, high: 98 });
-    const draft = await prepareImport(fileOf('low.musicxml', melody('C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'B5', 'C6')));
+    const draft = await prepareDraft(fileOf('low.musicxml', melody('C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'B5', 'C6')));
     if (!draft.ok) throw new Error('prepare failed');
     const report = rangeReport(draft.value.notes, range);
     expect(report.check.low).toBe(1);
@@ -171,7 +182,7 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
   });
 
   it('expectedNotes rebuilds the cache when the key no longer matches', async () => {
-    const draft = await prepareImport(fileOf('a.musicxml', FIXTURES['pickup.musicxml']));
+    const draft = await prepareDraft(fileOf('a.musicxml', FIXTURES['pickup.musicxml']));
     if (!draft.ok) throw new Error('prepare failed');
     const saved = await useLibraryStore.getState().saveImport(draft.value, 0);
     if (!saved.ok) throw new Error('save failed');
@@ -183,7 +194,7 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
   });
 
   it('delete removes an import and its notes; starter songs cannot be deleted', async () => {
-    const draft = await prepareImport(fileOf('a.musicxml', FIXTURES['chords.musicxml']));
+    const draft = await prepareDraft(fileOf('a.musicxml', FIXTURES['chords.musicxml']));
     if (!draft.ok) throw new Error('prepare failed');
     const saved = await useLibraryStore.getState().saveImport(draft.value, 0);
     if (!saved.ok) throw new Error('save failed');

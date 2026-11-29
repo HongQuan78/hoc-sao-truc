@@ -103,6 +103,18 @@ if (sampleBytes > SAMPLES_LIMIT) failures.push(`flute samples ${kb(sampleBytes)}
 const toneChunks = readdirSync(join(dist, 'assets')).filter((f) => /^tone-[^/]+\.js$/.test(f));
 if (toneChunks.length === 0) failures.push('no lazy tone chunk found in dist/assets');
 if ([...initial].some((src) => /(^|\/)tone-[^/]+\.js$/.test(src))) failures.push('Tone.js must not be part of the initial JS');
+// Story 11 (CAP-4): @tonejs/midi loads only with the lazy Import dialog — never initially, never with Tone.js.
+// `endOfTrackTicks` is a property name of @tonejs/midi's Track, kept verbatim by the minifier.
+const MIDI_MARKER = 'endOfTrackTicks';
+const midiChunks = readdirSync(join(dist, 'assets')).filter(
+  (f) => extname(f) === '.js' && readFileSync(join(dist, 'assets', f), 'utf8').includes(MIDI_MARKER),
+);
+if (midiChunks.length === 0) failures.push(`no chunk contains @tonejs/midi (marker "${MIDI_MARKER}" not found)`);
+for (const f of midiChunks) {
+  if (initial.has(`/assets/${f}`)) failures.push(`@tonejs/midi (${f}) must not be part of the initial JS`);
+  if (/^tone-/.test(f)) failures.push(`@tonejs/midi must not be bundled into the Tone.js chunk (${f})`);
+}
+if (midiChunks.length > 0) console.log(`  midi     @tonejs/midi in ${midiChunks.join(', ')}`);
 
 // Offline reload of any hash route needs navigations served from the precached shell.
 if (!/createHandlerBoundToURL\(\s*["']\/?index\.html["']\s*\)/.test(sw)) {

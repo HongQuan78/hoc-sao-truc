@@ -746,6 +746,31 @@ a {
   margin: 0;
   color: var(--color-primary-strong);
 }
+/* MIDI imports (CAP-4): a word, never colour alone. */
+.experimental-chip {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding-inline: var(--spacing-3);
+  border-radius: var(--rounded-full);
+  border: 1px solid var(--color-accent-bamboo);
+  background: var(--color-accent-bamboo-glow);
+  color: var(--color-on-surface);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+}
+.song-card__warning {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+}
+.midi-stats {
+  margin: 0;
+  padding-inline-start: var(--spacing-6);
+}
+.midi-field {
+  display: grid;
+  gap: var(--spacing-1);
+}
 .library__empty {
   padding: var(--spacing-8) var(--spacing-6);
   border: 2px dashed var(--color-outline);

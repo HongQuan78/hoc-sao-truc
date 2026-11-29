@@ -2,6 +2,8 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { FIXTURES } from '../../test-fixtures/musicxml/golden';
 import { MAX_INFLATED_BYTES, unzipMxl } from './mxl-unzip';
+import { buildMidi, THREE_TRACKS } from '../../test-fixtures/midi/build';
+import { decodeMidi } from './midi-to-musicxml';
 import { MAX_FILE_BYTES, readScoreFile, scoreFileKind, type ScoreFileLike } from './read-file';
 import { decodeXmlBytes, parseXmlTree } from './xml-tree';
 
@@ -98,15 +100,16 @@ describe('adapters/score mxl-unzip', () => {
 });
 
 describe('adapters/score read-file', () => {
-  it('accepts .musicxml, .xml and .mxl only', () => {
+  it('accepts .musicxml, .xml, .mxl, .mid and .midi only', () => {
     expect(scoreFileKind('a.MusicXML')).toBe('musicxml');
     expect(scoreFileKind('a.xml')).toBe('musicxml');
     expect(scoreFileKind('a.mxl')).toBe('mxl');
-    expect(scoreFileKind('a.mid')).toBeNull();
+    expect(scoreFileKind('a.mid')).toBe('midi');
+    expect(scoreFileKind('a.MIDI')).toBe('midi');
     expect(scoreFileKind('a.pdf')).toBeNull();
   });
 
-  it.each(['song.mid', 'song.pdf'])('%s is import.unsupported without reading', async (name) => {
+  it.each(['song.pdf', 'song.txt'])('%s is import.unsupported without reading', async (name) => {
     const { file, arrayBuffer } = fakeFile(name, strToU8('x'));
     const r = await readScoreFile(file);
     expect(!r.ok && r.error.code).toBe('import.unsupported');
@@ -124,7 +127,7 @@ describe('adapters/score read-file', () => {
     const { file } = fakeFile('Ties.musicxml', new Uint8Array([0xef, 0xbb, 0xbf, ...strToU8(TIES)]));
     const r = await readScoreFile(file);
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
+    if (!r.ok || r.value.kind !== 'score') return;
     expect(r.value.musicXml).toBe(TIES);
     expect(r.value.root.name).toBe('score-partwise');
   });
@@ -135,7 +138,7 @@ describe('adapters/score read-file', () => {
       'song.musicxml': strToU8(TIES),
     });
     const r = await readScoreFile(fakeFile('song.mxl', zip).file);
-    expect(r.ok && r.value.musicXml).toBe(TIES);
+    expect(r.ok && r.value.kind === 'score' && r.value.musicXml).toBe(TIES);
   });
 
   it('malformed XML and a broken .mxl are import.badFile', async () => {
@@ -143,5 +146,67 @@ describe('adapters/score read-file', () => {
     expect(!xml.ok && xml.error.code).toBe('import.badFile');
     const mxl = await readScoreFile(fakeFile('bad.mxl', strToU8('PK nope')).file);
     expect(!mxl.ok && mxl.error.code).toBe('import.badFile');
+  });
+});
+
+describe('adapters/score midi-to-musicxml (CAP-4)', () => {
+  it('decodes a 3-track fixture written with @tonejs/midi into a MidiSong', () => {
+    const r = decodeMidi(buildMidi(THREE_TRACKS));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const song = r.value;
+    expect(song.ppq).toBe(480);
+    expect(song.tempoBpm).toBeCloseTo(90, 3);
+    expect(song.timeSignature).toEqual({ beats: 3, beatType: 4 });
+    expect(song.keyFifths).toBe(2);
+    const melody = song.tracks.find((t) => t.name === 'Sáo')!;
+    expect(melody.notes.map((n) => n.midi)).toEqual([74, 76, 78, 79, 81]);
+    expect(melody.notes[3]).toEqual({ midi: 79, ticks: 1440, durationTicks: 960 });
+    expect(melody.percussion).toBe(false);
+    expect(song.tracks.find((t) => t.name === 'Drums')!.percussion).toBe(true);
+  });
+
+  it('UTF-8 track names (as most tools write them) are decoded', () => {
+    // The writer emits one byte per char, so pre-encode the UTF-8 bytes as chars.
+    const utf8 = String.fromCharCode(...new TextEncoder().encode('Sáo trúc Lý ngựa ô'));
+    const r = decodeMidi(buildMidi({ tracks: [{ name: utf8, notes: [[74, 0, 1]] }] }));
+    expect(r.ok && r.value.tracks[0].name).toBe('Sáo trúc Lý ngựa ô');
+  });
+
+  it.each([
+    ['Bb', -2],
+    ['Eb', -3],
+    ['F#', 6],
+    ['A', 3],
+    ['C', 0],
+  ])('key signature %s decodes to fifths %i', (key, fifths) => {
+    const r = decodeMidi(buildMidi({ key, tracks: [{ name: 'A', notes: [[74, 0, 1]] }] }));
+    expect(r.ok && r.value.keyFifths).toBe(fifths);
+  });
+
+  it.each([6e7, 10, 401])('an absurd tempo (%d bpm) is treated as missing', (bpm) => {
+    const r = decodeMidi(buildMidi({ tempoBpm: bpm, tracks: [{ name: 'A', notes: [[74, 0, 1]] }] }));
+    expect(r.ok && r.value.tempoBpm).toBeNull();
+  });
+
+  it('a file without meta-events has null tempo, time and key', () => {
+    const r = decodeMidi(buildMidi({ tracks: [{ name: 'A', notes: [[72, 0, 1]] }] }));
+    expect(r.ok && r.value).toMatchObject({ tempoBpm: null, timeSignature: null, keyFifths: null });
+  });
+
+  it.each([
+    ['random bytes', strToU8('not a midi file at all')],
+    ['a truncated header', strToU8('MThd')],
+    ['a cut-off file', buildMidi(THREE_TRACKS).slice(0, 40)],
+  ])('%s is import.badFile, never a throw', (_, bytes) => {
+    const r = decodeMidi(bytes);
+    expect(!r.ok && r.error.code).toBe('import.badFile');
+  });
+
+  it('readScoreFile hands a .mid over as a decoded song', async () => {
+    const r = await readScoreFile(fakeFile('ba-be.mid', buildMidi(THREE_TRACKS)).file);
+    expect(r.ok && r.value.kind).toBe('midi');
+    const bad = await readScoreFile(fakeFile('bad.midi', strToU8('MThd garbage garbage')).file);
+    expect(!bad.ok && bad.error.code).toBe('import.badFile');
   });
 });

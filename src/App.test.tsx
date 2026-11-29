@@ -118,10 +118,10 @@ describe('App (composition root)', () => {
     });
     expect(screen.getByText('Thả file vào đây để nhập bài')).toBeTruthy();
     await act(async () => {
-      window.dispatchEvent(drag('drop', [new File(['MThd'], 'song.mid')]));
+      window.dispatchEvent(drag('drop', [new File(['MThd'], 'song.mid') /* a .mid is read (CAP-4); these 4 bytes are not a valid SMF */]));
     });
     expect(await screen.findByRole('dialog', { name: 'Nhập bài' })).toBeTruthy();
-    expect(await screen.findByText('Chưa đọc được loại file này')).toBeTruthy();
+    expect(await screen.findByText('File bị hỏng hoặc không đọc được')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Chọn file khác' })).toBeTruthy();
     await act(async () => useLibraryStore.getState().closeImport());
     expect(screen.queryByRole('dialog')).toBeNull();
