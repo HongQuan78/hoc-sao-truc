@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SheetRenderer } from '../../adapters/score/osmd-renderer';
 import type { NoteResult, NoteState } from '../../core/schemas';
 import { INITIAL_PRACTICE_STATE, usePracticeStore } from '../practice/store';
-import { useSheetFeedback, type ChipPlacement, type FeedbackStyler } from './use-sheet-feedback';
+import { resultAt, useSheetFeedback, type ChipPlacement, type FeedbackStyler } from './use-sheet-feedback';
 
 const rect = (left: number, top: number, width: number, height: number) =>
   ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
@@ -172,5 +172,19 @@ describe('app/sheet live note colouring (story 8)', () => {
     const { getByTestId } = render(<Harness renderer={null} />);
     act(() => usePracticeStore.setState({ noteKeys: ['0:0:0'], results: { '0:0:0': row('0:0:0', 'wrong') } }));
     expect(getByTestId('badges').children).toHaveLength(0);
+  });
+});
+
+describe('app/sheet resultAt (story 14)', () => {
+  it('returns the recorded result drawn at a key, a later pass winning, never the live attempt', () => {
+    const p = {
+      noteKeys: ['0:0:0', '0:1:0', '0:0:1'],
+      results: { '0:0:0': row('0:0:0', 'wrong'), '0:0:1': row('0:0:1', 'offpitch'), '0:1:0': row('0:1:0', 'correct') },
+    };
+    expect(resultAt(p, '0:0:0')?.state).toBe('offpitch');
+    expect(resultAt(p, '0:0:1')?.state).toBe('offpitch');
+    expect(resultAt(p, '0:1:0')?.state).toBe('correct');
+    expect(resultAt(p, '0:2:0')).toBeNull();
+    expect(resultAt({ noteKeys: [], results: {} }, '0:0:0')).toBeNull();
   });
 });

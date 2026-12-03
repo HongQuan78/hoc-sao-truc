@@ -20,6 +20,24 @@ describe('FingeringDiagram', () => {
   });
 });
 
+describe('FingeringDiagram marked holes (story 14)', () => {
+  it('rings only the marked holes (0-based)', () => {
+    render(<FingeringDiagram holes={['closed', 'closed', 'open', 'open', 'open', 'open']} size={20} label="Bạn thổi" marked={[2]} />);
+    const svg = screen.getByRole('img', { name: 'Bạn thổi' });
+    const rings = svg.querySelectorAll('.fingering__mark');
+    expect(rings).toHaveLength(1);
+    expect(svg.getAttribute('data-marked')).toBe('2');
+    const holes = [...svg.querySelectorAll('g')];
+    expect(holes[2].querySelector('.fingering__mark')).toBe(rings[0]);
+  });
+
+  it('draws no ring by default', () => {
+    const { container } = render(<FingeringDiagram holes={Array(6).fill('open')} label="x" />);
+    expect(container.querySelector('.fingering__mark')).toBeNull();
+    expect(container.querySelector('svg')?.hasAttribute('data-marked')).toBe(false);
+  });
+});
+
 describe('NoteBadge (AD-6)', () => {
   it('pairs a glyph and a word with the tone colour', () => {
     render(<NoteBadge kind="offpitch" word="Phô" detail="+18c" />);

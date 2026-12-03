@@ -8,3 +8,4 @@ export * from './settings';
 export * from './fingering-chart';
 export * from './song-content';
 export * from './lesson-content';
+export * from './hints';

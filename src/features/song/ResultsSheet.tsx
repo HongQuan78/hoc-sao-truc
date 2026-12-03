@@ -3,14 +3,19 @@
  * listening ends. A score ring split into feedback colours with a glyph +
  * word legend (AD-6), three metrics, the most-missed bars with "Luyện lại ô
  * nhịp {n}", and "Chơi lại cả bài". Esc / ✕ closes it and keeps the colouring.
- * A Theo nhịp run shows its % on time ("—" when no onset was detected).
+ * A Theo nhịp run shows its % on time ("—" when no onset was detected),
+ * with "Học thêm: Đếm phách" under it when that is low (story 14, hints.json).
  */
 import { ErrorNotice } from '../../app/error-boundary';
 import { useT } from '../../app/i18n';
+import { bundledHints } from '../../app/content/hints';
 import { usePracticeStore, waitPractice } from '../../app/practice';
+import { hrefs } from '../../app/router';
+import { onTimeTopic } from '../../core/hints';
 import type { NoteState } from '../../core/schemas';
 import type { RunMetrics } from '../../core/scoring';
 import { Dialog, FEEDBACK_STYLE, NoteBadge, type FeedbackTone } from '../../ui';
+import { useLearnMore } from './use-learn-more';
 
 const RING_R = 52;
 const RING_C = 2 * Math.PI * RING_R;
@@ -64,6 +69,9 @@ export function ResultsSheet() {
   const t = useT();
   const open = usePracticeStore((s) => s.sheetOpen);
   const summary = usePracticeStore((s) => s.summary);
+  const hints = bundledHints();
+  const topic = open && summary?.mode === 'tempo' && hints ? onTimeTopic(summary.metrics.pctOnTime, hints) : null;
+  const learnMore = useLearnMore(topic);
   if (!open || !summary) return null;
   const { metrics, bars, verdict, saveError } = summary;
   const best = verdict?.kind === 'best';
@@ -119,6 +127,13 @@ export function ResultsSheet() {
             {metrics.pctOnTime === null ? t('song.results.none') : t('song.results.pctValue', { pct: Math.round(metrics.pctOnTime) })}
           </dd>
           {summary.mode === 'wait' && <dd className="type-caption muted">{t('song.results.onTimeWait')}</dd>}
+          {learnMore && (
+            <dd>
+              <a className="type-body-md" href={hrefs.lesson(learnMore.slug)} data-testid="results-learn">
+                {t('song.results.learnMore', { lesson: t(learnMore.titleKey) })}
+              </a>
+            </dd>
+          )}
         </div>
       </dl>
 

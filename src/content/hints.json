@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    { "state": "wrong", "context": "holeCovered", "tipKey": "hint.tip.holeCovered", "topic": "staff.notes" },
+    { "state": "wrong", "context": "holeOpened", "tipKey": "hint.tip.holeOpened", "topic": "staff.notes" },
+    { "state": "wrong", "context": "fingering", "tipKey": "hint.tip.fingering", "topic": "staff.notes" },
+    { "state": "missed", "context": "silent", "tipKey": "hint.tip.silent", "topic": "rhythm.values" },
+    { "state": "offpitch", "context": "sharp", "tipKey": "hint.tip.sharp", "topic": "technique.fingering" },
+    { "state": "offpitch", "context": "flat", "tipKey": "hint.tip.flat", "topic": "technique.fingering" },
+    { "state": "octave", "context": "over", "tipKey": "hint.tip.over", "topic": "notes.octave" },
+    { "state": "octave", "context": "under", "tipKey": "hint.tip.under", "topic": "notes.octave" }
+  ],
+  "onTime": { "belowPct": 70, "topic": "rhythm.counting" }
+}

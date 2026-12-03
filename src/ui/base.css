@@ -342,6 +342,12 @@ a {
 .fingering__half {
   fill: var(--color-on-surface);
 }
+/* A differing hole ("Vì sao?"): a ring, so it is never colour-only. */
+.fingering__mark {
+  fill: none;
+  stroke: var(--color-feedback-wrong);
+  stroke-width: 2;
+}
 .fingering__num {
   fill: var(--color-on-surface-variant);
   font: var(--type-caption-weight) 11px / 1 var(--type-caption-family);
@@ -835,6 +841,21 @@ a {
   .dialog--sheet {
     animation: none;
   }
+}
+
+/* ---- "Vì sao?" hint (story 14): a small centred dialog ---- */
+.dialog:has(.why-hint) {
+  width: min(440px, 100%);
+}
+.why-hint__compare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--spacing-4);
+}
+.why-hint__fingering {
+  margin: 0;
+  max-width: 100%;
 }
 
 /* ---- Results (DESIGN.md → Results card) ---- */

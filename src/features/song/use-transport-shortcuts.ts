@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { waitPractice } from '../../app/practice';
 import { transport, useTransportStore } from '../../app/transport';
+import type { NoteKey } from '../../core/schemas';
+import { hasHint } from './has-hint';
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -15,9 +17,16 @@ const inside = (target: EventTarget | null, selector: string): boolean => target
  * the key press), Esc stop, [ ] tempo, L loop on the current bar, M metronome
  * (not in Chờ), 1 / 2 / 3 mode Nghe / Chờ / Theo nhịp, ← → one note (while stopped). Skipped while typing, with a modifier held, inside an open
  * dialog, and for arrows inside the transport toolbar (which uses them to
- * move focus). T / B / N stay with the shell.
+ * move focus). T / B / N stay with the shell. V opens the "Vì sao?" hint
+ * (`onHint`) for the cursor's note while stopped (story 14): a no-op on a
+ * green, unrecorded or rest position, or when any dialog is open.
  */
-export function useTransportShortcuts(): void {
+export function useTransportShortcuts(onHint?: (key: NoteKey) => void): void {
+  const hint = useRef(onHint);
+  useEffect(() => {
+    hint.current = onHint;
+  }, [onHint]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -42,6 +51,12 @@ export function useTransportShortcuts(): void {
       else if (e.key === '1') act = () => transport.setMode('listen');
       else if (e.key === '2') act = () => transport.setMode('wait');
       else if (e.key === '3') act = () => transport.setMode('tempo');
+      else if (e.key === 'v' || e.key === 'V') {
+        const { playing, preparing, countingIn, currentNoteKey } = useTransportStore.getState();
+        const open = hint.current;
+        if (playing || preparing || countingIn || !open || !currentNoteKey || !hasHint(currentNoteKey) || document.querySelector('[role="dialog"]')) return;
+        act = () => open(currentNoteKey);
+      }
       else if (e.key === 'ArrowLeft') act = () => transport.step(-1);
       else if (e.key === 'ArrowRight') act = () => transport.step(1);
       if (!act) return;

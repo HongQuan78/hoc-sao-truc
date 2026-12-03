@@ -4,13 +4,18 @@
  */
 import { fingeringFor } from '../music';
 import type { FingeringChart, Lesson, LessonProgress, LessonStep } from '../schemas';
-import { CHAPTERS } from './topics';
+import { CHAPTERS, type Topic } from './topics';
 
 export * from './topics';
 
 /** Suggested order: chapter order, then `order`, then slug (stable). */
 export function bySuggestedOrder(a: Lesson, b: Lesson): number {
   return CHAPTERS.indexOf(a.chapter) - CHAPTERS.indexOf(b.chapter) || a.order - b.order || a.slug.localeCompare(b.slug);
+}
+
+/** "Học thêm" (story 14, AD-9): the first lesson in suggested order that declares `topic`, or null. */
+export function lessonForTopic(lessons: readonly Lesson[], topic: Topic): Lesson | null {
+  return [...lessons].sort(bySuggestedOrder).find((l) => l.topics.includes(topic)) ?? null;
 }
 
 export type ContinueSuggestion = { lesson: Lesson; step: number; inProgress: boolean };

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CHAPTERS, octaveShift, playable, playbackMidi, stepShift, stepSoundingNotes, TOPICS, type Topic } from '../../core/lessons';
+import { CHAPTERS, lessonForTopic, octaveShift, playable, playbackMidi, stepShift, stepSoundingNotes, TOPICS, type Topic } from '../../core/lessons';
 import { fingeringFor } from '../../core/music';
-import { lessonKeys, validateLesson, type Lesson } from '../../core/schemas';
+import { HINT_CONTEXTS, HINT_STATES, lessonKeys, validateHints, validateLesson, type Lesson } from '../../core/schemas';
 import { catalogs } from '../i18n';
 import { loadChart } from './fingering';
+import { loadHints, rawHints } from './hints';
 import { lessonBySlug, lessonLoaders, loadLessons } from './lessons';
 import { songLoaders } from './songs';
 import tapDrill from '../../test-fixtures/lessons/tap-drill.json';
@@ -182,5 +183,48 @@ describe('content/lessons (AD-9)', () => {
 
   it('the test-only Gõ nhịp fixture is a valid lesson', () => {
     expect(validateLesson(tapDrill).ok).toBe(true);
+  });
+});
+
+describe('content/hints.json (AD-9, story 14)', () => {
+  it('is valid: every (state, context) pair exactly once', () => {
+    const r = loadHints();
+    expect(r.ok, r.ok ? '' : r.error.detail).toBe(true);
+    if (!r.ok) return;
+    for (const state of HINT_STATES) {
+      for (const context of HINT_CONTEXTS[state]) {
+        expect(r.value.notes.filter((n) => n.state === state && n.context === context), `${state}:${context}`).toHaveLength(1);
+      }
+    }
+    expect(r.value.notes).toHaveLength(HINT_STATES.reduce((n, s) => n + HINT_CONTEXTS[s].length, 0));
+  });
+
+  it('every topic resolves to a bundled lesson, as the story 14 table says', async () => {
+    const r = loadHints();
+    if (!r.ok) throw new Error('invalid hints.json');
+    const { lessons } = await loadLessons();
+    const want = { wrong: 'mi-fa-sol', missed: 'not-den-not-trang', offpitch: 'bang-bam-nua-lo', octave: 'ten-not-quang-tam' } as const;
+    for (const n of r.value.notes) {
+      expect(lessonForTopic(lessons, n.topic)?.slug, `${n.state}:${n.context}`).toBe(want[n.state]);
+    }
+    expect(r.value.onTime.belowPct).toBe(70);
+    expect(lessonForTopic(lessons, r.value.onTime.topic)?.slug).toBe('dem-phach');
+  });
+
+  it('every tip key is in both catalogs', () => {
+    const r = loadHints();
+    if (!r.ok) throw new Error('invalid hints.json');
+    for (const n of r.value.notes) {
+      expect(catalogs.vi[n.tipKey], `vi ${n.tipKey}`).toBeTruthy();
+      expect(catalogs.en[n.tipKey], `en ${n.tipKey}`).toBeTruthy();
+    }
+  });
+
+  it('a missing or duplicated pair is content.schema, never a throw', () => {
+    const raw = rawHints() as { notes: unknown[] };
+    const missing = loadHints({ ...raw, notes: raw.notes.slice(1) });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error.code).toBe('content.schema');
+    expect(validateHints({ ...raw, notes: [...raw.notes, raw.notes[0]] }).ok).toBe(false);
   });
 });

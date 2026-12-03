@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FingeringChart, Lesson, LessonProgress, LessonStep } from '../schemas';
-import { backTarget, continueSuggestion, octaveShift, playable, playbackMidi, resumeStep, stepShift, stepSoundingNotes } from './index';
+import { backTarget, continueSuggestion, lessonForTopic, octaveShift, playable, playbackMidi, resumeStep, stepShift, stepSoundingNotes } from './index';
 
 const chart = (midis: number[]): FingeringChart => ({
   schemaVersion: 1,
@@ -121,5 +121,16 @@ describe('backTarget', () => {
     expect(backTarget(steps, 3)).toBe(2);
     expect(backTarget(steps, 2)).toBe(0);
     expect(backTarget(steps, 1)).toBe(0);
+  });
+});
+
+describe('lessonForTopic ("Học thêm", story 14)', () => {
+  it('resolves a topic to the first declaring lesson in suggested order, whatever the input order', () => {
+    const a = { ...lesson('b-later', 'staff', 2), topics: ['staff.notes' as const] };
+    const b = { ...lesson('a-first', 'staff', 1), topics: ['staff.basics' as const, 'staff.notes' as const] };
+    const c = { ...lesson('rhythm', 'rhythm', 1), topics: ['rhythm.counting' as const] };
+    expect(lessonForTopic([c, a, b], 'staff.notes')?.slug).toBe('a-first');
+    expect(lessonForTopic([c, a, b], 'rhythm.counting')?.slug).toBe('rhythm');
+    expect(lessonForTopic([c, a, b], 'keys.tong')).toBeNull();
   });
 });
