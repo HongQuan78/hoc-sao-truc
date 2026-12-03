@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FingeringChart, Lesson, LessonProgress, LessonStep } from '../schemas';
-import { backTarget, continueSuggestion, octaveShift, playable, playbackMidi, resumeStep, stepShift } from './index';
+import { backTarget, continueSuggestion, octaveShift, playable, playbackMidi, resumeStep, stepShift, stepSoundingNotes } from './index';
 
 const chart = (midis: number[]): FingeringChart => ({
   schemaVersion: 1,
@@ -63,6 +63,21 @@ describe('octave fold, one shift per step (story 12 decision)', () => {
     const listen: LessonStep = { type: 'listen', promptKey: 'lesson.x.l', sound: [64, 67], notes: [64, 67], options: [{ labelKey: 'lesson.x.a' }, { labelKey: 'lesson.x.b' }], answer: 0, whyKey: 'lesson.x.w' };
     expect(stepShift(listen, sáoRê)).toBe(12);
     expect(stepShift({ type: 'explain', textKey: 'lesson.x.e' }, sáoRê)).toBe(0);
+  });
+
+  it('a listen rest (null) never counts as a sounding note', () => {
+    const timed: LessonStep = {
+      type: 'listen',
+      promptKey: 'lesson.x.l',
+      sound: [67, null, 67],
+      beats: [1, 1, 1],
+      notes: [67, 67],
+      options: [{ labelKey: 'lesson.x.a' }, { labelKey: 'lesson.x.b' }],
+      answer: 0,
+      whyKey: 'lesson.x.w',
+    };
+    expect(stepSoundingNotes(timed)).toEqual([67, 67]);
+    expect(stepShift(timed, sáoRê)).toBe(12);
   });
 });
 

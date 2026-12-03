@@ -53,6 +53,15 @@ describe('validateLesson (AD-9)', () => {
     ['a listen step without notes', withStep(3, { notes: undefined }), 'steps[3].notes'],
     ['a tap tempo below 40 bpm', withStep(4, { bpm: 30 }), 'steps[4].bpm'],
     ['a tap tempo above 200 bpm', withStep(4, { bpm: 240 }), 'steps[4].bpm'],
+    ['an unknown spelling', withStep(0, { spelling: 'double' }), 'steps[0].spelling'],
+    ['beats that do not match the sound', withStep(3, { beats: [1] }), 'steps[3].beats'],
+    ['a rest without beats', withStep(3, { sound: [64, null, 67] }), 'steps[3].sound'],
+    ['only rests', withStep(3, { sound: [null], beats: [1] }), 'steps[3].sound'],
+    ['a zero-beat slot', withStep(3, { beats: [1, 0] }), 'steps[3].beats[1]'],
+    ['a listen tempo above 200 bpm', withStep(3, { beats: [1, 1], bpm: 240 }), 'steps[3].bpm'],
+    ['a listen tempo below 40 bpm', withStep(3, { beats: [1, 1], bpm: 20 }), 'steps[3].bpm'],
+    ['a listen tempo without beats', withStep(3, { bpm: 80 }), 'steps[3].bpm'],
+    ['a non-boolean legato', withStep(3, { legato: 'yes' }), 'steps[3].legato'],
   ])('rejects %s', (_name, value, path) => {
     const r = validateLesson(value);
     expect(r.ok).toBe(false);
@@ -60,6 +69,14 @@ describe('validateLesson (AD-9)', () => {
       expect(r.error.code).toBe('content.schema');
       expect(r.error.detail).toContain(path);
     }
+  });
+
+  it('accepts flat spelling, timed listen sounds with rests, and legato', () => {
+    expect(validateLesson(withStep(0, { notes: [70], spelling: 'flat' })).ok).toBe(true);
+    expect(validateLesson(withStep(2, { targets: [70], fallbackChoices: [69, 70], spelling: 'flat' })).ok).toBe(true);
+    expect(validateLesson(withStep(3, { sound: [67, 67, null, 67], beats: [1, 1, 1, 1], bpm: 80, notes: [67, 67, 67] })).ok).toBe(true);
+    expect(validateLesson(withStep(3, { sound: [67, 69], beats: [1, 2], legato: true })).ok).toBe(true);
+    expect(validateLesson(withStep(3, { sound: [69, 67], beats: [0.25, 2] })).ok).toBe(true);
   });
 
   it('lists every prose key the lesson uses', () => {

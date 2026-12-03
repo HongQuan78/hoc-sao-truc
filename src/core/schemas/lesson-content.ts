@@ -1,7 +1,7 @@
 import { CHAPTERS, TOPICS, type ChapterId, type Topic } from '../lessons/topics';
 import { appError, type AppError } from '../errors';
 import { err, ok, type Result } from '../result';
-import { arrayOf, bool, int, isRecord, nonEmptyStr, nonNegInt, oneOf, optional, positive, shape, type Check } from './validate';
+import { arrayOf, bool, int, isRecord, nonEmptyStr, nonNegInt, nullable, oneOf, optional, positive, shape, type Check } from './validate';
 
 /** The only lesson schema version this build can read (AD-9, AD-15). */
 export const LESSON_SCHEMA_VERSION = 1;
@@ -9,6 +9,14 @@ export const LESSON_SCHEMA_VERSION = 1;
 /** Written MIDI the lesson staff can draw (A3 … C6). */
 export const STAFF_LOW_MIDI = 57;
 export const STAFF_HIGH_MIDI = 84;
+
+/** How a step spells black-key notes on the staff and in names (F♯ or G♭); defaults to the learner's setting. */
+export type Spelling = 'sharp' | 'flat';
+
+/** Tempo bounds and default for timed listen steps (beats per minute). */
+export const LISTEN_MIN_BPM = 40;
+export const LISTEN_MAX_BPM = 200;
+export const LISTEN_DEFAULT_BPM = 80;
 
 /** A choice: a note name (rendered with the learner's naming settings) or an i18n label. */
 export type LessonOption = { note: number } | { labelKey: string };
@@ -19,6 +27,7 @@ export type ExplainStep = {
   /** Written notes drawn on the staff; each can be tapped to hear it. */
   notes?: number[];
   showNames?: boolean;
+  spelling?: Spelling;
 };
 
 export type ChooseStep = {
@@ -31,6 +40,7 @@ export type ChooseStep = {
   answer: number;
   /** One line shown after a wrong pick. */
   whyKey: string;
+  spelling?: Spelling;
 };
 
 export type PlayStep = {
@@ -43,6 +53,7 @@ export type PlayStep = {
   showFingering?: boolean;
   /** Written MIDI options used when the step degrades to choose; includes every target. */
   fallbackChoices: number[];
+  spelling?: Spelling;
 };
 
 export type TapStep = {
@@ -59,13 +70,23 @@ export type TapStep = {
 export type ListenStep = {
   type: 'listen';
   promptKey: string;
-  /** Written MIDI played in sequence; replayable any number of times. */
-  sound: number[];
+  /**
+   * Written MIDI played in sequence; replayable any number of times. `null` is
+   * a rest (silence for its slot), allowed only with `beats`.
+   */
+  sound: (number | null)[];
+  /** Length of each `sound` slot in beats, one per slot. Without it every note gets the same short slot. */
+  beats?: number[];
+  /** Tempo of `beats` (40–200, default 80); only with `beats`. */
+  bpm?: number;
+  /** Luyến: each note runs into the next with no gap (otherwise notes are detached). */
+  legato?: boolean;
   /** Shown on the staff once answered (never hearing alone); required. */
   notes: number[];
   options: LessonOption[];
   answer: number;
   whyKey: string;
+  spelling?: Spelling;
 };
 
 export type LessonStep = ExplainStep | ChooseStep | PlayStep | TapStep | ListenStep;
@@ -111,9 +132,10 @@ const option: Check = (v, p) => {
 };
 const options = arrayOf(option, { minLength: 2 });
 const notes = optional(arrayOf(staffMidi, { minLength: 1 }));
+const spelling = optional(oneOf('sharp', 'flat'));
 
 const STEP_SHAPES: Record<LessonStepType, Check> = {
-  explain: shape({ type: oneOf('explain'), textKey: lessonKey, notes, showNames: optional(bool) }),
+  explain: shape({ type: oneOf('explain'), textKey: lessonKey, notes, showNames: optional(bool), spelling }),
   choose: shape({
     type: oneOf('choose'),
     promptKey: lessonKey,
@@ -122,6 +144,7 @@ const STEP_SHAPES: Record<LessonStepType, Check> = {
     options,
     answer: nonNegInt,
     whyKey: lessonKey,
+    spelling,
   }),
   play: shape({
     type: oneOf('play'),
@@ -130,6 +153,7 @@ const STEP_SHAPES: Record<LessonStepType, Check> = {
     showNames: optional(bool),
     showFingering: optional(bool),
     fallbackChoices: arrayOf(staffMidi, { minLength: 2 }),
+    spelling,
   }),
   tap: shape({
     type: oneOf('tap'),
@@ -142,11 +166,15 @@ const STEP_SHAPES: Record<LessonStepType, Check> = {
   listen: shape({
     type: oneOf('listen'),
     promptKey: lessonKey,
-    sound: arrayOf(staffMidi, { minLength: 1 }),
+    sound: arrayOf(nullable(staffMidi), { minLength: 1 }),
+    beats: optional(arrayOf(positive, { minLength: 1 })),
+    bpm: optional(positive),
+    legato: optional(bool),
     notes: arrayOf(staffMidi, { minLength: 1 }),
     options,
     answer: nonNegInt,
     whyKey: lessonKey,
+    spelling,
   }),
 };
 
@@ -178,6 +206,16 @@ function stepRules(s: LessonStep, p: string): string | null {
     if (s.options.length > MAX_OPTIONS) return `${p}.options: expected at most ${MAX_OPTIONS} items`;
     if (s.answer >= s.options.length) return `${p}.answer: expected an index into options`;
     if (new Set(s.options.map(optionId)).size !== s.options.length) return `${p}.options: expected distinct options`;
+  }
+  if (s.type === 'listen') {
+    if (s.sound.every((m) => m === null)) return `${p}.sound: expected at least one note`;
+    if (s.beats === undefined) {
+      if (s.sound.includes(null)) return `${p}.sound: a rest (null) needs beats`;
+      if (s.bpm !== undefined) return `${p}.bpm: expected beats with bpm`;
+    } else if (s.beats.length !== s.sound.length) {
+      return `${p}.beats: expected ${s.sound.length} items, one per sound`;
+    }
+    if (s.bpm !== undefined && (s.bpm < LISTEN_MIN_BPM || s.bpm > LISTEN_MAX_BPM)) return `${p}.bpm: expected ${LISTEN_MIN_BPM}–${LISTEN_MAX_BPM}`;
   }
   if (s.type === 'play') {
     if (s.fallbackChoices.length > MAX_OPTIONS) return `${p}.fallbackChoices: expected at most ${MAX_OPTIONS} items`;

@@ -8,16 +8,50 @@
 import type { Voices } from '../../adapters/audio/voices';
 import { appError, type AppError } from '../../core/errors';
 import { err, ok, type Result } from '../../core/result';
+import { LISTEN_DEFAULT_BPM } from '../../core/schemas';
 import { secondsPerBeat } from '../../core/timing';
 import { engine } from '../audio-engine';
 import { recordErrorCode } from '../error-boundary/diagnostics';
 import type { TapPattern } from '../practice/tap-session';
 import { sampleUrls } from '../transport/samples';
 
-/** Gap between notes of a played sequence, and each note's length (s). */
+/** Slot of each note of an untimed sequence (s). */
 const NOTE_S = 0.7;
+/** A detached note sounds for this share of its slot, leaving a clear gap. */
+const DETACHED = 0.9;
+/** A legato (luyến) note overlaps the next by this much (s), so there is no gap. */
+const LEGATO_OVERLAP_S = 0.04;
 /** Lead time before the first scheduled sound (s). */
 const LEAD_S = 0.15;
+
+/** How a played sequence is timed: per-slot beats at `bpm`, and whether notes run into each other. */
+export type NoteTiming = {
+  /** Length of each slot in beats (one per note or rest); without it every slot is 0.7 s. */
+  beats?: readonly number[];
+  /** Tempo of `beats` (default 80). */
+  bpm?: number;
+  /** Luyến: each note lasts its full slot plus a short overlap; otherwise 90% of the slot. */
+  legato?: boolean;
+};
+
+export type ScheduledNote = { midi: number; at: number; dur: number };
+
+/**
+ * Pure schedule of a sequence from `start` (s): rests (`null`) are silent
+ * slots, a legato note overlaps the next slot slightly, a detached one stops
+ * at 90% of its slot.
+ */
+export function scheduleNotes(midis: readonly (number | null)[], start: number, timing: NoteTiming = {}): ScheduledNote[] {
+  const spb = 60 / (timing.bpm ?? LISTEN_DEFAULT_BPM);
+  const out: ScheduledNote[] = [];
+  let at = start;
+  midis.forEach((m, i) => {
+    const slot = timing.beats ? timing.beats[i] * spb : NOTE_S;
+    if (m !== null) out.push({ midi: m, at, dur: timing.legato ? slot + LEGATO_OVERLAP_S : slot * DETACHED });
+    at += slot;
+  });
+  return out;
+}
 
 export type PatternRun = {
   /** Clock time (s) of the first tapped bar's downbeat, after the count-in. */
@@ -30,7 +64,7 @@ export type LessonAudio = {
    * Plays written-to-sounding notes in sequence. Call from a user gesture:
    * the context is created or resumed synchronously here (AD-2).
    */
-  playNotes(midis: readonly number[]): Promise<Result<void, AppError>>;
+  playNotes(midis: readonly (number | null)[], timing?: NoteTiming): Promise<Result<void, AppError>>;
   /**
    * One count-in bar then `bars` bars of clicks; `onBeat` fires on every beat
    * (count-in included, `index` < 0 during it) for the visual pulse. Call from
@@ -83,13 +117,12 @@ function loadVoices(): Promise<Result<Voices, AppError>> {
 const clock = (): number => ctxTime?.() ?? performance.now() / 1000;
 
 export const lessonAudio: LessonAudio = {
-  async playNotes(midis) {
+  async playNotes(midis, timing) {
     const r = await loadVoices();
     if (!r.ok) return r;
     // A replay never overlaps the previous sequence.
     r.value.stopAll();
-    const start = clock() + LEAD_S;
-    midis.forEach((m, i) => r.value.playNote(m, start + i * NOTE_S, NOTE_S * 0.9));
+    for (const n of scheduleNotes(midis, clock() + LEAD_S, timing)) r.value.playNote(n.midi, n.at, n.dur);
     return ok(undefined);
   },
 

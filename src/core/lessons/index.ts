@@ -62,13 +62,13 @@ export function octaveShift(notes: readonly number[], chart: FingeringChart | nu
   return null;
 }
 
-/** The notes of a step that sound, and so share one octave shift. */
+/** The notes of a step that sound, and so share one octave shift (listen rests are skipped). */
 export function stepSoundingNotes(step: LessonStep): readonly number[] {
   switch (step.type) {
     case 'play':
       return step.targets;
     case 'listen':
-      return step.sound;
+      return step.sound.filter((m): m is number => m !== null);
     case 'explain':
     case 'choose':
       return step.notes ?? [];

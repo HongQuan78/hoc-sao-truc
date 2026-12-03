@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "slug": "bang-bam-nua-lo",
+  "chapter": "technique",
+  "order": 1,
+  "minutes": 4,
+  "titleKey": "lesson.bangBamNuaLo.title",
+  "summaryKey": "lesson.bangBamNuaLo.summary",
+  "topics": [
+    "technique.fingering"
+  ],
+  "steps": [
+    {
+      "type": "explain",
+      "textKey": "lesson.bangBamNuaLo.intro"
+    },
+    {
+      "type": "play",
+      "promptKey": "lesson.bangBamNuaLo.playLa.prompt",
+      "targets": [
+        69
+      ],
+      "showNames": true,
+      "fallbackChoices": [
+        67,
+        69,
+        71
+      ]
+    },
+    {
+      "type": "explain",
+      "textKey": "lesson.bangBamNuaLo.half",
+      "notes": [
+        65
+      ],
+      "showNames": true
+    },
+    {
+      "type": "choose",
+      "promptKey": "lesson.bangBamNuaLo.halfLook.prompt",
+      "options": [
+        {
+          "labelKey": "lesson.bangBamNuaLo.halfLook.filled"
+        },
+        {
+          "labelKey": "lesson.bangBamNuaLo.halfLook.half"
+        },
+        {
+          "labelKey": "lesson.bangBamNuaLo.halfLook.hollow"
+        }
+      ],
+      "answer": 1,
+      "whyKey": "lesson.bangBamNuaLo.halfLook.why"
+    },
+    {
+      "type": "play",
+      "promptKey": "lesson.bangBamNuaLo.playFa.prompt",
+      "targets": [
+        65
+      ],
+      "showNames": true,
+      "fallbackChoices": [
+        64,
+        65,
+        67
+      ]
+    },
+    {
+      "type": "choose",
+      "promptKey": "lesson.bangBamNuaLo.why.prompt",
+      "options": [
+        {
+          "labelKey": "lesson.bangBamNuaLo.why.louder"
+        },
+        {
+          "labelKey": "lesson.bangBamNuaLo.why.between"
+        },
+        {
+          "labelKey": "lesson.bangBamNuaLo.why.tong"
+        }
+      ],
+      "answer": 1,
+      "whyKey": "lesson.bangBamNuaLo.why.why"
+    }
+  ]
+}

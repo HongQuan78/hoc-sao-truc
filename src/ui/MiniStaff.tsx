@@ -9,7 +9,11 @@ export type MiniStaffNote = {
   current?: boolean;
   /** Feedback tone once answered (colour always pairs with a glyph or word elsewhere). */
   tone?: 'correct' | 'wrong';
+  /** A black key on the lower letter with ♯ (default) or the upper letter with ♭. */
+  spelling?: StaffSpelling;
 };
+
+export type StaffSpelling = 'sharp' | 'flat';
 
 export type MiniStaffProps = {
   notes: readonly MiniStaffNote[];
@@ -20,9 +24,10 @@ export type MiniStaffProps = {
   noteLabel?: (index: number) => string;
 };
 
-/** Diatonic letter index (C=0 … B=6) by pitch class, sharps spelled on the lower letter. */
-const LETTER = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
-const SHARP = [false, true, false, true, false, false, true, false, true, false, true, false];
+/** Diatonic letter index (C=0 … B=6) by pitch class: sharps on the lower letter, flats on the upper one. */
+const SHARP_LETTER = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+const FLAT_LETTER = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
+const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
 /** Diatonic index of E4, the bottom line. */
 const E4 = 4 * 7 + 2;
 
@@ -35,11 +40,19 @@ const NAME_Y = BOTTOM + 44;
 const HEIGHT = NAME_Y + 10;
 const CLEF = '\u{1D11E}';
 const SHARP_SIGN = '♯';
+const FLAT_SIGN = '♭';
 
 /** Staff position: 0 = bottom line, 1 = first space, 2 = second line … */
-export function staffPosition(midi: number): number {
+export function staffPosition(midi: number, spelling: StaffSpelling = 'sharp'): number {
   const pc = ((midi % 12) + 12) % 12;
-  return (Math.floor(midi / 12) - 1) * 7 + LETTER[pc] - E4;
+  return (Math.floor(midi / 12) - 1) * 7 + (spelling === 'flat' ? FLAT_LETTER : SHARP_LETTER)[pc] - E4;
+}
+
+/** The accidental drawn before a note, or null for a white key. */
+export function accidentalOf(midi: number, spelling: StaffSpelling = 'sharp'): string | null {
+  const pc = ((midi % 12) + 12) % 12;
+  if (!BLACK[pc]) return null;
+  return spelling === 'flat' ? FLAT_SIGN : SHARP_SIGN;
 }
 
 const yOf = (pos: number) => BOTTOM - (pos * GAP) / 2;
@@ -75,10 +88,10 @@ export function MiniStaff({ notes, label, onNoteClick, noteLabel }: MiniStaffPro
         {CLEF}
       </text>
       {notes.map((n, i) => {
-        const pos = staffPosition(n.midi);
+        const pos = staffPosition(n.midi, n.spelling);
         const cx = CLEF_W + i * NOTE_W + NOTE_W / 2;
         const cy = yOf(pos);
-        const pc = ((n.midi % 12) + 12) % 12;
+        const accidental = accidentalOf(n.midi, n.spelling);
         const cls = ['mini-staff__note', n.current ? 'mini-staff__note--current' : '', n.tone ? `mini-staff__note--${n.tone}` : '']
           .filter(Boolean)
           .join(' ');
@@ -99,9 +112,9 @@ export function MiniStaff({ notes, label, onNoteClick, noteLabel }: MiniStaffPro
             {ledgers(pos).map((p) => (
               <line key={p} className="mini-staff__line" x1={cx - 13} x2={cx + 13} y1={yOf(p)} y2={yOf(p)} />
             ))}
-            {SHARP[pc] && (
-              <text className="mini-staff__accidental" x={cx - 22} y={cy + 5} aria-hidden="true">
-                {SHARP_SIGN}
+            {accidental && (
+              <text className="mini-staff__accidental" x={cx - 22} y={cy + 5} aria-hidden="true" data-accidental={accidental}>
+                {accidental}
               </text>
             )}
             <ellipse className="mini-staff__head" cx={cx} cy={cy} rx={8.5} ry={6} transform={`rotate(-18 ${cx} ${cy})`} />

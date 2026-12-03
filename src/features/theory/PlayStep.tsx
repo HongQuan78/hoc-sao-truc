@@ -127,11 +127,11 @@ export function PlayStep({ step, chart, completed, onComplete }: PlayStepProps) 
   const tones = step.targets.map((_, i) => (i < index ? ('correct' as const) : undefined));
   // In choose mode the staff never shows names: the question is which note it is.
   const staffFor = (showNames: boolean) => (
-    <LessonStaff notes={step.targets} showNames={showNames} shift={shift} current={done ? undefined : index} tones={tones} />
+    <LessonStaff notes={step.targets} showNames={showNames} shift={shift} spelling={step.spelling} current={done ? undefined : index} tones={tones} />
   );
 
   if (mode === 'choose') {
-    const options = step.fallbackChoices.map(name);
+    const options = step.fallbackChoices.map((m) => name(m, step.spelling));
     return (
       <div className="stack" data-testid="play-step" data-mode="choose">
         <p className="type-body-md muted" data-testid="mic-note">
@@ -153,7 +153,7 @@ export function PlayStep({ step, chart, completed, onComplete }: PlayStepProps) 
               key={index}
               options={options}
               answer={step.fallbackChoices.indexOf(written)}
-              why={t('lesson.play.fallbackWhy', { note: name(written) })}
+              why={t('lesson.play.fallbackWhy', { note: name(written, step.spelling) })}
               onCorrect={() => advanceRef.current()}
             />
           </>
@@ -212,7 +212,7 @@ export function PlayStep({ step, chart, completed, onComplete }: PlayStepProps) 
     feedback = (
       <div className="row">
         <NoteBadge kind="wrong" word={t(FEEDBACK_STYLE.wrong.wordKey)} />
-        <span className="type-body-lg">{t('lesson.play.wrong', { heard: name(status.attempt.note) })}</span>
+        <span className="type-body-lg">{t('lesson.play.wrong', { heard: name(status.attempt.note, step.spelling) })}</span>
       </div>
     );
   } else if (status?.signal === 'air') {
@@ -225,7 +225,7 @@ export function PlayStep({ step, chart, completed, onComplete }: PlayStepProps) 
     <div className="stack" data-testid="play-step" data-mode="mic">
       {staffFor(step.showNames ?? true)}
       {step.targets.length > 1 && !done && <p className="type-label muted">{t('lesson.play.progress', { n: index + 1, m: step.targets.length })}</p>}
-      {(step.showNames ?? true) && !done && <p className="type-title">{t('lesson.play.target', { note: name(written) })}</p>}
+      {(step.showNames ?? true) && !done && <p className="type-title">{t('lesson.play.target', { note: name(written, step.spelling) })}</p>}
       {showFingering && entry && (
         <div className="stack" data-testid="lesson-fingering" data-midi={target ?? ''}>
           <FingeringDiagram holes={entry.holes} size={20} numbers label={t('fingering.aria', { name: renderToken(t, fingeringNameOf(entry)) })} />

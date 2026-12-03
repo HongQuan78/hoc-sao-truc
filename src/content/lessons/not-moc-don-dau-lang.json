@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "slug": "not-moc-don-dau-lang",
+  "chapter": "rhythm",
+  "order": 3,
+  "minutes": 4,
+  "titleKey": "lesson.notMocDonDauLang.title",
+  "summaryKey": "lesson.notMocDonDauLang.summary",
+  "topics": ["rhythm.values", "rhythm.rests"],
+  "practiceSong": "trong-com",
+  "steps": [
+    { "type": "explain", "textKey": "lesson.notMocDonDauLang.intro" },
+    {
+      "type": "listen",
+      "promptKey": "lesson.notMocDonDauLang.hearEighths.prompt",
+      "sound": [67, 67, 67],
+      "beats": [0.5, 0.5, 1],
+      "bpm": 72,
+      "notes": [67, 67, 67],
+      "options": [{ "labelKey": "lesson.notMocDonDauLang.hearEighths.quarters" }, { "labelKey": "lesson.notMocDonDauLang.hearEighths.eighths" }],
+      "answer": 1,
+      "whyKey": "lesson.notMocDonDauLang.hearEighths.why"
+    },
+    { "type": "tap", "promptKey": "lesson.notMocDonDauLang.tapEighths.prompt", "bpm": 60, "beatsPerBar": 2, "bars": 2, "onsets": [0, 0.5, 1, 2, 2.5, 3] },
+    { "type": "explain", "textKey": "lesson.notMocDonDauLang.rest" },
+    {
+      "type": "listen",
+      "promptKey": "lesson.notMocDonDauLang.findRest.prompt",
+      "sound": [67, 67, null, 67],
+      "beats": [1, 1, 1, 1],
+      "bpm": 80,
+      "notes": [67, 67, 67],
+      "options": [
+        { "labelKey": "lesson.notMocDonDauLang.findRest.two" },
+        { "labelKey": "lesson.notMocDonDauLang.findRest.three" },
+        { "labelKey": "lesson.notMocDonDauLang.findRest.four" }
+      ],
+      "answer": 1,
+      "whyKey": "lesson.notMocDonDauLang.findRest.why"
+    },
+    { "type": "tap", "promptKey": "lesson.notMocDonDauLang.tapRest.prompt", "bpm": 72, "beatsPerBar": 4, "bars": 2, "onsets": [0, 1, 3, 4, 5, 7] }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "slug": "tong-sao",
+  "chapter": "keys",
+  "order": 2,
+  "minutes": 4,
+  "titleKey": "lesson.tongSao.title",
+  "summaryKey": "lesson.tongSao.summary",
+  "topics": ["keys.tong"],
+  "practiceSong": "ly-cay-da",
+  "steps": [
+    { "type": "explain", "textKey": "lesson.tongSao.intro" },
+    {
+      "type": "choose",
+      "promptKey": "lesson.tongSao.allClosed.prompt",
+      "options": [{ "note": 60 }, { "note": 62 }, { "note": 64 }],
+      "answer": 1,
+      "whyKey": "lesson.tongSao.allClosed.why"
+    },
+    { "type": "explain", "textKey": "lesson.tongSao.sameFingers" },
+    {
+      "type": "listen",
+      "promptKey": "lesson.tongSao.twoFlutes.prompt",
+      "sound": [62, 66, null, 60, 64],
+      "beats": [1, 1, 1, 1, 1],
+      "bpm": 90,
+      "notes": [62, 66, 60, 64],
+      "spelling": "sharp",
+      "options": [{ "labelKey": "lesson.tongSao.twoFlutes.up" }, { "labelKey": "lesson.tongSao.twoFlutes.down" }],
+      "answer": 1,
+      "whyKey": "lesson.tongSao.twoFlutes.why"
+    },
+    { "type": "explain", "textKey": "lesson.tongSao.settings" },
+    { "type": "play", "promptKey": "lesson.tongSao.playRe.prompt", "targets": [62], "showNames": true, "fallbackChoices": [60, 62, 64] }
+  ]
+}

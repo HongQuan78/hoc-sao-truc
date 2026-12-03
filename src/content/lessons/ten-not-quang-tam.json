@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "slug": "ten-not-quang-tam",
+  "chapter": "staff",
+  "order": 3,
+  "minutes": 4,
+  "titleKey": "lesson.tenNotQuangTam.title",
+  "summaryKey": "lesson.tenNotQuangTam.summary",
+  "topics": ["notes.names", "notes.octave"],
+  "practiceSong": "trong-com",
+  "steps": [
+    { "type": "explain", "textKey": "lesson.tenNotQuangTam.intro", "notes": [60, 62, 64, 65, 67], "showNames": true },
+    {
+      "type": "choose",
+      "promptKey": "lesson.tenNotQuangTam.letter.prompt",
+      "options": [
+        { "labelKey": "lesson.tenNotQuangTam.letter.e" },
+        { "labelKey": "lesson.tenNotQuangTam.letter.g" },
+        { "labelKey": "lesson.tenNotQuangTam.letter.a" }
+      ],
+      "answer": 1,
+      "whyKey": "lesson.tenNotQuangTam.letter.why"
+    },
+    { "type": "explain", "textKey": "lesson.tenNotQuangTam.octave", "notes": [60, 72], "showNames": true },
+    {
+      "type": "listen",
+      "promptKey": "lesson.tenNotQuangTam.hearOctave.prompt",
+      "sound": [62, 74],
+      "notes": [62, 74],
+      "options": [{ "labelKey": "lesson.tenNotQuangTam.hearOctave.same" }, { "labelKey": "lesson.tenNotQuangTam.hearOctave.different" }],
+      "answer": 0,
+      "whyKey": "lesson.tenNotQuangTam.hearOctave.why"
+    },
+    { "type": "play", "promptKey": "lesson.tenNotQuangTam.playHighRe.prompt", "targets": [74], "showNames": true, "fallbackChoices": [72, 74, 76] },
+    {
+      "type": "choose",
+      "promptKey": "lesson.tenNotQuangTam.lowRe.prompt",
+      "notes": [62],
+      "options": [{ "note": 60 }, { "note": 62 }, { "note": 64 }],
+      "answer": 1,
+      "whyKey": "lesson.tenNotQuangTam.lowRe.why"
+    }
+  ]
+}

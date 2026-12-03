@@ -11,7 +11,8 @@ import { useStorageStore } from '../../app/stores/storage-store';
 import { useTheoryStore } from '../../app/stores/theory-store';
 import { lessonAudio } from '../../app/theory/lesson-audio';
 import { appError } from '../../core/errors';
-import { DEFAULT_SETTINGS } from '../../core/schemas';
+import { DEFAULT_SETTINGS, type Lesson, type LessonStep } from '../../core/schemas';
+import { lessonBySlug } from '../../app/content/lessons';
 
 /** The engine is a scripted fake mic (recreated per test), and lesson sound is a stub with a settable clock. */
 const h = vi.hoisted(() => ({
@@ -116,19 +117,38 @@ function solveChoose() {
 }
 
 describe('Theory home (CAP-12)', () => {
-  it('first visit: "Học tiếp" suggests the first lesson; all four chapters show, empty ones say more is coming', async () => {
+  it('first visit: "Học tiếp" suggests "Đọc khuông nhạc · Bài 1: Khuông nhạc & khóa Sol"; every chapter lists its lessons', async () => {
     render(<TheoryScreen />);
     const card = await screen.findByTestId('theory-continue', {}, SLOW);
-    expect(card.dataset.slug).toBe('mi-fa-sol');
-    expect(card.textContent).toContain('Đọc khuông nhạc');
-    expect(card.textContent).toContain('Mi, Fa, Sol');
+    expect(card.dataset.slug).toBe('khuong-nhac-khoa-sol');
+    expect(card.textContent).toContain('Đọc khuông nhạc · Bài 1 · 3 phút');
+    expect(card.textContent).toContain('Khuông nhạc & khóa Sol');
     expect(within(card).getByTestId('theory-continue-link').textContent).toBe('Bắt đầu học');
     const chapters = screen.getAllByTestId('theory-chapter');
     expect(chapters.map((c) => c.dataset.chapter)).toEqual(['staff', 'rhythm', 'keys', 'technique']);
-    const empty = chapters.filter((c) => c.textContent?.includes('Thêm bài học sẽ có sau.'));
-    expect(empty.map((c) => c.dataset.chapter)).toEqual(['keys', 'technique']);
+    // No chapter says more is coming until all its lessons are done.
+    expect(chapters.filter((c) => c.textContent?.includes('Thêm bài học sẽ có sau.'))).toEqual([]);
+    const slugsOf = (id: string) =>
+      within(chapters.find((c) => c.dataset.chapter === id)!)
+        .getAllByTestId('lesson-card')
+        .map((c) => c.dataset.slug);
+    expect(slugsOf('staff')).toEqual(['khuong-nhac-khoa-sol', 'mi-fa-sol', 'ten-not-quang-tam']);
+    // The rhythm chapter also holds the test-only Gõ nhịp fixture.
+    expect(slugsOf('rhythm')).toEqual(['not-den-not-trang', 'tap-drill', 'dem-phach', 'not-moc-don-dau-lang']);
+    expect(slugsOf('keys')).toEqual(['dau-thang-dau-giang', 'tong-sao']);
+    expect(slugsOf('technique')).toEqual(['bang-bam-nua-lo', 'lay-luyen-vuot-rung']);
     const lessonCard = screen.getAllByTestId('lesson-card').find((c) => c.dataset.slug === 'mi-fa-sol')!;
-    expect(lessonCard.textContent).toContain('3 phút');
+    expect(lessonCard.textContent).toContain('Bài 2 · 3 phút');
+  });
+
+  it('an all-done chapter shows ✓ and says more is coming', async () => {
+    await useTheoryStore.getState().markDone('dau-thang-dau-giang');
+    await useTheoryStore.getState().markDone('tong-sao');
+    useTheoryStore.setState({ progress: {}, loaded: false });
+    render(<TheoryScreen />);
+    await screen.findByTestId('theory-continue', {}, SLOW);
+    const chapters = screen.getAllByTestId('theory-chapter');
+    expect(chapters.filter((c) => c.textContent?.includes('Thêm bài học sẽ có sau.')).map((c) => c.dataset.chapter)).toEqual(['keys']);
   });
 });
 
@@ -212,7 +232,7 @@ describe('Lesson player (CAP-12) — matrix', () => {
     try {
       const home = render(<TheoryScreen />);
       const card = await screen.findByTestId('theory-continue', {}, SLOW);
-      expect(card.dataset.slug).toBe('mi-fa-sol');
+      expect(card.dataset.slug).toBe('khuong-nhac-khoa-sol');
       expect(within(card).getByTestId('theory-continue-link').textContent).toBe('Bắt đầu học');
       home.unmount();
       await openLesson();
@@ -248,7 +268,7 @@ describe('Lesson player (CAP-12) — matrix', () => {
     fireEvent.click(next());
     expect(player().dataset.stepType).toBe('listen');
     fireEvent.click(screen.getByTestId('listen-play'));
-    expect(lessonAudio.playNotes).toHaveBeenLastCalledWith(pair);
+    expect(lessonAudio.playNotes).toHaveBeenLastCalledWith(pair, {});
   });
 
   it('wrong choice: shows the right answer and a one-line why, allows a retry, no penalty; keys 1–4 answer', async () => {
@@ -513,5 +533,165 @@ describe('Gõ nhịp (test-only fixture lesson)', () => {
     const stored = await useStorageStore.getState().db!.LessonProgress.get('tap-drill');
     expect(stored?.done).toBe(false);
     expect(stored?.currentStep).toBe(1);
+  });
+});
+
+/** The ten bundled lessons (story 13), in suggested order. */
+const BUNDLED = [
+  'khuong-nhac-khoa-sol',
+  'mi-fa-sol',
+  'ten-not-quang-tam',
+  'not-den-not-trang',
+  'dem-phach',
+  'not-moc-don-dau-lang',
+  'dau-thang-dau-giang',
+  'tong-sao',
+  'bang-bam-nua-lo',
+  'lay-luyen-vuot-rung',
+];
+
+async function lessonData(slug: string): Promise<Lesson> {
+  const r = await lessonBySlug(slug);
+  if (!r.ok) throw new Error(`missing lesson ${slug}`);
+  return r.value;
+}
+
+const pick = (k: number) => fireEvent.click(screen.getAllByTestId('quiz-option')[k]);
+
+/** Answers the current step the way a learner without a mic would, leaving Tiếp enabled. */
+async function solveStep(step: LessonStep) {
+  switch (step.type) {
+    case 'explain':
+      return;
+    case 'choose':
+      pick(step.answer);
+      return;
+    case 'listen':
+      fireEvent.click(screen.getByTestId('listen-play'));
+      pick(step.answer);
+      return;
+    case 'play':
+      if (screen.getByTestId('play-step').dataset.mode === 'mic') {
+        fireEvent.click(screen.getByTestId('lesson-mic-start'));
+        await waitFor(() => expect(screen.getByTestId('play-step').dataset.mode).toBe('choose'));
+      }
+      expect(screen.getByTestId('mic-note')).toBeTruthy();
+      for (const target of step.targets) pick(step.fallbackChoices.indexOf(target));
+      return;
+    case 'tap': {
+      const before = h.patterns.length;
+      fireEvent.click(screen.getByTestId('tap-start'));
+      await waitFor(() => expect(h.patterns).toHaveLength(before + 1));
+      await waitFor(() => expect(screen.getByTestId('tap-step').dataset.phase).toBe('countIn'));
+      act(() => h.patterns[before].onBeat(0, true));
+      h.clock += 1000; // the run ends with no taps; the step is still solved (no penalty)
+      await waitFor(() => expect(next().disabled).toBe(false), SLOW);
+      return;
+    }
+  }
+}
+
+/** Solves and leaves steps 0 … n−1, landing on step n. */
+async function advanceTo(lesson: Lesson, n: number) {
+  for (let i = 0; i < n; i++) {
+    expect(stepIndex()).toBe(i);
+    await solveStep(lesson.steps[i]);
+    expect(next().disabled).toBe(false);
+    fireEvent.click(next());
+  }
+}
+
+describe('Remaining Nhạc lý lessons (story 13)', () => {
+  it.each(BUNDLED)('mic denied: "%s" runs end to end and ends marked done', async (slug) => {
+    await withFlute();
+    fake.deny();
+    const lesson = await lessonData(slug);
+    await openLesson(slug);
+    await advanceTo(lesson, lesson.steps.length);
+    expect(screen.getByTestId('lesson-done')).toBeTruthy();
+    if (lesson.practiceSong) expect(screen.getByTestId('lesson-practice-link')).toBeTruthy();
+    await waitFor(() => expect(useTheoryStore.getState().progress[slug]?.done).toBe(true));
+  });
+
+  it('timed listen: a rest and per-note beats reach playNotes at the step tempo (sáo Rê: one octave up)', async () => {
+    await withFlute('D');
+    const lesson = await lessonData('not-moc-don-dau-lang');
+    const at = lesson.steps.findIndex((s) => s.type === 'listen' && s.sound.includes(null));
+    await openLesson('not-moc-don-dau-lang');
+    await advanceTo(lesson, at);
+    fireEvent.click(screen.getByTestId('listen-play'));
+    expect(lessonAudio.playNotes).toHaveBeenLastCalledWith([79, 79, null, 79], { beats: [1, 1, 1, 1], bpm: 80 });
+    // Replay repeats the same timed sample.
+    fireEvent.click(screen.getByTestId('listen-play'));
+    expect(lessonAudio.playNotes).toHaveBeenLastCalledWith([79, 79, null, 79], { beats: [1, 1, 1, 1], bpm: 80 });
+  });
+
+  it('luyến: the legato listen step asks for legato playback, the detached one does not', async () => {
+    await withFlute('D');
+    const lesson = await lessonData('lay-luyen-vuot-rung');
+    const legato = lesson.steps.findIndex((s) => s.type === 'listen' && s.promptKey === 'lesson.layLuyenVuotRung.hearLegato.prompt');
+    await openLesson('lay-luyen-vuot-rung');
+    await advanceTo(lesson, legato);
+    fireEvent.click(screen.getByTestId('listen-play'));
+    expect(lessonAudio.playNotes).toHaveBeenLastCalledWith([79, 81, 83], { beats: [1, 1, 1], bpm: 80, legato: true });
+    pick((lesson.steps[legato] as { answer: number }).answer);
+    fireEvent.click(next());
+    fireEvent.click(screen.getByTestId('listen-play'));
+    // Same melody, detached by explicit rests.
+    expect(lessonAudio.playNotes).toHaveBeenLastCalledWith([79, null, 81, null, 83], { beats: [0.75, 0.25, 0.75, 0.25, 1], bpm: 80 });
+  });
+
+  it('flat spelling: the staff draws B♭ with ♭ and the names read Si♭, whatever the sharp setting', async () => {
+    const lesson = await lessonData('dau-thang-dau-giang');
+    const flatOf = () => document.querySelector('.mini-staff g[data-midi="70"] [data-accidental]')?.textContent;
+    const explain = lesson.steps.findIndex((s) => s.type === 'explain' && s.spelling === 'flat');
+    const at = lesson.steps.findIndex((s) => s.type === 'choose' && s.spelling === 'flat');
+    const listen = lesson.steps.findIndex((s) => s.type === 'listen' && s.spelling === 'flat');
+    await openLesson('dau-thang-dau-giang');
+    await advanceTo(lesson, explain);
+    expect(flatOf()).toBe('♭');
+    expect(screen.getAllByTestId('mini-staff-name').map((n) => n.textContent)).toEqual(['Si', 'Si♭']);
+    fireEvent.click(next());
+    expect(stepIndex()).toBe(at);
+    expect(flatOf()).toBe('♭');
+    expect(screen.getAllByTestId('quiz-option').map((b) => b.textContent?.slice(1))).toEqual(['La', 'Si♭', 'Si']);
+    // The listen step's staff, shown once answered, keeps the step's flat spelling.
+    await solveStep(lesson.steps[at]);
+    fireEvent.click(next());
+    expect(stepIndex()).toBe(listen);
+    await solveStep(lesson.steps[listen]);
+    expect(flatOf()).toBe('♭');
+    expect(screen.getAllByTestId('mini-staff-name').map((n) => n.textContent)).toEqual(['Si', 'Si♭']);
+  });
+
+  it('sharp spelling overrides a flat naming setting: the Fa♯ play step reads Fa♯', async () => {
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, naming: { ...DEFAULT_SETTINGS.naming, accidentals: 'flat' } } });
+    await withFlute('D');
+    const lesson = await lessonData('dau-thang-dau-giang');
+    const at = lesson.steps.findIndex((s) => s.type === 'play' && s.spelling === 'sharp');
+    await openLesson('dau-thang-dau-giang');
+    await advanceTo(lesson, at);
+    expect(screen.getByTestId('play-step').dataset.mode).toBe('mic');
+    expect(screen.getByText('Nốt cần thổi: Fa♯')).toBeTruthy();
+    expect(document.querySelector('.mini-staff g[data-midi="66"] [data-accidental]')?.textContent).toBe('♯');
+  });
+
+  it('flat spelling in letter names reads B♭', async () => {
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, naming: { ...DEFAULT_SETTINGS.naming, style: 'letter' } } });
+    const lesson = await lessonData('dau-thang-dau-giang');
+    const at = lesson.steps.findIndex((s) => s.type === 'choose' && s.spelling === 'flat');
+    await openLesson('dau-thang-dau-giang');
+    await advanceTo(lesson, at);
+    expect(screen.getAllByTestId('quiz-option').map((b) => b.textContent?.slice(1))).toEqual(['A', 'B♭', 'B']);
+  });
+
+  it.each(['F', 'G'])('sáo %s: the tông lesson play step opens in mic mode with a fingering (order and intervals: content test)', async (tong) => {
+    await withFlute(tong);
+    const lesson = await lessonData('tong-sao');
+    const at = lesson.steps.findIndex((s) => s.type === 'play');
+    await openLesson('tong-sao');
+    await advanceTo(lesson, at);
+    expect(screen.getByTestId('play-step').dataset.mode).toBe('mic');
+    expect(screen.getByTestId('lesson-fingering')).toBeTruthy();
   });
 });

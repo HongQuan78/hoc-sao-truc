@@ -177,14 +177,14 @@ export function LessonPlayer({ lesson, chart, startStep }: LessonPlayerProps) {
   let body = null;
   switch (step.type) {
     case 'explain':
-      body = step.notes ? <LessonStaff notes={step.notes} showNames={step.showNames ?? true} shift={shift} hearable /> : null;
+      body = step.notes ? <LessonStaff notes={step.notes} showNames={step.showNames ?? true} shift={shift} spelling={step.spelling} hearable /> : null;
       break;
     case 'choose':
       body = (
         <>
-          {step.notes && <LessonStaff notes={step.notes} showNames={step.showNames ?? false} shift={shift} />}
+          {step.notes && <LessonStaff notes={step.notes} showNames={step.showNames ?? false} shift={shift} spelling={step.spelling} />}
           <ChoiceQuestion
-            options={step.options.map((o) => optionLabel(t, name, o))}
+            options={step.options.map((o) => optionLabel(t, (m) => name(m, step.spelling), o))}
             answer={step.answer}
             why={t(step.whyKey)}
             initiallySolved={already}

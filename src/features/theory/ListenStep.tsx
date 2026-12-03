@@ -32,7 +32,9 @@ export function ListenStep({ step, chart, completed, onComplete }: ListenStepPro
 
   const play = () => {
     setHeard(true);
-    void lessonAudio.playNotes(step.sound.map((m) => playbackMidi(m, shift))).then((r) => setError(r.ok ? null : r.error));
+    const sound = step.sound.map((m) => (m === null ? null : playbackMidi(m, shift)));
+    const timing = { beats: step.beats, bpm: step.bpm, legato: step.legato };
+    void lessonAudio.playNotes(sound, timing).then((r) => setError(r.ok ? null : r.error));
   };
 
   return (
@@ -44,7 +46,7 @@ export function ListenStep({ step, chart, completed, onComplete }: ListenStepPro
       </div>
       {error && <ErrorNotice error={error} />}
       <ChoiceQuestion
-        options={step.options.map((o) => optionLabel(t, name, o))}
+        options={step.options.map((o) => optionLabel(t, (m) => name(m, step.spelling), o))}
         answer={step.answer}
         why={t(step.whyKey)}
         initiallySolved={completed}
@@ -53,7 +55,7 @@ export function ListenStep({ step, chart, completed, onComplete }: ListenStepPro
           onComplete();
         }}
       />
-      {solved && <LessonStaff notes={step.notes} showNames shift={shift} />}
+      {solved && <LessonStaff notes={step.notes} showNames shift={shift} spelling={step.spelling} />}
     </div>
   );
 }

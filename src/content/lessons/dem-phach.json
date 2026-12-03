@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "slug": "dem-phach",
+  "chapter": "rhythm",
+  "order": 2,
+  "minutes": 4,
+  "titleKey": "lesson.demPhach.title",
+  "summaryKey": "lesson.demPhach.summary",
+  "topics": [
+    "rhythm.counting"
+  ],
+  "practiceSong": "ly-cay-da",
+  "steps": [
+    {
+      "type": "explain",
+      "textKey": "lesson.demPhach.intro"
+    },
+    {
+      "type": "tap",
+      "promptKey": "lesson.demPhach.tapTwo.prompt",
+      "bpm": 80,
+      "beatsPerBar": 2,
+      "bars": 4,
+      "onsets": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "type": "listen",
+      "promptKey": "lesson.demPhach.hearBar.prompt",
+      "sound": [
+        67,
+        62,
+        62,
+        67,
+        62,
+        62
+      ],
+      "beats": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "bpm": 90,
+      "notes": [
+        67,
+        62,
+        62
+      ],
+      "options": [
+        {
+          "labelKey": "lesson.demPhach.beats.two"
+        },
+        {
+          "labelKey": "lesson.demPhach.beats.three"
+        },
+        {
+          "labelKey": "lesson.demPhach.beats.four"
+        }
+      ],
+      "answer": 1,
+      "whyKey": "lesson.demPhach.hearBar.why"
+    },
+    {
+      "type": "tap",
+      "promptKey": "lesson.demPhach.tapThree.prompt",
+      "bpm": 80,
+      "beatsPerBar": 3,
+      "bars": 2,
+      "onsets": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "type": "explain",
+      "textKey": "lesson.demPhach.four"
+    },
+    {
+      "type": "choose",
+      "promptKey": "lesson.demPhach.readSig.prompt",
+      "options": [
+        {
+          "labelKey": "lesson.demPhach.beats.two"
+        },
+        {
+          "labelKey": "lesson.demPhach.beats.three"
+        },
+        {
+          "labelKey": "lesson.demPhach.beats.four"
+        }
+      ],
+      "answer": 1,
+      "whyKey": "lesson.demPhach.readSig.why"
+    },
+    {
+      "type": "tap",
+      "promptKey": "lesson.demPhach.tapFour.prompt",
+      "bpm": 80,
+      "beatsPerBar": 4,
+      "bars": 2,
+      "onsets": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    }
+  ]
+}

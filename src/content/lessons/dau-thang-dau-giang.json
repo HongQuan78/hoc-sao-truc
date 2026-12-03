@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "slug": "dau-thang-dau-giang",
+  "chapter": "keys",
+  "order": 1,
+  "minutes": 4,
+  "titleKey": "lesson.dauThangDauGiang.title",
+  "summaryKey": "lesson.dauThangDauGiang.summary",
+  "topics": [
+    "keys.accidentals"
+  ],
+  "practiceSong": "ly-cay-da",
+  "steps": [
+    {
+      "type": "explain",
+      "textKey": "lesson.dauThangDauGiang.sharp",
+      "notes": [
+        65,
+        66
+      ],
+      "showNames": true,
+      "spelling": "sharp"
+    },
+    {
+      "type": "choose",
+      "promptKey": "lesson.dauThangDauGiang.nameSharp.prompt",
+      "notes": [
+        66
+      ],
+      "spelling": "sharp",
+      "options": [
+        {
+          "note": 65
+        },
+        {
+          "note": 66
+        },
+        {
+          "note": 67
+        }
+      ],
+      "answer": 1,
+      "whyKey": "lesson.dauThangDauGiang.nameSharp.why"
+    },
+    {
+      "type": "explain",
+      "textKey": "lesson.dauThangDauGiang.keySig"
+    },
+    {
+      "type": "explain",
+      "textKey": "lesson.dauThangDauGiang.flat",
+      "notes": [
+        71,
+        70
+      ],
+      "showNames": true,
+      "spelling": "flat"
+    },
+    {
+      "type": "choose",
+      "promptKey": "lesson.dauThangDauGiang.nameFlat.prompt",
+      "notes": [
+        70
+      ],
+      "spelling": "flat",
+      "options": [
+        {
+          "note": 69
+        },
+        {
+          "note": 70
+        },
+        {
+          "note": 71
+        }
+      ],
+      "answer": 1,
+      "whyKey": "lesson.dauThangDauGiang.nameFlat.why"
+    },
+    {
+      "type": "listen",
+      "promptKey": "lesson.dauThangDauGiang.hearFlat.prompt",
+      "sound": [
+        71,
+        70
+      ],
+      "notes": [
+        71,
+        70
+      ],
+      "spelling": "flat",
+      "options": [
+        {
+          "labelKey": "lesson.dauThangDauGiang.hearFlat.up"
+        },
+        {
+          "labelKey": "lesson.dauThangDauGiang.hearFlat.down"
+        }
+      ],
+      "answer": 1,
+      "whyKey": "lesson.dauThangDauGiang.hearFlat.why"
+    },
+    {
+      "type": "play",
+      "promptKey": "lesson.dauThangDauGiang.playSharp.prompt",
+      "targets": [
+        66
+      ],
+      "showNames": true,
+      "spelling": "sharp",
+      "fallbackChoices": [
+        65,
+        66,
+        67
+      ]
+    }
+  ]
+}

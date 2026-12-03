@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { octaveShift, playable, playbackMidi, stepShift, stepSoundingNotes, TOPICS } from '../../core/lessons';
+import { CHAPTERS, octaveShift, playable, playbackMidi, stepShift, stepSoundingNotes, TOPICS, type Topic } from '../../core/lessons';
+import { fingeringFor } from '../../core/music';
 import { lessonKeys, validateLesson, type Lesson } from '../../core/schemas';
 import { catalogs } from '../i18n';
 import { loadChart } from './fingering';
@@ -35,6 +36,72 @@ describe('content/lessons (AD-9)', () => {
     }
   });
 
+  it('ships exactly the ten MVP lessons in the EXPERIENCE.md order, every chapter non-empty', async () => {
+    const { lessons } = await loadLessons();
+    expect(lessons.map((l) => `${l.chapter}:${l.order}:${l.slug}`)).toEqual([
+      'staff:1:khuong-nhac-khoa-sol',
+      'staff:2:mi-fa-sol',
+      'staff:3:ten-not-quang-tam',
+      'rhythm:1:not-den-not-trang',
+      'rhythm:2:dem-phach',
+      'rhythm:3:not-moc-don-dau-lang',
+      'keys:1:dau-thang-dau-giang',
+      'keys:2:tong-sao',
+      'technique:1:bang-bam-nua-lo',
+      'technique:2:lay-luyen-vuot-rung',
+    ]);
+    for (const chapter of CHAPTERS) expect(lessons.some((l) => l.chapter === chapter), chapter).toBe(true);
+  });
+
+  it('every lesson has 4–8 steps and 2–5 minutes, starts with an explain step, and has at least two explains and two exercises', async () => {
+    const { lessons } = await loadLessons();
+    for (const lesson of lessons) {
+      expect(lesson.steps.length, lesson.slug).toBeGreaterThanOrEqual(4);
+      expect(lesson.steps.length, lesson.slug).toBeLessThanOrEqual(8);
+      expect(lesson.minutes, lesson.slug).toBeGreaterThanOrEqual(2);
+      expect(lesson.minutes, lesson.slug).toBeLessThanOrEqual(5);
+      expect(lesson.steps[0].type, lesson.slug).toBe('explain');
+      expect(lesson.steps.filter((s) => s.type === 'explain').length, lesson.slug).toBeGreaterThanOrEqual(2);
+      expect(lesson.steps.filter((s) => s.type !== 'explain').length, lesson.slug).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('topics resolve to the lessons story 14 links to (first declaring lesson in suggested order)', async () => {
+    const { lessons } = await loadLessons();
+    const resolve = (topic: Topic) => lessons.find((l) => l.topics.includes(topic))?.slug;
+    expect(resolve('staff.notes')).toBe('mi-fa-sol');
+    expect(resolve('rhythm.counting')).toBe('dem-phach');
+    expect(resolve('keys.tong')).toBe('tong-sao');
+    expect(resolve('staff.basics')).toBe('khuong-nhac-khoa-sol');
+    expect(lessons.find((l) => l.slug === 'khuong-nhac-khoa-sol')?.topics).not.toContain('staff.notes');
+  });
+
+  it('the half-hole lesson asks for a note that is a half hole on sáo Rê', async () => {
+    const r = await lessonBySlug('bang-bam-nua-lo');
+    if (!r.ok) throw new Error('missing lesson');
+    const chart = loadChart('D', 6);
+    if (!chart.ok) throw new Error('D');
+    const half = r.value.steps.filter((s) => s.type === 'play').find((s) => {
+      const shift = stepShift(s, chart.value);
+      expect(shift).not.toBeNull();
+      return shift !== null && s.targets.some((m) => fingeringFor(m + shift, chart.value)?.holes.includes('half'));
+    });
+    expect(half).toBeDefined();
+  });
+
+  it('"Tông sáo là gì?": on sáo Rê the play target is the all-holes-covered note', async () => {
+    const r = await lessonBySlug('tong-sao');
+    if (!r.ok) throw new Error('missing lesson');
+    const chart = loadChart('D', 6);
+    if (!chart.ok) throw new Error('D');
+    const play = r.value.steps.find((s) => s.type === 'play');
+    if (play?.type !== 'play') throw new Error('no play step');
+    const shift = stepShift(play, chart.value);
+    expect(shift).not.toBeNull();
+    const entry = fingeringFor(play.targets[0] + (shift ?? 0), chart.value);
+    expect(entry?.holes.every((h) => h === 'closed')).toBe(true);
+  });
+
   it('ships "Mi, Fa, Sol": 4–8 steps, ending with a step that hides the note names', async () => {
     const r = await lessonBySlug('mi-fa-sol');
     expect(r.ok).toBe(true);
@@ -59,7 +126,7 @@ describe('content/lessons (AD-9)', () => {
           const written = stepSoundingNotes(step);
           const shift = stepShift(step, chart.value);
           const where = `${lesson.slug} step ${i} on ${tong}`;
-          if (step.type === 'play') expect(shift, where).not.toBeNull();
+          if (written.length > 0) expect(shift, where).not.toBeNull();
           if (shift !== null) expect(shift % 12, where).toBe(0);
           const sounding = written.map((w) => playbackMidi(w, shift));
           for (let k = 1; k < written.length; k++) {
@@ -84,7 +151,7 @@ describe('content/lessons (AD-9)', () => {
       const chart = loadChart(tong, 6);
       if (!chart.ok) throw new Error(tong);
       const listenShift = stepShift(listen, chart.value);
-      const sound = listen.sound.map((m) => playbackMidi(m, listenShift));
+      const sound = stepSoundingNotes(listen).map((m) => playbackMidi(m, listenShift));
       expect(sound[1], tong).toBeGreaterThan(sound[0]); // "Cao hơn" stays the right answer
       expect(octaveShift(readAll.targets, chart.value), tong).toBe(want.shift);
       expect(readAll.targets.map((m) => m + want.shift)).toEqual(want.readAll);
