@@ -49,3 +49,9 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/11-midi-import-experimental.md`
   summary: Engraving quality of MIDI-converted MusicXML — add `<tuplet>` start/stop brackets for triplet groups and split notes along beat/compound-meter boundaries instead of greedy longest-value-first.
   evidence: Unverified (medium if true). `core/midi/musicxml.ts` writes `<time-modification>` without `<tuplet>` and `pieces()` ignores beat position; settle by importing a syncopated and a triplet MIDI and inspecting the OSMD render on the Song screen.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/12-nhac-ly-lesson-player-first-lesson.md`
+  summary: lesson-audio may keep dead voices and an old clock if the engine replaces its AudioContext after the lesson lease is released.
+  evidence: maybe-false (review pass 2, BH2-7); settle by checking whether `engine.startOutput` ever creates a new AudioContext after the first.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/12-nhac-ly-lesson-player-first-lesson.md`
+  summary: `src/App.test.tsx` "a song deep link hides the nav…" times out about 1 in 3 full-suite runs (lazy Song screen still "Đang tải…").
+  evidence: maybe-false whether story 12's larger suite causes it; settle by running the baseline (1bad7f8) suite several times.

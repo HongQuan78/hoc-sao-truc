@@ -25,3 +25,4 @@ export { drawPitchTrail, PitchTrail, type DrawTrailOptions, type PitchTrailProps
 export { Dialog, type DialogProps } from './Dialog';
 export { DropZone, type DropZoneProps } from './DropZone';
 export { Toolbar, type ToolbarProps } from './Toolbar';
+export { MiniStaff, staffPosition, type MiniStaffNote, type MiniStaffProps } from './MiniStaff';

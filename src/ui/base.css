@@ -1219,3 +1219,197 @@ a {
   padding-block: var(--spacing-2);
   border-top: 1px solid var(--color-outline-variant);
 }
+
+/* ---- Nhạc lý (CAP-12): lesson cards, stepper, quiz options, mini staff, rhythm pad ---- */
+.lesson-card {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-2);
+  padding: var(--spacing-4);
+  border-radius: var(--rounded-lg);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-raised);
+}
+.lesson-card > .note-badge {
+  justify-self: start;
+}
+.lesson-card__progress {
+  margin: 0;
+  color: var(--color-primary-strong);
+}
+.lesson-continue {
+  max-width: 720px;
+}
+.lesson-screen {
+  display: grid;
+  gap: var(--spacing-4);
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
+.lesson__prompt {
+  margin: 0;
+}
+.lesson__prompt:focus {
+  outline: none;
+}
+.lesson-stepper {
+  display: flex;
+  gap: var(--spacing-1);
+}
+.lesson-stepper__segment {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--rounded-full);
+  background: var(--color-outline-variant);
+}
+.lesson-stepper__segment[data-state='done'] {
+  background: var(--color-primary);
+}
+.lesson-stepper__segment[data-state='current'] {
+  background: var(--color-accent-bamboo);
+}
+.quiz-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--spacing-3);
+}
+.quiz-option {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-height: 56px;
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--rounded-lg);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-raised);
+  color: var(--color-on-surface);
+  text-align: start;
+  cursor: pointer;
+}
+.quiz-option__key {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--rounded-full);
+  border: 1px solid var(--color-outline);
+  color: var(--color-on-surface-variant);
+}
+.quiz-option[data-state='correct'] {
+  background: var(--color-feedback-correct-container);
+  border-color: var(--color-feedback-correct);
+}
+.quiz-option[data-state='wrong'] {
+  background: var(--color-feedback-wrong-container);
+  border-color: var(--color-feedback-wrong);
+}
+.quiz-option[data-state='answer'] {
+  border: 2px dashed var(--color-feedback-correct);
+}
+.quiz-option:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.mini-staff {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  color: var(--color-staff-ink);
+}
+.mini-staff__line {
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+.mini-staff__clef {
+  fill: currentColor;
+  font-size: 58px;
+  font-family: 'Noto Music', 'Segoe UI Symbol', 'Apple Symbols', serif;
+}
+.mini-staff__head {
+  fill: currentColor;
+}
+.mini-staff__accidental {
+  fill: currentColor;
+  font-size: 18px;
+}
+.mini-staff__name {
+  fill: currentColor;
+  font: var(--type-label-weight) 15px / 1 var(--type-label-family);
+}
+.mini-staff__hit {
+  fill: transparent;
+}
+.mini-staff__note[role='button'] {
+  cursor: pointer;
+}
+.mini-staff__note[role='button']:hover .mini-staff__hit,
+.mini-staff__note[role='button']:focus-visible .mini-staff__hit {
+  fill: var(--color-primary-container);
+}
+.mini-staff__note[role='button']:focus {
+  outline: none;
+}
+.mini-staff__note--current {
+  color: var(--color-accent-bamboo);
+}
+.mini-staff__note--correct {
+  color: var(--color-feedback-correct);
+}
+.mini-staff__note--wrong {
+  color: var(--color-feedback-wrong);
+}
+.rhythm-pad {
+  justify-self: center;
+  width: 160px;
+  height: 160px;
+  border-radius: var(--rounded-full);
+  border: 4px solid var(--color-primary);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: box-shadow 0.08s, border-color 0.08s;
+}
+.rhythm-pad:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.rhythm-pad[data-pulse]:not([data-pulse='']) {
+  border-color: var(--color-accent-bamboo);
+  box-shadow: 0 0 0 6px var(--color-accent-bamboo-glow);
+}
+.rhythm-pad[data-accent='true'] {
+  box-shadow: 0 0 0 10px var(--color-accent-bamboo-glow);
+}
+.tap-line {
+  position: relative;
+  height: 24px;
+  margin: 0 var(--spacing-3);
+  padding: 0;
+  list-style: none;
+  border-bottom: 2px solid var(--color-outline-variant);
+}
+.tap-line__dot {
+  position: absolute;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: var(--rounded-full);
+  border: 2px solid var(--color-outline);
+  background: var(--color-surface-raised);
+}
+.tap-line__dot[data-tone='correct'] {
+  border-color: var(--color-feedback-correct);
+  background: var(--color-feedback-correct);
+}
+.tap-line__dot[data-tone='offpitch'] {
+  border-color: var(--color-feedback-offpitch);
+  background: var(--color-feedback-offpitch-fill);
+}
+.tap-marks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

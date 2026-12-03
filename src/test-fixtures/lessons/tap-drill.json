@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "slug": "tap-drill",
+  "chapter": "rhythm",
+  "order": 1,
+  "minutes": 2,
+  "titleKey": "lesson.kind.tap",
+  "summaryKey": "lesson.tap.prompt",
+  "topics": ["rhythm.counting"],
+  "steps": [
+    { "type": "explain", "textKey": "lesson.tap.prompt" },
+    { "type": "tap", "promptKey": "lesson.tap.prompt", "bpm": 60, "beatsPerBar": 2, "bars": 2, "onsets": [0, 1, 2, 3] }
+  ]
+}

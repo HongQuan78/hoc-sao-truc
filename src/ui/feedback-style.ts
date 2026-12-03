@@ -1,8 +1,8 @@
 import type { NoteState } from '../core/schemas';
-import type { TuneZone } from '../core/scoring';
+import type { TapTiming, TuneZone } from '../core/scoring';
 
 /** Every feedback vocabulary the UI can show (AD-6). */
-export type FeedbackKind = NoteState | TuneZone;
+export type FeedbackKind = NoteState | TuneZone | TapTiming;
 
 export type FeedbackTone = 'correct' | 'offpitch' | 'wrong' | 'octave';
 
@@ -24,6 +24,10 @@ export const FEEDBACK_STYLE: Record<FeedbackKind, FeedbackStyle> = {
   in: { glyph: '✓', wordKey: 'note.zone.in', tone: 'correct' },
   near: { glyph: '∿', wordKey: 'note.zone.near', tone: 'offpitch' },
   far: { glyph: '✕', wordKey: 'note.zone.far', tone: 'wrong' },
+  // Gõ nhịp (DESIGN.md → Rhythm pad: green on time, amber early or late).
+  early: { glyph: '«', wordKey: 'note.tap.early', tone: 'offpitch' },
+  ontime: { glyph: '✓', wordKey: 'note.tap.ontime', tone: 'correct' },
+  late: { glyph: '»', wordKey: 'note.tap.late', tone: 'offpitch' },
 };
 
 /** The octave glyph for an octave below (DESIGN.md: ↑8 / ↓8). */

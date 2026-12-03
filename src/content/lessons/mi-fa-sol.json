@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "slug": "mi-fa-sol",
+  "chapter": "staff",
+  "order": 2,
+  "minutes": 3,
+  "titleKey": "lesson.miFaSol.title",
+  "summaryKey": "lesson.miFaSol.summary",
+  "topics": ["staff.notes", "notes.names"],
+  "practiceSong": "trong-com",
+  "steps": [
+    { "type": "explain", "textKey": "lesson.miFaSol.intro", "notes": [64, 65, 67], "showNames": true },
+    {
+      "type": "choose",
+      "promptKey": "lesson.miFaSol.whichNote.prompt",
+      "notes": [65],
+      "options": [{ "note": 64 }, { "note": 65 }, { "note": 67 }],
+      "answer": 1,
+      "whyKey": "lesson.miFaSol.whichNote.why"
+    },
+    { "type": "play", "promptKey": "lesson.miFaSol.playMi.prompt", "targets": [64], "showNames": true, "fallbackChoices": [64, 65, 67] },
+    {
+      "type": "listen",
+      "promptKey": "lesson.miFaSol.higher.prompt",
+      "sound": [64, 67],
+      "notes": [64, 67],
+      "options": [{ "labelKey": "lesson.miFaSol.higher.up" }, { "labelKey": "lesson.miFaSol.higher.down" }],
+      "answer": 0,
+      "whyKey": "lesson.miFaSol.higher.why"
+    },
+    { "type": "explain", "textKey": "lesson.miFaSol.noNames", "notes": [64, 65, 67], "showNames": false },
+    {
+      "type": "play",
+      "promptKey": "lesson.miFaSol.readAll.prompt",
+      "targets": [64, 65, 67],
+      "showNames": false,
+      "showFingering": false,
+      "fallbackChoices": [64, 65, 67]
+    }
+  ]
+}

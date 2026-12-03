@@ -25,6 +25,11 @@ export type HeldStatus = {
   /** True once nothing has been heard for SILENCE_HINT_MS. */
   silenceHint: boolean;
   result: HeldResult | null;
+  /**
+   * The latest wrong / octave hold on a numeric target (Thổi thử shows ↑8/↓8
+   * or ✕ and lets the learner retry), else null. Kept until the next attempt.
+   */
+  attempt: HeldResult | null;
 };
 
 export type PitchSource = {
@@ -45,12 +50,13 @@ export type HeldSession = {
 };
 
 const sameStatus = (a: HeldStatus | null, b: HeldStatus) =>
-  !!a && a.signal === b.signal && a.note === b.note && a.silenceHint === b.silenceHint && a.result === b.result;
+  !!a && a.signal === b.signal && a.note === b.note && a.silenceHint === b.silenceHint && a.result === b.result && a.attempt === b.attempt;
 
 export function createHeldSession(source: PitchSource, opts: HeldSessionOptions): HeldSession {
   const config: ScoringConfig = { ...DEFAULT_SCORING_CONFIG, ...opts.config };
   let state = initialHeldState();
   let last: HeldStatus | null = null;
+  let attempt: HeldResult | null = null;
   let stopped = false;
   let unsubscribe: (() => void) | null = null;
 
@@ -70,11 +76,13 @@ export function createHeldSession(source: PitchSource, opts: HeldSessionOptions)
       range: opts.range ?? null,
     });
     state = step.state;
+    if (step.attempt) attempt = step.attempt;
     const status: HeldStatus = {
       signal: step.signal,
       note: step.note,
       silenceHint: step.silentMs >= SILENCE_HINT_MS,
       result: step.result,
+      attempt,
     };
     if (step.result) stop();
     if (sameStatus(last, status)) return;
