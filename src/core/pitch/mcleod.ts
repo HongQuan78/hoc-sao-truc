@@ -6,7 +6,9 @@
  * (`acceptHz`), the clarity threshold is applied by `makeFrame` (> 0.9), and the
  * NSDF and peak buffers are preallocated and reused, so the per-sample and
  * per-lag work allocates nothing; each call still returns one small result
- * object.
+ * object. A DC offset is removed first (story 19): with one the
+ * NSDF tends to 1 at every lag, the lobe after lag 0 never ends and no pitch
+ * is found.
  */
 
 export type Detection = {
@@ -23,8 +25,23 @@ const KEY_MAX_K = 0.9;
 /** Below this the window is digital silence; skip the O(N·lag) NSDF. */
 const SILENCE_RMS = 1e-4;
 
+/** A window mean at or above this share of its RMS is treated as a DC offset and removed. */
+const DC_MIN_RATIO = 0.05;
+
 let nsdf = new Float32Array(0);
+let centred = new Float32Array(0);
 const peaks = new Int32Array(512);
+
+/** Subtracts the mean of `buf` from every sample, in place (removes a DC offset). */
+export function removeMean(buf: Float32Array): void {
+  const n = buf.length;
+  if (n === 0) return;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += buf[i];
+  const mean = sum / n;
+  if (mean === 0) return;
+  for (let i = 0; i < n; i++) buf[i] -= mean;
+}
 
 /** Root-mean-square level of `buf`. */
 export function rmsOf(buf: ArrayLike<number>): number {
@@ -34,11 +51,31 @@ export function rmsOf(buf: ArrayLike<number>): number {
 }
 
 /**
- * Finds the fundamental of `buf` between `minHz` and `maxHz`.
- * Returns `hz: null` (clarity 0) when the window is silent or aperiodic.
+ * Finds the fundamental of `input` between `minHz` and `maxHz` on a centred
+ * copy (mean removed, so `rms` is the AC level). Returns `hz: null`
+ * (clarity 0) when the window is silent or aperiodic. `input` is not modified.
+ *
+ * A mean below DC_MIN_RATIO of the window's RMS is left in: it is the tone's
+ * own partial cycle, not a DC offset, and far too small to stop the NSDF from
+ * crossing zero (that needs a DC of about half the tone's amplitude). It
+ * changes `rms` by at most 0.13 %.
  */
-export function detectPitch(buf: ArrayLike<number>, sampleRate: number, minHz: number, maxHz: number): Detection {
-  const n = buf.length;
+export function detectPitch(input: ArrayLike<number>, sampleRate: number, minHz: number, maxHz: number): Detection {
+  const n = input.length;
+  if (centred.length !== n) centred = new Float32Array(n);
+  const buf = centred;
+  let sum = 0;
+  let ss = 0;
+  for (let i = 0; i < n; i++) {
+    const v = input[i];
+    buf[i] = v;
+    sum += v;
+    ss += v * v;
+  }
+  if (n > 0) {
+    const mean = sum / n;
+    if (mean * mean > DC_MIN_RATIO * DC_MIN_RATIO * (ss / n)) removeMean(buf);
+  }
   const rms = rmsOf(buf);
   if (rms < SILENCE_RMS || n < 4) return { hz: null, clarity: 0, rms };
 

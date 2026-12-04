@@ -1,5 +1,5 @@
 import { DEFAULT_PITCH_CONFIG, detectFrame, HOP_SIZE, makeFrame, WINDOW_SIZE, type PitchConfig, type PitchFrame } from './frame';
-import { rmsOf } from './mcleod';
+import { removeMean, rmsOf } from './mcleod';
 import { createMedianFilter } from './median';
 
 export type PitchPipeline = {
@@ -73,6 +73,8 @@ export function createPitchPipeline(
     const tail = windowSize - write;
     win.set(ring.subarray(write), 0);
     win.set(ring.subarray(0, write), tail);
+    // Remove the DC offset so the gate, the detector and the onset tag all see the AC signal.
+    removeMean(win);
 
     const t = (endFrame - windowSize / 2) / sampleRate;
     const rms = rmsOf(win);

@@ -7,9 +7,18 @@ const h = vi.hoisted(() => {
   const listeners = new Set<(f: unknown) => void>();
   return {
     listeners,
+    benchmarkDetector: vi.fn((_opts: { now: () => number; minHz: number }) => ({
+      meanMs: 1.2345,
+      p95Ms: 3.1,
+      maxMs: 4.5,
+      budgetMs: (128 / 48000) * 1000,
+      loadPct: 11.57,
+      ok: false,
+    })),
     engine: {
       state: 'idle',
       lastError: null,
+      config: { a4Hz: 440, gateRms: 0.01, acceptHz: { min: 196, max: 4186 } },
       start: vi.fn(async () => ({ ok: true, value: undefined }) as const),
       resume: vi.fn(async () => ({ ok: true, value: undefined }) as const),
       subscribeState: vi.fn((_fn: (s: string) => void) => () => {}),
@@ -25,6 +34,10 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock('../../app/audio-engine', () => ({ engine: h.engine }));
+vi.mock('../../core/pitch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../core/pitch')>()),
+  benchmarkDetector: h.benchmarkDetector,
+}));
 
 import { DevPitchScreen } from './DevPitchScreen';
 
@@ -92,5 +105,44 @@ describe('DevPitchScreen (#/dev/pitch)', () => {
       expect.objectContaining({ midi: 69, frames: 12, medianCents: 5 }),
     ]);
     expect(screen.getByTestId('dev-pitch-note').textContent).toBe('—');
+  });
+});
+
+describe('DevPitchScreen — performance test (story 19)', () => {
+  it('runs the benchmark after one macrotask with the lowest acceptHz.min and shows the stats and verdict', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      render(<DevPitchScreen />);
+      const button = screen.getByTestId('dev-pitch-bench-run') as HTMLButtonElement;
+      expect(button.textContent).toBe('Chạy đo');
+      expect(screen.queryByTestId('dev-pitch-bench')).toBeNull();
+
+      act(() => fireEvent.click(button));
+      // The busy label paints before the synchronous run.
+      expect(button.disabled).toBe(true);
+      expect(button.textContent).toBe('Đang đo…');
+      expect(h.benchmarkDetector).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(0));
+      expect(h.benchmarkDetector).toHaveBeenCalledOnce();
+      const opts = h.benchmarkDetector.mock.calls[0][0];
+      // The profile range starts at G3 (196 Hz), above the default C3, so C3 is used.
+      expect(opts.minHz).toBeCloseTo(130.81, 2);
+      expect(typeof opts.now()).toBe('number');
+
+      expect(button.disabled).toBe(false);
+      expect(button.textContent).toBe('Chạy đo');
+      const out = screen.getByTestId('dev-pitch-bench');
+      expect(out.dataset).toMatchObject({ meanMs: '1.2345', p95Ms: '3.1', maxMs: '4.5', loadPct: '11.57', ok: 'false' });
+      expect(Number(out.dataset.budgetMs)).toBeCloseTo(2.667, 3);
+      expect(out.textContent).toContain('1.23 ms');
+      expect(out.textContent).toContain('3.10 ms');
+      expect(out.textContent).toContain('2.67 ms');
+      expect(out.textContent).toContain('11.6 %');
+      expect(screen.getByTestId('dev-pitch-bench-verdict').textContent).toBe('Có nguy cơ giật tiếng');
+      expect(translate('en', 'devPitch.bench.verdict.risk')).toBe('Risk of audio glitches');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
