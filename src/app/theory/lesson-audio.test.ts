@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** A fake context clock and voices that record every scheduled note. */
 const h = vi.hoisted(() => ({
-  ctx: { currentTime: 10 },
+  ctx: { currentTime: 10 } as { currentTime: number },
   played: [] as [number, number, number][],
+  built: [] as { ctx: unknown; dispose: () => void }[],
 }));
 
 vi.mock('../audio-engine', () => ({
@@ -14,19 +15,31 @@ vi.mock('../audio-engine', () => ({
 }));
 
 vi.mock('../../adapters/audio/voices', () => ({
-  createVoices: vi.fn(async () => ({
-    ok: true,
-    value: {
-      playNote: (midi: number, at: number, dur: number) => h.played.push([midi, at, dur]),
-      click: vi.fn(),
-      stopAll: vi.fn(),
-    },
-  })),
+  createVoices: vi.fn(async (ctx: unknown) => {
+    const dispose = vi.fn();
+    h.built.push({ ctx, dispose });
+    return {
+      ok: true,
+      value: {
+        playNote: (midi: number, at: number, dur: number) => h.played.push([midi, at, dur]),
+        click: vi.fn(),
+        stopAll: vi.fn(),
+        dispose,
+      },
+    };
+  }),
 }));
 
 import { lessonAudio, scheduleNotes } from './lesson-audio';
 
 describe('lessonAudio.playNotes', () => {
+  // A fresh context per test: lesson-audio rebuilds its voices on it, so no test depends on another.
+  beforeEach(() => {
+    h.ctx = { currentTime: 10 };
+    h.played.length = 0;
+    h.built.length = 0;
+  });
+
   it('schedules timed notes on the voices: rests are silent, legato notes overlap the next slot', async () => {
     const r = await lessonAudio.playNotes([67, null, 67], { beats: [1, 1, 1], bpm: 60, legato: true });
     expect(r.ok).toBe(true);
@@ -39,6 +52,34 @@ describe('lessonAudio.playNotes', () => {
     expect(m1).toBe(67);
     expect(at1).toBeCloseTo(12.15);
     expect(dur1).toBeCloseTo(1.04);
+    lessonAudio.release();
+  });
+
+  it('reuses the voices while the context is the same', async () => {
+    await lessonAudio.playNotes([67]);
+    const before = h.built.length;
+    await lessonAudio.playNotes([67]);
+    expect(h.built).toHaveLength(before);
+    lessonAudio.release();
+  });
+
+  it('a replaced context disposes the old voices, builds new ones on it, and schedules from its clock', async () => {
+    await lessonAudio.playNotes([67]);
+    const old = h.built.at(-1)!;
+    expect(old.ctx).toBe(h.ctx);
+    const next = { currentTime: 50 };
+    h.ctx = next;
+    h.played.length = 0;
+    const r = await lessonAudio.playNotes([67]);
+    expect(r.ok).toBe(true);
+    expect(old.dispose).toHaveBeenCalledOnce();
+    const fresh = h.built.at(-1)!;
+    expect(fresh).not.toBe(old);
+    expect(fresh.ctx).toBe(next);
+    expect(fresh.dispose).not.toHaveBeenCalled();
+    expect(h.played).toHaveLength(1);
+    expect(h.played[0][1]).toBeCloseTo(50.15);
+    expect(lessonAudio.now()).toBe(50);
     lessonAudio.release();
   });
 });

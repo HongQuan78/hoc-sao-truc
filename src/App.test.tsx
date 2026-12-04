@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { App } from './App';
 import { useLibraryStore } from './app/stores/library-store';
 import { useProfileStore } from './app/stores/profile-store';
@@ -17,12 +17,18 @@ afterEach(() => {
   useStorageStore.setState({ db: null, issue: null });
 });
 
+// The cold first import of the lazy Song chunk can outlast findByRole's 1 s under a loaded
+// full-suite run; warm it here so React.lazy resolves from the module cache (story 18).
+beforeAll(async () => {
+  await import('./features/song/SongScreen');
+}, 30_000);
+
 describe('App (composition root)', () => {
   it('a song deep link hides the nav and opens the Song screen (unknown id: not found)', async () => {
     useLibraryStore.setState({ scores: [], starters: {}, loaded: true });
     setHash('#/song/x');
     render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Không tìm thấy bài' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Không tìm thấy bài' }, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryAllByRole('navigation')).toHaveLength(0);
     expect(screen.getByRole('link', { name: 'Quay lại' }).getAttribute('href')).toBe('#/library');
   });
