@@ -124,3 +124,59 @@ test('settings: the sheet labels follow a naming change made in Settings', async
   await expect.poll(async () => (await labels()).some((s) => /^[A-G][♯♭]?\d$/.test(s.trim()))).toBe(true);
   expect((await labels()).some((s) => /^(Đô|Rê|Mi|Fa|Sol|La|Si)$/.test(s.trim()))).toBe(false);
 });
+
+type IdbReq = { result: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null; error: unknown };
+type IdbStore = { get(key: string): IdbReq; put(value: unknown): void };
+type IdbRwTx = { objectStore(name: string): IdbStore; oncomplete: (() => void) | null; onerror: (() => void) | null; error: unknown };
+
+/** Merges `device` into the stored Settings row (a calibrated device), straight in IndexedDB. */
+async function seedDevice(page: Page, device: Record<string, unknown>) {
+  await page.evaluate(
+    (patch) =>
+      new Promise<void>((resolve, reject) => {
+        const open = (globalThis as unknown as { indexedDB: { open(name: string): IdbOpen } }).indexedDB.open('flutepractice');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result as unknown as { transaction(names: string[], mode: 'readwrite'): IdbRwTx; close(): void };
+          const tx = db.transaction(['Settings'], 'readwrite');
+          const store = tx.objectStore('Settings');
+          const req = store.get('settings');
+          req.onsuccess = () => {
+            const row = (req.result ?? { id: 'settings' }) as { device?: Record<string, unknown> };
+            store.put({ ...row, device: { ...(row.device ?? {}), ...patch } });
+          };
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    device,
+  );
+}
+
+test('settings: Độ trễ shows "Tự động", then a calibrated device after a reload, and Đặt lại persists', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await seedProfile(page);
+  await page.goto('/#/settings');
+  const card = page.getByTestId('settings-latency');
+  await expect(card.getByRole('heading', { name: 'Độ trễ' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('settings-latency-mic')).toHaveText(/^Tự động/);
+  await expect(page.getByTestId('settings-latency-tap')).toHaveText('0 ms');
+  await expect(card.getByRole('button', { name: 'Đặt lại' })).toBeDisabled();
+
+  await seedDevice(page, { micOffsetMs: 107, tapOffsetMs: 95 });
+  await page.reload();
+  await expect(page.getByTestId('settings-latency-mic')).toHaveText('107 ms', { timeout: 30_000 });
+  await expect(page.getByTestId('settings-latency-tap')).toHaveText('95 ms');
+
+  await card.getByRole('button', { name: 'Đặt lại' }).click();
+  await expect(page.getByTestId('settings-latency-mic')).toHaveText(/^Tự động/);
+  await page.reload();
+  await expect(page.getByTestId('settings-latency-tap')).toHaveText('0 ms', { timeout: 30_000 });
+  await expect(page.getByTestId('settings-latency-mic')).toHaveText(/^Tự động/);
+  await expect(card.getByRole('button', { name: 'Đặt lại' })).toBeDisabled();
+  expect(errors).toEqual([]);
+});

@@ -34,7 +34,7 @@ import {
 import type { EngineTiming } from '../audio-engine';
 import type { Transport, TransportState } from '../transport';
 import type { PitchSource } from './held-session';
-import { publishResults, type TransportStoreLike } from './publish-results';
+import { markLatencyHintShown, publishResults, type HintFlag, type TransportStoreLike } from './publish-results';
 import type { SaveRun } from './save-run';
 import { INITIAL_PRACTICE_STATE, usePracticeStore, type PracticeState, type RunSnapshot } from './store';
 
@@ -59,6 +59,8 @@ export type TimedSessionDeps = {
   newRunId: () => string;
   saveRun: SaveRun;
   timers: Timers;
+  /** The once-per-device "audio looks late" suggestion flag (story 17). */
+  latencyHint?: HintFlag;
 };
 
 export type TimedSession = { dispose(): void };
@@ -203,7 +205,10 @@ export function createTimedSession(deps: TimedSessionDeps): TimedSession {
 
   function openPending(): void {
     pendingResults = false;
-    if (usePracticeStore.getState().summary) set({ sheetOpen: true });
+    if (usePracticeStore.getState().summary) {
+      set({ sheetOpen: true });
+      markLatencyHintShown(deps.latencyHint);
+    }
   }
 
   /** Pause, stop or seek before the end: the run is discarded (its colouring stays until the next run). */

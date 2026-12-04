@@ -20,6 +20,8 @@ export type DeviceSettings = {
   tapOffsetMs: number;
   /** The Theo nhịp headphone hint has been shown on this device (story 10). */
   headphoneHintSeen: boolean;
+  /** The "audio looks late, calibrate?" Results suggestion has been shown on this device (story 17). */
+  latencyHintSeen: boolean;
 };
 
 export const SETTINGS_ID = 'settings';
@@ -53,7 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
   largeText: false,
   address: 'ban',
   noiseGateRms: 0.01,
-  device: { micOffsetMs: null, tapOffsetMs: 0, headphoneHintSeen: false },
+  device: { micOffsetMs: null, tapOffsetMs: 0, headphoneHintSeen: false, latencyHintSeen: false },
 };
 
 export const validateSettings = validator<Settings>(
@@ -73,6 +75,6 @@ export const validateSettings = validator<Settings>(
     largeText: bool,
     address: oneOf('ban', 'anh', 'chi', 'bac', 'em'),
     noiseGateRms: num,
-    device: shape({ micOffsetMs: nullable(num), tapOffsetMs: num, headphoneHintSeen: bool }),
+    device: shape({ micOffsetMs: nullable(num), tapOffsetMs: num, headphoneHintSeen: bool, latencyHintSeen: bool }),
   }),
 );

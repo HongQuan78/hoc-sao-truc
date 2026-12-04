@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INITIAL_PRACTICE_STATE, usePracticeStore } from '../../app/practice';
+import { INITIAL_CALIBRATION_STATE, useCalibrationStore } from '../../app/practice/latency-calibration';
 import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
@@ -10,6 +11,7 @@ import { useStorageStore } from '../../app/stores/storage-store';
 import { INITIAL_TRANSPORT_STATE, transport, useTransportStore } from '../../app/transport';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { runMetrics } from '../../core/scoring';
+import { looksLate } from '../../core/timing';
 import { ANNOUNCE_EVERY_MS } from './WaitPanel';
 
 /** The engine is mocked at the app boundary: the mic opens (or is denied) on demand, frames are pushed by hand. */
@@ -183,6 +185,25 @@ describe('Song in Theo nhịp (CAP-9)', () => {
     expect(dlg.queryByText('Chế độ Chờ không chấm nhịp')).toBeNull();
   });
 
+  it('a late Theo nhịp run suggests calibrating; "Hiệu chỉnh" closes Results and opens Settings → Độ trễ (story 17)', async () => {
+    useCalibrationStore.setState({ ...INITIAL_CALIBRATION_STATE });
+    window.location.hash = '#/song/starter:trong-com';
+    await openSong();
+    act(() => transport.setMode('tempo'));
+    const metrics = runMetrics(0, [], 100);
+    const summary = { runId: 'r', mode: 'tempo' as const, metrics, bars: [], abSection: null, verdict: null, saveError: null };
+    act(() => usePracticeStore.setState({ sheetOpen: true, summary }));
+    expect(screen.queryByTestId('results-latency-hint')).toBeNull();
+    act(() => usePracticeStore.setState({ sheetOpen: true, summary: { ...summary, latencyHint: true } }));
+    const dlg = within(screen.getByRole('dialog', { name: 'Kết quả' }));
+    expect(dlg.getByText('Có vẻ âm thanh bị trễ. Hiệu chỉnh độ trễ?')).toBeTruthy();
+    await act(async () => fireEvent.click(dlg.getByRole('button', { name: 'Hiệu chỉnh' })));
+    expect(usePracticeStore.getState().sheetOpen).toBe(false);
+    expect(screen.queryByRole('dialog', { name: 'Kết quả' })).toBeNull();
+    expect(window.location.hash).toBe('#/settings');
+    expect(useCalibrationStore.getState().openRequested).toBe(true);
+  });
+
   // The controller is an app singleton: the hint was answered by the test above, so it stays away here.
   it('Space in Theo nhịp goes through the practice controller: the mic opens, then the song plays', async () => {
     await openSong();
@@ -195,6 +216,55 @@ describe('Song in Theo nhịp (CAP-9)', () => {
     expect(h.engine.start).toHaveBeenCalledOnce();
     await waitFor(() => expect(useTransportStore.getState().playing).toBe(true));
     expect(useTransportStore.getState().flute).toBe(true);
+  });
+
+  it('the real latency flag: a late Theo nhịp run writes device.latencyHintSeen; once set, a late run shows no suggestion (story 17)', async () => {
+    // The headphone hint is not under test here.
+    await useSettingsStore.getState().update({ device: { ...DEFAULT_SETTINGS.device, headphoneHintSeen: true } });
+    await openSong();
+    act(() => transport.setMode('tempo'));
+    const clock = { now: 1 };
+    const timing = h.engine.timing;
+    h.engine.timing = () => ({ now: clock.now, inputLatencyS: 0, outputLatencyS: 0, baseLatencyS: 0 });
+    act(() => transport.setTempo(50));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    /** Plays the song 75 ms late (the snapshot's mic offset is 0) until Results open; at 50% every eighth still holds long enough. */
+    const lateRun = () => {
+      for (let i = 0; i < 12_000 && !usePracticeStore.getState().sheetOpen; i++) {
+        clock.now += 0.01;
+        vi.advanceTimersByTime(10);
+        const played = clock.now - 0.075;
+        const n = transport.soundingNote(played);
+        const next = transport.soundingNote(played + 0.03);
+        const midi = n && !(next && next !== n && next.midi === n.midi) ? n.midi : null;
+        for (const fn of [...h.listeners]) fn({ t: clock.now, hz: midi === null ? null : 1, midi, clarity: midi === null ? 0.1 : 0.97, rms: midi === null ? 0.001 : 0.1 });
+      }
+    };
+    try {
+      await act(async () => fireEvent.click(toolbar().getByRole('button', { name: 'Phát' })));
+      act(lateRun);
+      expect(usePracticeStore.getState()).toMatchObject({ sheetOpen: true, summary: { mode: 'tempo', latencyHint: true } });
+      expect(screen.getByTestId('results-latency-hint')).toBeTruthy();
+      vi.useRealTimers();
+      await waitFor(() => expect(useSettingsStore.getState().settings.device.latencyHintSeen).toBe(true));
+      const stored = await useStorageStore.getState().db!.Settings.get('settings');
+      expect(stored?.device.latencyHintSeen).toBe(true);
+
+      // Seen: the same late run again shows no suggestion.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+      const first = usePracticeStore.getState().summary!.runId;
+      await act(async () => fireEvent.click(screen.getByTestId('results-replay')));
+      expect(usePracticeStore.getState().sheetOpen).toBe(false);
+      act(lateRun);
+      expect(usePracticeStore.getState().summary).toMatchObject({ mode: 'tempo' });
+      expect(usePracticeStore.getState().summary!.runId).not.toBe(first);
+      expect(looksLate(Object.values(usePracticeStore.getState().results).map((r) => r.onsetMs))).toBe(true); // just as late
+      expect(usePracticeStore.getState().summary!.latencyHint).toBeUndefined();
+      expect(screen.queryByTestId('results-latency-hint')).toBeNull();
+    } finally {
+      h.engine.timing = timing;
+      vi.useRealTimers();
+    }
   });
 
   it('the live region announces the bar while playing in Theo nhịp, and the summary when the run finishes', async () => {

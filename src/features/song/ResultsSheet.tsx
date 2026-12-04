@@ -10,6 +10,7 @@ import { ErrorNotice } from '../../app/error-boundary';
 import { useT } from '../../app/i18n';
 import { bundledHints } from '../../app/content/hints';
 import { usePracticeStore, waitPractice } from '../../app/practice';
+import { latencyCalibration } from '../../app/practice/latency-calibration';
 import { hrefs } from '../../app/router';
 import { onTimeTopic } from '../../core/hints';
 import type { NoteState } from '../../core/schemas';
@@ -27,6 +28,13 @@ const RING_TONES: { tone: FeedbackTone; states: NoteState[] }[] = [
   { tone: 'wrong', states: ['wrong', 'missed'] },
 ];
 const LEGEND_STATES: NoteState[] = ['correct', 'offpitch', 'octave', 'wrong', 'missed'];
+
+/** "Hiệu chỉnh" (story 17): Results close and Settings opens with the Độ trễ panel open. */
+function calibrate(): void {
+  latencyCalibration.requestOpen();
+  waitPractice.closeResults();
+  window.location.hash = hrefs.settings();
+}
 
 function ScoreRing({ metrics, best }: { metrics: RunMetrics; best: boolean }) {
   const t = useT();
@@ -136,6 +144,15 @@ export function ResultsSheet() {
           )}
         </div>
       </dl>
+
+      {summary.latencyHint && (
+        <div className="row" data-testid="results-latency-hint">
+          <p className="type-body-md">{t('song.results.latencyHint')}</p>
+          <button type="button" className="button button--secondary" onClick={calibrate} data-testid="results-latency-calibrate">
+            {t('song.results.latencyHintAction')}
+          </button>
+        </div>
+      )}
 
       <section className="stack" aria-labelledby="results-bars">
         <h3 id="results-bars" className="type-title">
