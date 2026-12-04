@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "slug": "not-den-not-trang",
+  "chapter": "rhythm",
+  "order": 1,
+  "minutes": 3,
+  "titleKey": "lesson.notDenNotTrang.title",
+  "summaryKey": "lesson.notDenNotTrang.summary",
+  "topics": ["rhythm.values"],
+  "practiceSong": "trong-com",
+  "steps": [
+    { "type": "explain", "textKey": "lesson.notDenNotTrang.intro" },
+    {
+      "type": "listen",
+      "promptKey": "lesson.notDenNotTrang.longer.prompt",
+      "sound": [67, 67],
+      "beats": [1, 2],
+      "bpm": 80,
+      "notes": [67, 67],
+      "options": [{ "labelKey": "lesson.notDenNotTrang.longer.first" }, { "labelKey": "lesson.notDenNotTrang.longer.second" }],
+      "answer": 1,
+      "whyKey": "lesson.notDenNotTrang.longer.why"
+    },
+    { "type": "tap", "promptKey": "lesson.notDenNotTrang.tapQuarters.prompt", "bpm": 72, "beatsPerBar": 4, "bars": 2, "onsets": [0, 1, 2, 3, 4, 5, 6, 7] },
+    { "type": "explain", "textKey": "lesson.notDenNotTrang.mix" },
+    { "type": "tap", "promptKey": "lesson.notDenNotTrang.tapMix.prompt", "bpm": 72, "beatsPerBar": 4, "bars": 2, "onsets": [0, 1, 2, 4, 5, 6] },
+    {
+      "type": "listen",
+      "promptKey": "lesson.notDenNotTrang.pattern.prompt",
+      "sound": [67, 67, 67],
+      "beats": [1, 1, 2],
+      "bpm": 80,
+      "notes": [67, 67, 67],
+      "options": [
+        { "labelKey": "lesson.notDenNotTrang.pattern.qqh" },
+        { "labelKey": "lesson.notDenNotTrang.pattern.hqq" },
+        { "labelKey": "lesson.notDenNotTrang.pattern.qhq" }
+      ],
+      "answer": 0,
+      "whyKey": "lesson.notDenNotTrang.pattern.why"
+    }
+  ]
+}

@@ -49,3 +49,18 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/11-midi-import-experimental.md`
   summary: Engraving quality of MIDI-converted MusicXML — add `<tuplet>` start/stop brackets for triplet groups and split notes along beat/compound-meter boundaries instead of greedy longest-value-first.
   evidence: Unverified (medium if true). `core/midi/musicxml.ts` writes `<time-modification>` without `<tuplet>` and `pieces()` ignores beat position; settle by importing a syncopated and a triplet MIDI and inspecting the OSMD render on the Song screen.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/12-nhac-ly-lesson-player-first-lesson.md`
+  summary: lesson-audio may keep dead voices and an old clock if the engine replaces its AudioContext after the lesson lease is released.
+  evidence: maybe-false (review pass 2, BH2-7); settle by checking whether `engine.startOutput` ever creates a new AudioContext after the first.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/12-nhac-ly-lesson-player-first-lesson.md`
+  summary: `src/App.test.tsx` "a song deep link hides the nav…" times out about 1 in 3 full-suite runs (lazy Song screen still "Đang tải…").
+  evidence: maybe-false whether story 12's larger suite causes it; settle by running the baseline (1bad7f8) suite several times.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/13-remaining-nhac-ly-lessons.md`
+  summary: A sáo trúc teacher reviews all ten Nhạc lý lessons (titles, prose in vi and en, exercise choices, the half-hole and ornament explanations) and the lesson slice in EXPERIENCE.md.
+  evidence: The human chose on 2026-12-03 to ship the lessons as normal content and log the pending review here (EXPERIENCE.md Open Questions: "Who writes and reviews the Nhạc lý lesson content").
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/13-remaining-nhac-ly-lessons.md`
+  summary: Real, licensed recordings of vuốt (slide) and rung (vibrato) for the "Láy, luyến, vuốt, rung" lesson, turning its two description-based choose steps into Nghe & nhận steps.
+  evidence: The human deferred real audio on 2026-12-03 until recordings exist; láy and luyến are synthesised from the flute samples, vuốt and rung are explained in text only.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/15-remaining-settings.md`
+  summary: Large text and the stored theme flash on reload. The first paint uses the default ramp and theme, then switches once IndexedDB hydrates the stored Settings.
+  evidence: medium. `main.tsx` calls `applyTheme` before `bootStorage` resolves, so it sees DEFAULT_SETTINGS, and `applyLargeText` runs in an effect after hydration. The theme half predates story 15. A fix needs a synchronous mirror (e.g. localStorage of theme and largeText read in `index.html`) or a render gate until settings load.

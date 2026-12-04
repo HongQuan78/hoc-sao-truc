@@ -1,12 +1,16 @@
+import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { appError } from '../../core/errors';
 import { acceptRangeFor, DEFAULT_PITCH_CONFIG, midiToHz } from '../../core/pitch';
 import { err, ok } from '../../core/result';
 import { DEFAULT_SETTINGS, type FingeringChart, type InstrumentProfile } from '../../core/schemas';
+import { bootStorage } from '../storage/boot';
 import { useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
+import { useStorageStore } from '../stores/storage-store';
 import { deriveEngineConfig, startConfigBridge } from './config-bridge';
 import { createAudioEngine } from './engine';
+import { engine as appEngine } from './index';
 
 const profile = (id: string, tong: string, a4Hz: number): InstrumentProfile => ({
   id,
@@ -89,5 +93,22 @@ describe('startConfigBridge', () => {
     const stop = startConfigBridge({ configure: (c) => calls.push(c) }, () => ok(chart));
     expect(calls).toEqual([{ a4Hz: 440, gateRms: 0.01, acceptHz: acceptRangeFor(70, 70, 440) }]);
     stop();
+  });
+});
+
+describe('the exported engine and the real settings store', () => {
+  it('follows a non-default Settings.noiseGateRms written through update()', async () => {
+    try {
+      await bootStorage('config-bridge-gate');
+      expect(appEngine.config.gateRms).toBe(DEFAULT_SETTINGS.noiseGateRms);
+      const r = await useSettingsStore.getState().update({ noiseGateRms: 0.02 });
+      expect(r.ok).toBe(true);
+      expect(appEngine.config.gateRms).toBe(0.02);
+      const stored = await useStorageStore.getState().db!.Settings.toArray();
+      expect(stored[0].noiseGateRms).toBe(0.02);
+    } finally {
+      useStorageStore.getState().db?.close();
+      useStorageStore.setState({ db: null });
+    }
   });
 });

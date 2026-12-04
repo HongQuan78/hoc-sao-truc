@@ -74,6 +74,27 @@ describe('ui/Dialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('a backdrop click closes it only with closeOnBackdrop, and a click inside never does', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <Dialog title="t" closeLabel="Đóng" onClose={onClose} testId="d">
+        <p>inside</p>
+      </Dialog>,
+    );
+    fireEvent.click(screen.getByTestId('d-backdrop'));
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(
+      <Dialog title="t" closeLabel="Đóng" onClose={onClose} testId="d" closeOnBackdrop>
+        <p>inside</p>
+      </Dialog>,
+    );
+    fireEvent.click(screen.getByText('inside'));
+    fireEvent.click(screen.getByTestId('d'));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('d-backdrop'));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('the ✕ button closes it', () => {
     const onClose = vi.fn();
     render(

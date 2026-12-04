@@ -6,8 +6,10 @@ export type DialogProps = {
   title: string;
   /** Accessible label of the ✕ button, e.g. t('import.close'). */
   closeLabel: string;
-  /** Esc and the ✕ button call this. A backdrop click does not (it would discard work in progress). */
+  /** Esc and the ✕ button call this. A backdrop click does not (it would discard work in progress) unless `closeOnBackdrop`. */
   onClose: () => void;
+  /** Opt in: a click on the backdrop outside the box also closes it (for read-only popovers such as "Vì sao?"). */
+  closeOnBackdrop?: boolean;
   children: ReactNode;
   /** `sheet` slides up from the bottom (the Results sheet); `dialog` is centred. */
   variant?: 'dialog' | 'sheet';
@@ -25,7 +27,7 @@ const FOCUSABLE =
  * element inside unmounts and focus falls to <body>; on close, focus returns
  * to whatever opened it.
  */
-export function Dialog({ title, closeLabel, onClose, children, variant = 'dialog', testId }: DialogProps) {
+export function Dialog({ title, closeLabel, onClose, children, variant = 'dialog', testId, closeOnBackdrop = false }: DialogProps) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -72,7 +74,17 @@ export function Dialog({ title, closeLabel, onClose, children, variant = 'dialog
   }, []);
 
   return (
-    <div className={variant === 'sheet' ? 'dialog-backdrop dialog-backdrop--sheet' : 'dialog-backdrop'}>
+    <div
+      className={variant === 'sheet' ? 'dialog-backdrop dialog-backdrop--sheet' : 'dialog-backdrop'}
+      onClick={
+        closeOnBackdrop
+          ? (e) => {
+              if (e.target === e.currentTarget) onClose();
+            }
+          : undefined
+      }
+      data-testid={testId ? `${testId}-backdrop` : undefined}
+    >
       <div
         ref={ref}
         className={variant === 'sheet' ? 'dialog dialog--sheet' : 'dialog'}

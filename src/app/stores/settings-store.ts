@@ -22,25 +22,44 @@ export type SettingsState = {
   setActiveProfile: (id: string | null) => Promise<Result<Settings, AppError>>;
 };
 
+/**
+ * Every update() runs after the previous one settles (failed or not), so each
+ * computes its record from the result of the last: concurrent writes from
+ * different controls never drop each other's change.
+ */
+let updates: Promise<unknown> = Promise.resolve();
+
 /** Mirror of the single Settings record. Mutated only through these actions. */
 export const useSettingsStore = create<SettingsState>()((set, get) => ({
   settings: DEFAULT_SETTINGS,
   loaded: false,
   hydrate: (settings) => set({ settings, loaded: true }),
-  update: async (patch) => {
-    const db = useStorageStore.getState().db;
-    if (!db) {
-      recordErrorCode('storage.write');
-      return err(appError('storage.write', 'no database'));
-    }
-    const next: Settings = { ...get().settings, ...patch };
-    const r = await createSettingsRepo(db).put(next);
-    if (!r.ok) {
-      recordErrorCode(r.error.code);
-      return r;
-    }
-    set({ settings: r.value });
-    return r;
+  update: (patch) => {
+    const run = updates.then(() => persist(patch));
+    updates = run;
+    return run;
   },
   setActiveProfile: (id) => get().update({ activeProfileId: id }),
 }));
+
+/** One write of the patched record. A thrown error becomes a Result, so the queue keeps moving. */
+async function persist(patch: SettingsPatch): Promise<Result<Settings, AppError>> {
+  const db = useStorageStore.getState().db;
+  if (!db) {
+    recordErrorCode('storage.write');
+    return err(appError('storage.write', 'no database'));
+  }
+  const next: Settings = { ...useSettingsStore.getState().settings, ...patch };
+  let r: Result<Settings, AppError>;
+  try {
+    r = await createSettingsRepo(db).put(next);
+  } catch (e) {
+    r = err(appError('storage.write', String(e)));
+  }
+  if (!r.ok) {
+    recordErrorCode(r.error.code);
+    return r;
+  }
+  useSettingsStore.setState({ settings: r.value });
+  return r;
+}

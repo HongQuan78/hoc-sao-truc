@@ -1,8 +1,8 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { useSettingsStore } from '../stores/settings-store';
-import { applyTheme, resolveTheme, useDocumentSync } from './theme';
+import { applyLargeText, applyTheme, resolveTheme, useDocumentSync } from './theme';
 
 type Listener = () => void;
 
@@ -27,6 +27,7 @@ function mockMatchMedia(initialDark: boolean) {
 afterEach(() => {
   vi.unstubAllGlobals();
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.text;
 });
 
 describe('theme', () => {
@@ -68,6 +69,26 @@ describe('useDocumentSync', () => {
     const { unmount } = renderHook(() => useDocumentSync());
     expect(document.documentElement.getAttribute('lang')).toBe('en');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    unmount();
+    useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+  });
+});
+
+describe('large text (Chữ lớn)', () => {
+  it('sets and removes data-text="large" on <html>', () => {
+    applyLargeText(true);
+    expect(document.documentElement.getAttribute('data-text')).toBe('large');
+    applyLargeText(false);
+    expect(document.documentElement.hasAttribute('data-text')).toBe(false);
+  });
+
+  it('useDocumentSync follows Settings.largeText', () => {
+    mockMatchMedia(false);
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, largeText: true } });
+    const { unmount } = renderHook(() => useDocumentSync());
+    expect(document.documentElement.dataset.text).toBe('large');
+    act(() => useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, largeText: false } }));
+    expect(document.documentElement.dataset.text).toBeUndefined();
     unmount();
     useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   });

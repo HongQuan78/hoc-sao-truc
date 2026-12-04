@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "slug": "khuong-nhac-khoa-sol",
+  "chapter": "staff",
+  "order": 1,
+  "minutes": 3,
+  "titleKey": "lesson.khuongNhacKhoaSol.title",
+  "summaryKey": "lesson.khuongNhacKhoaSol.summary",
+  "topics": ["staff.basics"],
+  "practiceSong": "trong-com",
+  "steps": [
+    { "type": "explain", "textKey": "lesson.khuongNhacKhoaSol.intro", "notes": [64, 65, 67, 69, 71], "showNames": false },
+    {
+      "type": "choose",
+      "promptKey": "lesson.khuongNhacKhoaSol.lines.prompt",
+      "options": [
+        { "labelKey": "lesson.khuongNhacKhoaSol.lines.four" },
+        { "labelKey": "lesson.khuongNhacKhoaSol.lines.five" },
+        { "labelKey": "lesson.khuongNhacKhoaSol.lines.six" }
+      ],
+      "answer": 1,
+      "whyKey": "lesson.khuongNhacKhoaSol.lines.why"
+    },
+    { "type": "explain", "textKey": "lesson.khuongNhacKhoaSol.clef", "notes": [67, 69, 71], "showNames": true },
+    {
+      "type": "choose",
+      "promptKey": "lesson.khuongNhacKhoaSol.findSol.prompt",
+      "notes": [67],
+      "options": [{ "note": 64 }, { "note": 67 }, { "note": 69 }],
+      "answer": 1,
+      "whyKey": "lesson.khuongNhacKhoaSol.findSol.why"
+    },
+    { "type": "play", "promptKey": "lesson.khuongNhacKhoaSol.playSol.prompt", "targets": [67], "showNames": true, "fallbackChoices": [65, 67, 69] },
+    {
+      "type": "choose",
+      "promptKey": "lesson.khuongNhacKhoaSol.findSi.prompt",
+      "notes": [71],
+      "options": [{ "note": 67 }, { "note": 69 }, { "note": 71 }],
+      "answer": 2,
+      "whyKey": "lesson.khuongNhacKhoaSol.findSi.why"
+    }
+  ]
+}

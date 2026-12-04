@@ -30,10 +30,21 @@ export function applyLanguage(language: Language, root: HTMLElement = document.d
   root.lang = language;
 }
 
-/** Keeps <html data-theme> and <html lang> in sync with Settings. */
+/**
+ * Chữ lớn: `<html data-text="large">` scales the type ramp ×1.25 (base.css),
+ * except display-note. Off removes the attribute.
+ */
+export function applyLargeText(largeText: boolean, root: HTMLElement = document.documentElement): void {
+  if (largeText) root.dataset.text = 'large';
+  else delete root.dataset.text;
+}
+
+/** Keeps <html data-theme>, <html lang> and <html data-text> in sync with Settings. */
 export function useDocumentSync(): void {
   const theme = useSettingsStore((s) => s.settings.theme);
   const language = useSettingsStore((s) => s.settings.language);
+  const largeText = useSettingsStore((s) => s.settings.largeText);
   useEffect(() => applyTheme(theme), [theme]);
   useEffect(() => applyLanguage(language), [language]);
+  useEffect(() => applyLargeText(largeText), [largeText]);
 }

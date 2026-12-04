@@ -1,8 +1,7 @@
-import { useRef, useState } from 'react';
 import { ErrorNotice } from '../../app/error-boundary';
 import { useT } from '../../app/i18n';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import type { AppError } from '../../core/errors';
+import { useSettingsWriter } from '../../app/stores/use-settings-writer';
 import type { NamingSettings } from '../../core/schemas';
 
 /** A change computed from the naming settings current when the write runs (so queued taps compose). */
@@ -22,21 +21,11 @@ const STYLES: readonly { value: NamingSettings['style']; key: string }[] = [
 export function NamingControls() {
   const t = useT();
   const naming = useSettingsStore((s) => s.settings.naming);
-  const [error, setError] = useState<AppError | null>(null);
+  const { write: writeSettings, error } = useSettingsWriter();
 
   /** Writes run one after another: each starts from the result of the previous one. */
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-
-  const write = (change: NamingChange) => {
-    setError(null);
-    const next = queue.current.then(async () => {
-      const current = useSettingsStore.getState().settings.naming;
-      const r = await useSettingsStore.getState().update({ naming: { ...current, ...change(current) } });
-      if (!r.ok) setError(r.error);
-    });
-    queue.current = next;
-    return next;
-  };
+  const write = (change: NamingChange) =>
+    writeSettings(({ naming: current }) => ({ naming: { ...current, ...change(current) } }));
 
   return (
     <div className="stack naming-controls">

@@ -5,8 +5,9 @@ import { waitPractice } from '../../app/practice';
 import { hrefs } from '../../app/router';
 import { useSheetCursor, useSheetFeedback, useSheetView, type FeedbackStyler } from '../../app/sheet';
 import { transport } from '../../app/transport';
-import type { Score } from '../../core/schemas';
+import type { NoteKey, Score } from '../../core/schemas';
 import { feedbackStyleOf } from '../../ui';
+import { hasHint } from './has-hint';
 
 /** Glyph and tone per note state, from the one mapping (AD-6). */
 const styleOf: FeedbackStyler = (state, octaveDir) => feedbackStyleOf(state, octaveDir);
@@ -15,9 +16,11 @@ const styleOf: FeedbackStyler = (state, octaveDir) => feedbackStyleOf(state, oct
  * DESIGN.md → sheet-canvas: the staff on a raised card, labels as lyrics
  * under the melody, the bamboo play cursor and current-bar wash on top, and
  * in Chờ the feedback colouring, glyph badges and per-bar "Thử chậm hơn?"
- * chips. Tapping a note moves the cursor there (EXPERIENCE.md → Sheet canvas).
+ * chips. Tapping a note moves the cursor there (EXPERIENCE.md → Sheet canvas),
+ * except a non-green recorded note: that opens its "Vì sao?" hint
+ * (`onHint`) and the cursor stays (story 14).
  */
-export function SheetCanvas({ score }: { score: Score }) {
+export function SheetCanvas({ score, onHint }: { score: Score; onHint?: (key: NoteKey) => void }) {
   const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -30,7 +33,9 @@ export function SheetCanvas({ score }: { score: Score }) {
 
   const onTap = (e: MouseEvent<HTMLDivElement>) => {
     const key = keyAtPoint(e.clientX, e.clientY);
-    if (key) transport.seek(key);
+    if (!key) return;
+    if (onHint && hasHint(key)) onHint(key);
+    else transport.seek(key);
   };
 
   return (

@@ -23,6 +23,26 @@ const voiced = (t: number, midi: number): PitchFrame => ({ t, hz: 1, midi, clari
 const quiet = (t: number, rms = 0.001, clarity = 0.2): PitchFrame => ({ t, hz: null, midi: null, clarity, rms });
 
 describe('createHeldSession (AD-14)', () => {
+  it('carries the latest octave / wrong attempt in the status and keeps listening (Thổi thử)', () => {
+    const { source, listeners, emit } = fakeSource();
+    const seen: HeldStatus[] = [];
+    createHeldSession(source, { target: 76, onStatus: (s) => seen.push(s) });
+    let t = 0;
+    for (let i = 0; i < 40; i++) emit(voiced((t += 0.01), 88));
+    const octave = seen.at(-1)!;
+    expect(octave.signal).toBe('octave');
+    expect(octave.attempt?.evaluation).toMatchObject({ state: 'octave', octaveDir: 1 });
+    expect(octave.result).toBeNull();
+    for (let i = 0; i < 20; i++) emit(quiet((t += 0.01)));
+    expect(seen.at(-1)!.attempt).toBe(octave.attempt);
+    for (let i = 0; i < 40; i++) emit(voiced((t += 0.01), 77));
+    expect(seen.at(-1)!.attempt?.evaluation.state).toBe('wrong');
+    expect(listeners.size).toBe(1);
+    for (let i = 0; i < 40; i++) emit(voiced((t += 0.01), 76));
+    expect(seen.at(-1)!.result?.evaluation.state).toBe('correct');
+    expect(listeners.size).toBe(0);
+  });
+
   it('reports only status changes, resolves, then unsubscribes', () => {
     const { source, listeners, emit } = fakeSource();
     const seen: HeldStatus[] = [];

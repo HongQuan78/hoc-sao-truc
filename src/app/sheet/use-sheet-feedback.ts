@@ -40,15 +40,33 @@ type Mark = { state: NoteState; octaveDir?: 1 | -1 };
 const octaveDirOf = (r: NoteResult): 1 | -1 | undefined =>
   r.state === 'octave' && r.measuredMidi !== null ? (r.measuredMidi > r.expectedMidi ? 1 : -1) : undefined;
 
-/** Passless key → what to show: first attempts in play order (a later pass wins its drawn note), then the live attempt. */
-function marksOf(p: PracticeState): Map<string, Mark> {
-  const marks = new Map<string, Mark>();
-  const passless = (k: NoteKey) => k.split(':').slice(0, 2).join(':');
+/** The drawn note a key belongs to (`measureIndex:beatInMeasure`, the pass dropped). */
+const passless = (k: NoteKey) => k.split(':').slice(0, 2).join(':');
+
+/** Passless key → the recorded result drawn there: first attempts in play order, a later pass winning its drawn note. */
+function drawnResults(p: Pick<PracticeState, 'results' | 'noteKeys'>): Map<string, NoteResult> {
+  const out = new Map<string, NoteResult>();
   const keys = p.noteKeys.length > 0 ? p.noteKeys : Object.keys(p.results);
   for (const k of keys) {
     const r = p.results[k];
-    if (r) marks.set(passless(k), { state: r.state, octaveDir: octaveDirOf(r) });
+    if (r) out.set(passless(k), r);
   }
+  return out;
+}
+
+/**
+ * The recorded result the drawing shows for a note key (any pass; the same
+ * rule as the colouring), or null when the note has none. The live, not yet
+ * recorded attempt is never returned.
+ */
+export function resultAt(p: Pick<PracticeState, 'results' | 'noteKeys'>, key: NoteKey): NoteResult | null {
+  return drawnResults(p).get(passless(key)) ?? null;
+}
+
+/** Passless key → what to show: the recorded results, then the live attempt. */
+function marksOf(p: PracticeState): Map<string, Mark> {
+  const marks = new Map<string, Mark>();
+  for (const [k, r] of drawnResults(p)) marks.set(k, { state: r.state, octaveDir: octaveDirOf(r) });
   if (p.live) marks.set(passless(p.live.noteKey), { state: p.live.evaluation.state, octaveDir: p.live.evaluation.octaveDir });
   return marks;
 }
