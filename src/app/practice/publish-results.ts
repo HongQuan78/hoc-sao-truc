@@ -6,6 +6,7 @@
  */
 import type { ExpectedNote, NoteResult } from '../../core/schemas';
 import { mostMissedBars, type RunMetrics } from '../../core/scoring';
+import { looksLate } from '../../core/timing';
 import type { TransportState } from '../transport';
 import type { SaveRun } from './save-run';
 import { usePracticeStore, type PracticeState, type RunSnapshot, type RunSummary } from './store';
@@ -15,6 +16,30 @@ export type TransportStoreLike = {
   getState(): TransportState;
   subscribe(fn: (state: TransportState, prev: TransportState) => void): () => void;
 };
+
+/** A once-per-device hint flag in `Settings.device` (headphone hint, latency hint). */
+export type HintFlag = { seen(): boolean; markSeen(): void };
+
+export type PublishDeps = {
+  transportStore: TransportStoreLike;
+  saveRun: SaveRun;
+  /** `Settings.device.latencyHintSeen`: written when the suggestion is shown (story 17). */
+  latencyHint?: HintFlag;
+};
+
+/**
+ * A finished Theo nhịp pass looks consistently late (core/timing.looksLate)
+ * and the suggestion was never shown on this device.
+ */
+export function wantsLatencyHint(flag: HintFlag | undefined, snapshot: RunSnapshot, rows: readonly NoteResult[]): boolean {
+  return snapshot.mode === 'tempo' && !!flag && !flag.seen() && looksLate(rows.map((r) => r.onsetMs));
+}
+
+/** The Results sheet is now showing `summary`: a latency suggestion in it is marked seen, once. */
+export function markLatencyHintShown(flag: HintFlag | undefined): void {
+  const summary = usePracticeStore.getState().summary;
+  if (summary?.latencyHint && flag && !flag.seen()) flag.markSeen();
+}
 
 export type FinishedPass = {
   runId: string;
@@ -26,7 +51,7 @@ export type FinishedPass = {
 
 const set = (patch: Partial<PracticeState>) => usePracticeStore.setState(patch);
 
-export function publishResults(deps: { transportStore: TransportStoreLike; saveRun: SaveRun }, pass: FinishedPass, open: boolean): void {
+export function publishResults(deps: PublishDeps, pass: FinishedPass, open: boolean): void {
   const { runId, notes, rows, metrics, snapshot } = pass;
   const scoreId = deps.transportStore.getState().scoreId;
   const summary: RunSummary = {
@@ -38,7 +63,10 @@ export function publishResults(deps: { transportStore: TransportStoreLike; saveR
     verdict: null,
     saveError: null,
   };
+  if (wantsLatencyHint(deps.latencyHint, snapshot, rows)) summary.latencyHint = true;
   set(open ? { summary, sheetOpen: true } : { summary });
+  // Shown now; a loop pass's Results open later (on stop), and are marked then.
+  if (open) markLatencyHintShown(deps.latencyHint);
   if (!scoreId) return;
   void deps.saveRun({ runId, scoreId, notes, rows, snapshot, metrics }).then((outcome) => {
     const state = usePracticeStore.getState();

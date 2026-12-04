@@ -163,3 +163,5 @@ export function songEndBeat(bars: readonly BarLike[], notes: readonly { startBea
   const notesEnd = notes.reduce((m, n) => Math.max(m, n.startBeat + n.durationBeat), 0);
   return Math.max(barsEnd, notesEnd);
 }
+
+export * from './latency';

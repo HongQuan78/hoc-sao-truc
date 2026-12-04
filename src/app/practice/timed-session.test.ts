@@ -42,7 +42,7 @@ const faithful: Player = {
   play: (_t, n, beat) => (n && beat !== null && beat < n.startBeat + 0.85 * n.durationBeat ? n.midi : null),
 };
 
-function harness(opts: { denied?: boolean; hintSeen?: boolean } = {}) {
+function harness(opts: { denied?: boolean; hintSeen?: boolean; latencyHintSeen?: boolean } = {}) {
   const listeners = new Set<(f: PitchFrame) => void>();
   let micState: EngineState = 'idle';
   const mic: PracticeMic = {
@@ -106,6 +106,8 @@ function harness(opts: { denied?: boolean; hintSeen?: boolean } = {}) {
   });
   const saveRun = vi.fn<SaveRun>(async () => ({ verdict: { kind: 'first' }, saved: true, error: null }));
   const hint = { seen: vi.fn(() => opts.hintSeen ?? true), markSeen: vi.fn() };
+  const lateFlag = { value: opts.latencyHintSeen ?? true };
+  const latencyHint = { seen: vi.fn(() => lateFlag.value), markSeen: vi.fn(() => void (lateFlag.value = true)) };
   const practice: WaitPractice = createWaitPractice({
     mic,
     transport,
@@ -114,6 +116,7 @@ function harness(opts: { denied?: boolean; hintSeen?: boolean } = {}) {
     newRunId: () => `run-${++runs}`,
     saveRun,
     headphoneHint: hint,
+    latencyHint,
     timers: {
       set: (fn, ms) => {
         const id = nextId++;
@@ -154,7 +157,7 @@ function harness(opts: { denied?: boolean; hintSeen?: boolean } = {}) {
       }
     }
   };
-  return { transport, practice, mic, listeners, snapshot, saveRun, hint, run, clock, voices, timers, offset };
+  return { transport, practice, mic, listeners, snapshot, saveRun, hint, latencyHint, run, clock, voices, timers, offset };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -227,6 +230,43 @@ describe('Theo nhịp session (CAP-9)', () => {
     const saved = h.saveRun.mock.calls[0][0];
     expect(saved.rows.filter((r) => r.state === 'correct').length).toBeGreaterThanOrEqual(7);
     expect(saved.metrics.pctOnTime).toBe(0);
+  });
+
+  it('a consistently late run (+120 ms) suggests calibrating once per device (story 17)', async () => {
+    const h = make({ latencyHintSeen: false });
+    await playing(h);
+    h.run(12, faithful, 120);
+    const rows = h.saveRun.mock.calls[0][0].rows;
+    expect(rows.filter((r) => r.onsetMs !== null).length).toBeGreaterThanOrEqual(8);
+    expect(pStore()).toMatchObject({ sheetOpen: true, summary: { mode: 'tempo', latencyHint: true } });
+    expect(h.latencyHint.markSeen).toHaveBeenCalledOnce();
+    // Seen: the same late run again shows no suggestion.
+    h.practice.replayAll();
+    await flush();
+    h.run(12, faithful, 120);
+    expect(h.saveRun).toHaveBeenCalledTimes(2);
+    expect(pStore().summary?.latencyHint).toBeUndefined();
+    expect(h.latencyHint.markSeen).toHaveBeenCalledOnce();
+  });
+
+  it('an on-time run never suggests calibrating', async () => {
+    const h = make({ latencyHintSeen: false });
+    await playing(h);
+    h.run(12);
+    expect(pStore().summary?.latencyHint).toBeUndefined();
+    expect(h.latencyHint.markSeen).not.toHaveBeenCalled();
+  });
+
+  it('a late loop pass: the suggestion is marked seen only when a stop opens its Results', async () => {
+    const h = make({ latencyHintSeen: false });
+    await playing(h, { startMeasure: 0, endMeasure: 1 });
+    h.run(2 + 4 + 0.3, faithful, 120); // count-in, one full pass, into the next
+    expect(h.saveRun).toHaveBeenCalledTimes(1);
+    expect(pStore()).toMatchObject({ sheetOpen: false, summary: { latencyHint: true } });
+    expect(h.latencyHint.markSeen).not.toHaveBeenCalled();
+    h.transport.stop();
+    expect(pStore().sheetOpen).toBe(true);
+    expect(h.latencyHint.markSeen).toHaveBeenCalledOnce();
   });
 
   it('the drain: when no frame passes the last note after the end, micOffsetMs + 250 ms later the rest is graded', async () => {

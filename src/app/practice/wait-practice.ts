@@ -17,6 +17,7 @@ import type { Result } from '../../core/result';
 import type { BarKey, MissedBar } from '../../core/scoring';
 import type { AudioEngine } from '../audio-engine';
 import type { Transport } from '../transport';
+import type { HintFlag } from './publish-results';
 import { usePracticeStore } from './store';
 import { createTimedSession, type Timers } from './timed-session';
 import { createWaitSession, type TransportStoreLike, type WaitSessionDeps } from './wait-session';
@@ -28,7 +29,7 @@ export type PracticeMic = Pick<AudioEngine, 'start' | 'resume' | 'state' | 'last
 export const CHIP_TEMPO_STEP = 20;
 
 /** The once-per-device headphone hint flag (`Settings.device.headphoneHintSeen`). */
-export type HeadphoneHintFlag = { seen(): boolean; markSeen(): void };
+export type HeadphoneHintFlag = HintFlag;
 
 export type WaitPracticeDeps = Omit<WaitSessionDeps, 'source' | 'transport'> & {
   mic: PracticeMic;
@@ -39,6 +40,8 @@ export type WaitPracticeDeps = Omit<WaitSessionDeps, 'source' | 'transport'> & {
   transportStore: TransportStoreLike;
   timers?: Timers;
   headphoneHint?: HeadphoneHintFlag;
+  /** The once-per-device "audio looks late" Results suggestion (`Settings.device.latencyHintSeen`, story 17). */
+  latencyHint?: HintFlag;
 };
 
 /** The headphone hint's two answers. */

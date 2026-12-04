@@ -23,7 +23,7 @@ export { INITIAL_PRACTICE_STATE, usePracticeStore, type ChipBar, type PracticeRu
 export { abSectionOf, createRunSaver, sessionOf, type FinishedRun, type RunSaverDeps, type SaveOutcome, type SaveRun } from './save-run';
 export { createWaitSession, type WaitSession, type WaitSessionDeps } from './wait-session';
 export { createTimedSession, DRAIN_EXTRA_MS, micOffsetOf, type TimedSession, type TimedSessionDeps, type Timers } from './timed-session';
-export { publishResults, type TransportStoreLike } from './publish-results';
+export { publishResults, wantsLatencyHint, type HintFlag, type PublishDeps, type TransportStoreLike } from './publish-results';
 export { buildSnapshot, type SnapshotInput } from './snapshot';
 export { CHIP_TEMPO_STEP, createWaitPractice, type HeadphoneChoice, type HeadphoneHintFlag, type PracticeMic, type WaitPractice } from './wait-practice';
 
@@ -72,6 +72,13 @@ export const waitPractice: WaitPractice = createWaitPractice({
     markSeen: () => {
       const { settings, update } = useSettingsStore.getState();
       void update({ device: { ...settings.device, headphoneHintSeen: true } });
+    },
+  },
+  latencyHint: {
+    seen: () => useSettingsStore.getState().settings.device.latencyHintSeen,
+    markSeen: () => {
+      const { settings, update } = useSettingsStore.getState();
+      void update({ device: { ...settings.device, latencyHintSeen: true } });
     },
   },
 });

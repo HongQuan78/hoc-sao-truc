@@ -67,3 +67,9 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/16-end-to-end-success-signal-check.md`
   summary: JSON export and import of the library (imported songs) and practice history, as a backup and a way to move data between browsers or devices.
   evidence: The human kept it out of the MVP on 2026-12-04 ("do your best"). Target platforms are desktop and Android Chrome, which evict IndexedDB only under storage pressure, and the app already requests persistent storage. Revisit if iOS/Safari becomes a target (7-day eviction for non-installed sites) or when accounts and sync are planned.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/17-latency-calibration.md`
+  summary: Test the Độ trễ card's "Tự động ({n} ms)" text (`defaultMicOffsetMs`, outputLatency + baseLatency rounded) with known engine timing, or tighten the e2e regex.
+  evidence: medium (review pass 1, verification-gap). jsdom has no engine timing, so only bare "Tự động" is asserted; the e2e check accepts any suffix.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/17-latency-calibration.md`
+  summary: Check whether a calibration started from Settings gets the mic track's latency in `inputLatencyS`, or only baseLatency because the mic is not open.
+  evidence: maybe-false, medium if true. `engine.ts` adds `track.getSettings().latency` only when a track exists. Settle at the real-device calibration by logging `engine.timing()` during a Settings run with and without the mic opened first.

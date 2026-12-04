@@ -41,6 +41,8 @@ export type RunSummary = {
   verdict: Verdict | null;
   /** Saving failed: Results still show, with an ErrorNotice. */
   saveError: AppError | null;
+  /** A Theo nhịp run that looks consistently late, first time on this device: Results suggest calibrating (story 17). */
+  latencyHint?: boolean;
 };
 
 /** A bar showing the "Thử chậm hơn?" chip. */

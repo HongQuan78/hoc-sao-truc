@@ -1,13 +1,30 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearErrorCodes, recentErrorCodes } from '../../app/error-boundary/diagnostics';
+import { INITIAL_CALIBRATION_STATE, latencyCalibration, useCalibrationStore } from '../../app/practice/latency-calibration';
+import { buildSnapshot } from '../../app/practice/snapshot';
 import { bootStorage } from '../../app/storage/boot';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
 import { useStorageStore } from '../../app/stores/storage-store';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { SettingsScreen } from './SettingsScreen';
+
+/** Lesson audio is faked: a hand-moved clock and a click scheduler that only reports its first counted click. */
+const la = vi.hoisted(() => {
+  const state = { clock: 50, stop: (() => {}) as () => void, release: (() => {}) as () => void };
+  return {
+    state,
+    lessonAudio: {
+      startPattern: async () => ({ t0: state.clock + 2.4, stop: () => state.stop() }),
+      now: () => state.clock,
+      release: () => state.release(),
+      playNotes: async () => ({ ok: true, value: undefined }),
+    },
+  };
+});
+vi.mock('../../app/theory/lesson-audio', () => ({ lessonAudio: la.lessonAudio }));
 
 let counter = 0;
 
@@ -249,5 +266,158 @@ describe('Settings → remaining cards (CAP-13)', () => {
     await settle(() => expect(useSettingsStore.getState().settings.naming.style).toBe('letter'));
     expect(useSettingsStore.getState().settings).toMatchObject({ largeText: true, noiseGateRms: 0.02 });
     expect(await storedSettings()).toMatchObject({ largeText: true, noiseGateRms: 0.02, naming: { style: 'letter' } });
+  });
+});
+
+describe('Settings → Độ trễ (story 17)', () => {
+  const lat = () => within(card('settings-latency'));
+
+  beforeEach(() => {
+    useCalibrationStore.setState({ ...INITIAL_CALIBRATION_STATE });
+    la.state.clock = 50;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Starts a run from the open panel, taps at `lagsMs` after each counted click, then runs the clock past the end. */
+  async function tapAlong(lagsMs: readonly number[]) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await act(async () => fireEvent.click(lat().getByRole('button', { name: 'Bắt đầu' })));
+    const t0 = la.state.clock + 2.4;
+    const pad = lat().getByTestId('settings-latency-pad');
+    expect(document.activeElement).toBe(pad);
+    lagsMs.forEach((lag, k) => {
+      la.state.clock = t0 + k * 0.6 + lag / 1000;
+      act(() => {
+        if (k % 2 === 0) fireEvent.pointerDown(pad);
+        else fireEvent.keyDown(pad, { key: ' ', code: 'Space' });
+      });
+    });
+    expect(lat().getByTestId('settings-latency-count').textContent).toBe(`${lagsMs.length}/8`);
+    la.state.clock = t0 + 7 * 0.6 + 0.25;
+    await act(async () => vi.advanceTimersByTime(10_000));
+    vi.useRealTimers();
+  }
+
+  it('shows "Tự động" and 0 ms; Đặt lại is disabled at the defaults', () => {
+    render(<SettingsScreen />);
+    expect(lat().getByRole('heading', { name: 'Độ trễ' })).toBeTruthy();
+    expect(lat().getByTestId('settings-latency-mic').textContent).toBe('Tự động');
+    expect(lat().getByTestId('settings-latency-tap').textContent).toBe('0 ms');
+    expect(lat().getByRole('button', { name: 'Đặt lại' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('a steady tap-along stores both offsets, shows them, and the next Theo nhịp snapshot uses them', async () => {
+    render(<SettingsScreen />);
+    fireEvent.click(lat().getByRole('button', { name: 'Hiệu chỉnh' }));
+    await tapAlong([80, 85, 90, 95, 95, 100, 105, 110]);
+    await settle(() => expect(lat().getByTestId('settings-latency-result').textContent).toBe('Đã lưu: micro 95 ms, gõ 95 ms.'));
+    expect(lat().getByTestId('settings-latency-mic').textContent).toBe('95 ms');
+    expect(lat().getByTestId('settings-latency-tap').textContent).toBe('95 ms');
+    expect((await storedSettings()).device).toMatchObject({ micOffsetMs: 95, tapOffsetMs: 95 });
+    const snap = buildSnapshot({
+      transport: { mode: 'tempo', scoreId: null, tempoPct: 100, bars: [], loop: null },
+      scores: [],
+      settings: useSettingsStore.getState().settings,
+      profiles: [],
+      timing: { outputLatencyS: 0.04, baseLatencyS: 0.01 },
+    });
+    expect(snap.offsets).toEqual({ micOffsetMs: 95, tapOffsetMs: 95 });
+  });
+
+  it('uneven taps ask to try again and write nothing', async () => {
+    render(<SettingsScreen />);
+    fireEvent.click(lat().getByRole('button', { name: 'Hiệu chỉnh' }));
+    await tapAlong([20, 30, 40, 50, 60, 70, 80, 85]);
+    expect(lat().getByTestId('settings-latency-retry').getAttribute('data-reason')).toBe('uneven');
+    expect(lat().getByTestId('settings-latency-retry').textContent).toContain('chưa đều');
+    expect(lat().getByRole('button', { name: 'Thử lại' })).toBeTruthy();
+    expect((await storedSettings())?.device.micOffsetMs ?? null).toBeNull();
+    expect(useSettingsStore.getState().settings.device).toMatchObject({ micOffsetMs: null, tapOffsetMs: 0 });
+  });
+
+  it('too few taps ask to try again', async () => {
+    render(<SettingsScreen />);
+    fireEvent.click(lat().getByRole('button', { name: 'Hiệu chỉnh' }));
+    await tapAlong([90, 90, 90, 90, 90]);
+    expect(lat().getByTestId('settings-latency-retry').getAttribute('data-reason')).toBe('tooFew');
+  });
+
+  it('Huỷ stops the run and writes nothing', async () => {
+    const stop = vi.fn();
+    la.state.stop = stop;
+    render(<SettingsScreen />);
+    fireEvent.click(lat().getByRole('button', { name: 'Hiệu chỉnh' }));
+    await act(async () => fireEvent.click(lat().getByRole('button', { name: 'Bắt đầu' })));
+    act(() => fireEvent.click(lat().getByRole('button', { name: 'Huỷ' })));
+    expect(stop).toHaveBeenCalled();
+    expect(lat().queryByTestId('settings-latency-pad')).toBeNull();
+    expect(useCalibrationStore.getState().phase).toEqual({ kind: 'idle' });
+    la.state.stop = () => {};
+  });
+
+  it('leaving Settings mid-run stops the clicks, releases audio and writes nothing', async () => {
+    await useSettingsStore.getState().update({ device: { ...DEFAULT_SETTINGS.device, micOffsetMs: 107, tapOffsetMs: 95 } });
+    const stop = vi.fn();
+    const release = vi.fn();
+    la.state.stop = stop;
+    la.state.release = release;
+    try {
+      const view = render(<SettingsScreen />);
+      fireEvent.click(lat().getByRole('button', { name: 'Hiệu chỉnh' }));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await act(async () => fireEvent.click(lat().getByRole('button', { name: 'Bắt đầu' })));
+      const t0 = la.state.clock + 2.4;
+      const pad = lat().getByTestId('settings-latency-pad');
+      for (let k = 0; k < 7; k++) {
+        la.state.clock = t0 + k * 0.6 + 0.09;
+        act(() => fireEvent.pointerDown(pad));
+      }
+      view.unmount();
+      expect(stop).toHaveBeenCalled();
+      expect(release).toHaveBeenCalled();
+      la.state.clock = t0 + 7 * 0.6 + 1;
+      await act(async () => vi.advanceTimersByTime(10_000));
+      vi.useRealTimers();
+      expect(useCalibrationStore.getState().phase).toEqual({ kind: 'idle' });
+      expect(useSettingsStore.getState().settings.device).toMatchObject({ micOffsetMs: 107, tapOffsetMs: 95 });
+      expect((await storedSettings()).device).toMatchObject({ micOffsetMs: 107, tapOffsetMs: 95 });
+    } finally {
+      la.state.stop = () => {};
+      la.state.release = () => {};
+    }
+  });
+
+  it('Đặt lại returns to "Tự động" and 0 ms, and persists', async () => {
+    await useSettingsStore.getState().update({ device: { ...DEFAULT_SETTINGS.device, micOffsetMs: 107, tapOffsetMs: 95 } });
+    render(<SettingsScreen />);
+    expect(lat().getByTestId('settings-latency-mic').textContent).toBe('107 ms');
+    expect(lat().getByTestId('settings-latency-tap').textContent).toBe('95 ms');
+    await act(async () => fireEvent.click(lat().getByRole('button', { name: 'Đặt lại' })));
+    await settle(() => expect(lat().getByTestId('settings-latency-mic').textContent).toBe('Tự động'));
+    expect(lat().getByTestId('settings-latency-tap').textContent).toBe('0 ms');
+    expect(lat().getByRole('button', { name: 'Đặt lại' }).hasAttribute('disabled')).toBe(true);
+    expect((await storedSettings()).device).toMatchObject({ micOffsetMs: null, tapOffsetMs: 0 });
+  });
+
+  it('a failed Đặt lại shows the error on the card and keeps the offsets', async () => {
+    await useSettingsStore.getState().update({ device: { ...DEFAULT_SETTINGS.device, micOffsetMs: 107, tapOffsetMs: 95 } });
+    render(<SettingsScreen />);
+    useStorageStore.getState().db!.close();
+    await act(async () => fireEvent.click(lat().getByRole('button', { name: 'Đặt lại' })));
+    await settle(() => expect(lat().getByRole('alert')).toBeTruthy());
+    expect(lat().getByTestId('settings-latency-mic').textContent).toBe('107 ms');
+  });
+
+  it('arriving from Results ("Hiệu chỉnh"): the panel is open and the card scrolled into view', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    latencyCalibration.requestOpen();
+    render(<SettingsScreen />);
+    expect(lat().getByTestId('settings-latency-panel')).toBeTruthy();
+    expect(lat().getByRole('button', { name: 'Bắt đầu' })).toBeTruthy();
+    expect(scroll).toHaveBeenCalled();
+    expect(useCalibrationStore.getState().openRequested).toBe(false);
   });
 });
