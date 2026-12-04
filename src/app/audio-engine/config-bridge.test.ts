@@ -112,3 +112,28 @@ describe('the exported engine and the real settings store', () => {
     }
   });
 });
+
+describe('a gate stored before boot (story 19)', () => {
+  it('a stored Settings.noiseGateRms of 0.04 reaches the exported engine on the next boot', async () => {
+    const dbName = 'config-bridge-gate-at-boot';
+    try {
+      // Session 1: store the gate, then close the database.
+      await bootStorage(dbName);
+      expect((await useSettingsStore.getState().update({ noiseGateRms: 0.04 })).ok).toBe(true);
+      useStorageStore.getState().db?.close();
+      useStorageStore.setState({ db: null });
+
+      // A fresh page: in-memory settings are back to the defaults.
+      useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+      expect(appEngine.config.gateRms).toBe(DEFAULT_SETTINGS.noiseGateRms);
+
+      // Session 2: boot reads the stored row.
+      await bootStorage(dbName);
+      expect(useSettingsStore.getState().settings.noiseGateRms).toBe(0.04);
+      expect(appEngine.config.gateRms).toBe(0.04);
+    } finally {
+      useStorageStore.getState().db?.close();
+      useStorageStore.setState({ db: null });
+    }
+  });
+});

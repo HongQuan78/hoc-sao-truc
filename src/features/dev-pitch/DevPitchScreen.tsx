@@ -10,7 +10,14 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { engine } from '../../app/audio-engine';
 import { useT } from '../../app/i18n';
 import type { AppError } from '../../core/errors';
-import { centsOf, notePartsOf, type PitchFrame } from '../../core/pitch';
+import {
+  benchmarkDetector,
+  centsOf,
+  DEFAULT_PITCH_CONFIG,
+  notePartsOf,
+  type BenchmarkResult,
+  type PitchFrame,
+} from '../../core/pitch';
 import { Placeholder } from '../../ui';
 
 const NOTE_KEYS = ['C', 'Csharp', 'D', 'Dsharp', 'E', 'F', 'Fsharp', 'G', 'Gsharp', 'A', 'Asharp', 'B'] as const;
@@ -39,6 +46,8 @@ export function DevPitchScreen() {
   const t = useT();
   const state = useSyncExternalStore(engine.subscribeState, () => engine.state);
   const [error, setError] = useState<AppError | null>(engine.lastError);
+  const [bench, setBench] = useState<BenchmarkResult | null>(null);
+  const [benchRunning, setBenchRunning] = useState(false);
 
   const noteRef = useRef<HTMLParagraphElement>(null);
   const hzRef = useRef<HTMLElement>(null);
@@ -140,8 +149,23 @@ export function DevPitchScreen() {
     void pending.then((r) => setError(r.ok ? null : r.error));
   };
 
+  const onBench = () => {
+    setBenchRunning(true);
+    // One macrotask first so the busy label paints before the synchronous run.
+    setTimeout(() => {
+      try {
+        // Lowest pitch in use, never above the default C3: the largest lag range (story 19).
+        const minHz = Math.min(engine.config.acceptHz.min, DEFAULT_PITCH_CONFIG.acceptHz.min);
+        setBench(benchmarkDetector({ now: () => performance.now(), minHz }));
+      } finally {
+        setBenchRunning(false);
+      }
+    }, 0);
+  };
+
   const none = t('devPitch.value.none');
   const label = state === 'needsGesture' ? t('devPitch.resume') : t('devPitch.start');
+  const ms = (v: number) => t('devPitch.bench.value.ms', { ms: v.toFixed(2) });
 
   return (
     <Placeholder title={t('devPitch.title')} blurb={t('devPitch.blurb')}>
@@ -185,6 +209,50 @@ export function DevPitchScreen() {
         </dd>
       </dl>
       <output hidden ref={harnessRef} data-testid="dev-pitch-harness" data-latencies="[]" data-segments="[]" />
+      <section aria-labelledby="dev-pitch-bench-title">
+        <h2 className="type-title" id="dev-pitch-bench-title">
+          {t('devPitch.bench.title')}
+        </h2>
+        <p className="type-body-md">{t('devPitch.bench.blurb')}</p>
+        <p>
+          <button
+            type="button"
+            className="button button--secondary"
+            onClick={onBench}
+            disabled={benchRunning}
+            data-testid="dev-pitch-bench-run"
+          >
+            {benchRunning ? t('devPitch.bench.running') : t('devPitch.bench.run')}
+          </button>
+        </p>
+        {bench && (
+          <dl
+            className="type-body-lg"
+            data-testid="dev-pitch-bench"
+            data-mean-ms={bench.meanMs}
+            data-p95-ms={bench.p95Ms}
+            data-max-ms={bench.maxMs}
+            data-budget-ms={bench.budgetMs}
+            data-load-pct={bench.loadPct}
+            data-ok={String(bench.ok)}
+          >
+            <dt className="type-label">{t('devPitch.bench.label.mean')}</dt>
+            <dd className="type-numeric">{ms(bench.meanMs)}</dd>
+            <dt className="type-label">{t('devPitch.bench.label.percentile')}</dt>
+            <dd className="type-numeric">{ms(bench.p95Ms)}</dd>
+            <dt className="type-label">{t('devPitch.bench.label.max')}</dt>
+            <dd className="type-numeric">{ms(bench.maxMs)}</dd>
+            <dt className="type-label">{t('devPitch.bench.label.budget')}</dt>
+            <dd className="type-numeric">{ms(bench.budgetMs)}</dd>
+            <dt className="type-label">{t('devPitch.bench.label.load')}</dt>
+            <dd className="type-numeric">{t('devPitch.bench.value.pct', { pct: bench.loadPct.toFixed(1) })}</dd>
+            <dt className="type-label">{t('devPitch.bench.label.verdict')}</dt>
+            <dd className="type-title" data-testid="dev-pitch-bench-verdict">
+              {bench.ok ? t('devPitch.bench.verdict.ok') : t('devPitch.bench.verdict.risk')}
+            </dd>
+          </dl>
+        )}
+      </section>
     </Placeholder>
   );
 }

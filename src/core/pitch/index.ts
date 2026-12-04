@@ -1,4 +1,5 @@
-export { detectPitch, rmsOf, type Detection } from './mcleod';
+export { detectPitch, removeMean, rmsOf, type Detection } from './mcleod';
+export { benchmarkDetector, benchmarkInput, RENDER_QUANTUM, type BenchmarkOptions, type BenchmarkResult } from './benchmark';
 export { centsOf, DEFAULT_A4_HZ, hzToMidi, midiToHz, notePartsOf } from './note-math';
 export { createMedianFilter, type MedianFilter } from './median';
 export {

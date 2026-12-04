@@ -183,3 +183,81 @@ describe('pitch pipeline — reset and reconfigure', () => {
     expect(after[0].midi).toBeCloseTo(69 + 12 * Math.log2(440 / 442), 2);
   });
 });
+
+describe('pitch pipeline — DC offset and gate changes (story 19)', () => {
+  const sr = 48000;
+  const withDc = (buf: Float32Array, dc: number) => buf.map((v) => v + dc);
+
+  it('a flute-like stream with a DC offset (0.5× and 1× the amplitude) stays voiced and correct', () => {
+    for (const ratio of [0.5, 1]) {
+      for (const midi of [60, 67, 74, 84, 96]) {
+        const signal = withDc(
+          tone({ hz: midiToHz(midi), sampleRate: sr, samples: sr / 2, amplitude: 0.3, harmonics: FLUTE_HARMONICS, noise: 0.01, seed: midi }),
+          ratio * 0.3,
+        );
+        const { frames } = run(signal, sr);
+        const voiced = frames.filter((f) => f.midi !== null);
+        expect(voiced.length, `midi ${midi} dc ${ratio}`).toBeGreaterThan(30);
+        for (const f of voiced) {
+          expect(Math.round(f.midi as number), `midi ${midi} dc ${ratio}`).toBe(midi);
+          expect(Math.abs(centsOf(f.midi as number)), `midi ${midi} dc ${ratio}`).toBeLessThanOrEqual(5);
+        }
+      }
+    }
+  });
+
+  it('the gate is measured on the AC level: constant DC, or DC + a sub-gate tone, gives null frames and no onset tag', () => {
+    const quiet = tone({ hz: 440, sampleRate: sr, samples: sr / 2, amplitude: 0.008 }); // RMS ≈ 0.0057
+    for (const signal of [new Float32Array(sr / 2).fill(0.1), withDc(quiet, 0.1)]) {
+      const { frames } = run(signal, sr);
+      expect(frames.length).toBeGreaterThan(30);
+      for (const f of frames) {
+        expect(f.hz).toBeNull();
+        expect(f.rms).toBeLessThan(DEFAULT_PITCH_CONFIG.gateRms);
+        expect(f.debug?.onsetT).toBeNull();
+      }
+    }
+  });
+
+  it('a gate raised from 0.01 to 0.04 mid-stream turns a tone at rms ≈ 0.02 from voiced to null', () => {
+    const frames: PitchFrame[] = [];
+    const p = createPitchPipeline(sr, (f) => frames.push(f), { ...DEFAULT_PITCH_CONFIG, gateRms: 0.01 });
+    const sig = tone({ hz: 440, sampleRate: sr, samples: sr, amplitude: 0.02 * Math.SQRT2 });
+    const half = sig.length / 2;
+    for (let i = 0; i < half; i += BLOCK) p.process(sig.subarray(i, i + BLOCK), i);
+    const before = frames.splice(0);
+    expect(before.length).toBeGreaterThan(30);
+    expect(before.every((f) => f.midi !== null && Math.round(f.midi) === 69)).toBe(true);
+    expect(before.at(-1)?.rms).toBeCloseTo(0.02, 3);
+
+    p.configure({ ...DEFAULT_PITCH_CONFIG, gateRms: 0.04 });
+    for (let i = half; i < sig.length; i += BLOCK) p.process(sig.subarray(i, i + BLOCK), i);
+    expect(frames.length).toBeGreaterThan(30);
+    for (const f of frames) {
+      expect(f.hz).toBeNull();
+      expect(f.midi).toBeNull();
+      expect(f.rms).toBeCloseTo(0.02, 3);
+    }
+  });
+});
+
+describe('pitch pipeline — onset on top of a DC offset (story 19)', () => {
+  it('a flute-like note starting on DC 0.1 is tagged at its true start (within the onset tolerance)', () => {
+    const sr = 48000;
+    const toneStart = 24_000;
+    const signal = concat(
+      new Float32Array(toneStart).fill(0.1),
+      tone({ hz: midiToHz(69), sampleRate: sr, samples: sr / 2, harmonics: FLUTE_HARMONICS, noise: 0.01, seed: 5, phase: Math.PI / 2 }).map(
+        (v) => v + 0.1,
+      ),
+    );
+    const { frames } = run(signal, sr);
+    const firstVoiced = frames.find((f) => f.midi !== null);
+    expect(Math.round(firstVoiced?.midi as number)).toBe(69);
+    const onsetT = firstVoiced?.debug?.onsetT;
+    expect(onsetT).not.toBeNull();
+    // Same tolerance as the noise-floor onset test: never late, at most two hops early.
+    expect(onsetT as number).toBeLessThanOrEqual(toneStart / sr);
+    expect(onsetT as number).toBeGreaterThanOrEqual((toneStart - 2 * HOP_SIZE) / sr);
+  });
+});

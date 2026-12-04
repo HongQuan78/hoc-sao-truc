@@ -76,3 +76,9 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/17-latency-calibration.md`
   summary: Check whether a calibration started from Settings gets the mic track's latency in `inputLatencyS`, or only baseLatency because the mic is not open.
   evidence: maybe-false, medium if true. `engine.ts` adds `track.getSettings().latency` only when a track exists. Settle at the real-device calibration by logging `engine.timing()` during a Settings run with and without the mic opened first.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/19-pitch-engine-hardening.md`
+  summary: Run the "Đo hiệu năng" benchmark on `#/dev/pitch` on a low-end Android phone in Chrome (iOS/iPad is no longer a target) and report p95 and the verdict while listening for gaps. Move to FFT autocorrelation if the verdict is "at risk" or the audio has gaps.
+  evidence: maybe-false, medium if true. Story 19 shipped the benchmark; only real devices settle the audio-thread cost. The main-thread time is a proxy for the worklet.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/19-pitch-engine-hardening.md`
+  summary: Check that mains hum (50/60/100 Hz with harmonics) mixed under a played flute note still gives the right note within 5 cents, not a lower clarity (missed note) or an octave error.
+  evidence: maybe-false, medium if true (review pass 1, BH8). Story 19 tests hum alone. Settle with a C4–C7 flute-like tone plus hum at 10–30 % of its level in mcleod.test.ts.
