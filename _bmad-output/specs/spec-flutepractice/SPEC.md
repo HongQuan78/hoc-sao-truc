@@ -69,7 +69,7 @@ The work has two drivers: a pain and a vision. Beginners learning sáo trúc (Vi
 - No cross-origin network traffic: no analytics, telemetry, CDN or third-party scripts. All assets, including every starter song and lesson, are self-hosted and precached.
 - No accounts and no backend in the MVP. All data lives in the browser (IndexedDB).
 - Blow-to-display latency is under 100 ms. The cursor runs at 60 fps. Pitch error is under ±5c in a quiet room.
-- Supported browsers: current Chrome, Edge and Firefox, plus Safari 16+ on macOS. iOS and iPadOS are not target platforms (human decision, 2026-12-04, story 16). The AudioContext starts only after a user tap. The app is usable on tablets and phones.
+- Supported browsers: current Chrome, Edge and Firefox, plus Safari 16+ on macOS. iOS and iPadOS are not target platforms. The AudioContext starts only after a user tap. The app is usable on tablets and phones.
 - Desktop-first responsive UI. Vietnamese is the default; English is available.
 - Supports sáo trúc only.
 - Feedback is never colour-only (always glyph plus word). WCAG 2.2 AA.
@@ -85,6 +85,7 @@ The work has two drivers: a pain and a vision. Beginners learning sáo trúc (Vi
 - Teacher features: assigning songs, viewing students' progress.
 - Other instruments (Western flute, recorder).
 - Recording or uploading audio.
+- JSON export and import of the library and history (revisit if iOS becomes a target or with accounts and sync).
 - Ornament detection (láy, luyến, vuốt, rung). In the MVP, ornaments are taught by listening only.
 - Post-MVP learning features: First-Sound coach, Truyền khẩu echo mode, folk-song skill path, camera-based features.
 - A server-side Python music21 MIDI conversion service.
@@ -92,7 +93,7 @@ The work has two drivers: a pain and a vision. Beginners learning sáo trúc (Vi
 
 ## Success signal
 
-- A learner who can't read staff notation, with a sáo tông Rê and no help, gets through the following in one sitting on desktop Chrome and on an Android phone with Chrome: first-run setup, a starter song in Wait mode (with note names and live feedback), Results, and a one-tap drill loop on the most-missed bar. They then repeat the same session with the network off. iOS and iPad Safari are not target platforms for this check (human decision, 2026-12-04, story 16). Checked by `e2e/success-signal.spec.ts` and the manual `docs/success-signal-checklist.md`.
+- A learner who can't read staff notation, with a sáo tông Rê and no help, gets through the following in one sitting on desktop Chrome and on an Android phone with Chrome: first-run setup, a starter song in Wait mode (with note names and live feedback), Results, and a one-tap drill loop on the most-missed bar. They then repeat the same session with the network off. Checked by `e2e/success-signal.spec.ts` and the manual `docs/success-signal-checklist.md`.
 
 ## Assumptions
 
@@ -104,5 +105,4 @@ The work has two drivers: a pain and a vision. Beginners learning sáo trúc (Vi
 - The plan's roadmap (4 phases, 3 gates) was an embedded diagram, so its contents aren't in the text. What are the phases and their gates?
 - When will the final fingering chart from Hong Quan arrive?
 - Which starter dân ca are confirmed public domain?
-- Who writes and reviews the Nhạc lý lesson content?
-- ~~Should the MVP include JSON export and import of the library and history?~~ Closed 2026-12-04 (story 16): no. The target platforms are desktop and Android Chrome, which evict only under storage pressure, and the app already requests persistent storage. Logged in `deferred-work.md` for after the MVP.
+- Which sáo trúc teacher reviews the ten shipped Nhạc lý lessons, and when will licensed vuốt and rung recordings be available?
