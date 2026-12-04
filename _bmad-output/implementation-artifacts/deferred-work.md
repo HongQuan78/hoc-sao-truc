@@ -52,9 +52,11 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/12-nhac-ly-lesson-player-first-lesson.md`
   summary: lesson-audio may keep dead voices and an old clock if the engine replaces its AudioContext after the lesson lease is released.
   evidence: maybe-false (review pass 2, BH2-7); settle by checking whether `engine.startOutput` ever creates a new AudioContext after the first.
+  resolved: story 18 (`lesson-audio` tracks the context its voices were built on and rebuilds them on a new one). The engine's `ensureContext` only creates a new AudioContext after the old one is `closed`, and no app code closes it, so the fix is defensive.
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/12-nhac-ly-lesson-player-first-lesson.md`
   summary: `src/App.test.tsx` "a song deep link hides the nav…" times out about 1 in 3 full-suite runs (lazy Song screen still "Đang tải…").
   evidence: maybe-false whether story 12's larger suite causes it; settle by running the baseline (1bad7f8) suite several times.
+  resolved: story 18 (the cold lazy Song chunk import outlasted findByRole's 1 s; the test now warms it in beforeAll and waits up to 5 s).
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/13-remaining-nhac-ly-lessons.md`
   summary: A sáo trúc teacher reviews all ten Nhạc lý lessons (titles, prose in vi and en, exercise choices, the half-hole and ornament explanations) and the lesson slice in EXPERIENCE.md.
   evidence: The human chose on 2026-12-03 to ship the lessons as normal content and log the pending review here (EXPERIENCE.md Open Questions: "Who writes and reviews the Nhạc lý lesson content").
@@ -64,6 +66,7 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/15-remaining-settings.md`
   summary: Large text and the stored theme flash on reload. The first paint uses the default ramp and theme, then switches once IndexedDB hydrates the stored Settings.
   evidence: medium. `main.tsx` calls `applyTheme` before `bootStorage` resolves, so it sees DEFAULT_SETTINGS, and `applyLargeText` runs in an effect after hydration. The theme half predates story 15. A fix needs a synchronous mirror (e.g. localStorage of theme and largeText read in `index.html`) or a render gate until settings load.
+  resolved: story 18 (a localStorage paint hint of theme and largeText, applied before first paint by `public/theme-boot.js`).
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/16-end-to-end-success-signal-check.md`
   summary: JSON export and import of the library (imported songs) and practice history, as a backup and a way to move data between browsers or devices.
   evidence: The human kept it out of the MVP on 2026-12-04 ("do your best"). Target platforms are desktop and Android Chrome, which evict IndexedDB only under storage pressure, and the app already requests persistent storage. Revisit if iOS/Safari becomes a target (7-day eviction for non-installed sites) or when accounts and sync are planned.

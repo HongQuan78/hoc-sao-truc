@@ -1,6 +1,8 @@
 import { bool, nonEmptyStr, nullable, num, oneOf, shape, validator } from './validate';
 
-export type ThemeSetting = 'system' | 'light' | 'dark';
+/** Every theme choice (Settings.theme); the paint hint validates against it too. */
+export const THEME_SETTINGS = ['system', 'light', 'dark'] as const;
+export type ThemeSetting = (typeof THEME_SETTINGS)[number];
 export type Language = 'vi' | 'en';
 /** Form of address (xưng hô). Stored as a token; rendered via `t('address.<value>')`. */
 export type Address = 'ban' | 'anh' | 'chi' | 'bac' | 'em';
@@ -70,7 +72,7 @@ export const validateSettings = validator<Settings>(
       fingeringNames: bool,
       holeDiagram: bool,
     }),
-    theme: oneOf('system', 'light', 'dark'),
+    theme: oneOf(...THEME_SETTINGS),
     language: oneOf('vi', 'en'),
     largeText: bool,
     address: oneOf('ban', 'anh', 'chi', 'bac', 'em'),

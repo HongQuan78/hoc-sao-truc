@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { useSettingsStore } from '../stores/settings-store';
+import { PAINT_HINT_KEY, readPaintHint, writePaintHint } from './paint-hint';
 import { applyLargeText, applyTheme, resolveTheme, useDocumentSync } from './theme';
 
 type Listener = () => void;
@@ -26,8 +27,11 @@ function mockMatchMedia(initialDark: boolean) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.text;
+  localStorage.clear();
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
 });
 
 describe('theme', () => {
@@ -65,12 +69,87 @@ describe('theme', () => {
 describe('useDocumentSync', () => {
   it('applies lang and data-theme from the settings store to <html>', () => {
     mockMatchMedia(false);
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, language: 'en', theme: 'dark' } });
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, language: 'en', theme: 'dark' }, loaded: true });
     const { unmount } = renderHook(() => useDocumentSync());
     expect(document.documentElement.getAttribute('lang')).toBe('en');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     unmount();
-    useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+  });
+
+  it('before hydration leaves data-theme / data-text to the boot script and writes no hint', () => {
+    mockMatchMedia(false);
+    const root = document.documentElement;
+    root.dataset.theme = 'dark';
+    root.dataset.text = 'large';
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, language: 'en' }, loaded: false });
+    const { unmount } = renderHook(() => useDocumentSync());
+    expect(root.dataset.theme).toBe('dark');
+    expect(root.dataset.text).toBe('large');
+    expect(root.getAttribute('lang')).toBe('en'); // language is not gated
+    expect(localStorage.getItem(PAINT_HINT_KEY)).toBeNull();
+    unmount();
+  });
+
+  it('on hydration applies the stored look and writes the paint hint; later changes rewrite it', () => {
+    mockMatchMedia(false);
+    useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
+    const { unmount } = renderHook(() => useDocumentSync());
+    act(() => useSettingsStore.getState().hydrate({ ...DEFAULT_SETTINGS, theme: 'dark', largeText: true }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.dataset.text).toBe('large');
+    expect(readPaintHint()).toEqual({ theme: 'dark', largeText: true });
+    act(() => useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, theme: 'light' } }));
+    expect(readPaintHint()).toEqual({ theme: 'light', largeText: false });
+    unmount();
+  });
+
+  it('a hydration that yields defaults (DB failure) rewrites the hint to the defaults and shows them', () => {
+    mockMatchMedia(false);
+    writePaintHint({ theme: 'dark', largeText: true });
+    const root = document.documentElement;
+    root.dataset.theme = 'dark';
+    root.dataset.text = 'large';
+    useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
+    const { unmount } = renderHook(() => useDocumentSync());
+    act(() => useSettingsStore.getState().hydrate(DEFAULT_SETTINGS));
+    expect(root.dataset.theme).toBe('light');
+    expect(root.dataset.text).toBeUndefined();
+    expect(readPaintHint()).toEqual({ theme: 'system', largeText: false });
+    unmount();
+  });
+});
+
+describe('paint hint', () => {
+  it('round-trips theme and largeText', () => {
+    writePaintHint({ theme: 'dark', largeText: true });
+    expect(readPaintHint()).toEqual({ theme: 'dark', largeText: true });
+    writePaintHint({ theme: 'system', largeText: false });
+    expect(readPaintHint()).toEqual({ theme: 'system', largeText: false });
+  });
+
+  it('stores only theme and largeText', () => {
+    writePaintHint({ ...DEFAULT_SETTINGS, theme: 'light', largeText: true } as never);
+    expect(JSON.parse(localStorage.getItem(PAINT_HINT_KEY)!)).toEqual({ theme: 'light', largeText: true });
+  });
+
+  it('reads a missing, non-JSON or unknown-theme hint as null', () => {
+    expect(readPaintHint()).toBeNull();
+    localStorage.setItem(PAINT_HINT_KEY, '{not json');
+    expect(readPaintHint()).toBeNull();
+    localStorage.setItem(PAINT_HINT_KEY, JSON.stringify({ theme: 'sepia', largeText: true }));
+    expect(readPaintHint()).toBeNull();
+    localStorage.setItem(PAINT_HINT_KEY, 'null');
+    expect(readPaintHint()).toBeNull();
+  });
+
+  it('a throwing localStorage is silent on write and read', () => {
+    const boom = () => {
+      throw new Error('SecurityError');
+    };
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(boom);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(boom);
+    expect(() => writePaintHint({ theme: 'dark', largeText: true })).not.toThrow();
+    expect(readPaintHint()).toBeNull();
   });
 });
 
@@ -84,12 +163,11 @@ describe('large text (Chữ lớn)', () => {
 
   it('useDocumentSync follows Settings.largeText', () => {
     mockMatchMedia(false);
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, largeText: true } });
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, largeText: true }, loaded: true });
     const { unmount } = renderHook(() => useDocumentSync());
     expect(document.documentElement.dataset.text).toBe('large');
     act(() => useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, largeText: false } }));
     expect(document.documentElement.dataset.text).toBeUndefined();
     unmount();
-    useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   });
 });

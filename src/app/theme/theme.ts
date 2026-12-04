@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { Language, ThemeSetting } from '../../core/schemas';
 import { useSettingsStore } from '../stores/settings-store';
+import { writePaintHint } from './paint-hint';
 
 export type ResolvedTheme = 'light' | 'dark';
 
@@ -39,12 +40,23 @@ export function applyLargeText(largeText: boolean, root: HTMLElement = document.
   else delete root.dataset.text;
 }
 
-/** Keeps <html data-theme>, <html lang> and <html data-text> in sync with Settings. */
+/**
+ * Keeps <html data-theme>, <html lang> and <html data-text> in sync with Settings.
+ * Until the Settings hydrate, data-theme and data-text are left to
+ * `public/theme-boot.js` (the paint hint), so the defaults never overwrite
+ * the stored look; after that they follow the store and refresh the hint.
+ */
 export function useDocumentSync(): void {
+  const loaded = useSettingsStore((s) => s.loaded);
   const theme = useSettingsStore((s) => s.settings.theme);
   const language = useSettingsStore((s) => s.settings.language);
   const largeText = useSettingsStore((s) => s.settings.largeText);
-  useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => (loaded ? applyTheme(theme) : undefined), [loaded, theme]);
   useEffect(() => applyLanguage(language), [language]);
-  useEffect(() => applyLargeText(largeText), [largeText]);
+  useEffect(() => {
+    if (loaded) applyLargeText(largeText);
+  }, [loaded, largeText]);
+  useEffect(() => {
+    if (loaded) writePaintHint({ theme, largeText });
+  }, [loaded, theme, largeText]);
 }

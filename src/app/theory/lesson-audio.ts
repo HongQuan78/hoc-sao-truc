@@ -78,6 +78,8 @@ export type LessonAudio = {
 };
 
 let voices: Voices | null = null;
+/** The context `voices` were built on; a different one from startOutput means rebuild. */
+let voicesCtx: BaseAudioContext | null = null;
 let loading: Promise<Result<Voices, AppError>> | null = null;
 let lease: (() => void) | null = null;
 let ctxTime: (() => number) | null = null;
@@ -85,7 +87,6 @@ let ctxTime: (() => number) | null = null;
 function loadVoices(): Promise<Result<Voices, AppError>> {
   const pending = engine.startOutput(); // inside the gesture (AD-2)
   if (!lease) lease = engine.holdOutput();
-  if (voices) return pending.then((r) => (r.ok ? ok(voices as Voices) : r));
   if (!loading) {
     // A failed chunk import or voice creation resolves to an Err (never a
     // rejection) and resets `loading`, so the next gesture can try again.
@@ -95,9 +96,19 @@ function loadVoices(): Promise<Result<Voices, AppError>> {
         if (!r.ok) return r;
         const ctx = r.value;
         ctxTime = () => ctx.currentTime;
+        if (voices && voicesCtx === ctx) return ok(voices);
+        // The engine replaced its context: voices on the old one would be silent.
+        if (voices) {
+          voices.dispose();
+          voices = null;
+          voicesCtx = null;
+        }
         const { createVoices } = await import('../../adapters/audio/voices');
         const v = await createVoices(ctx, sampleUrls());
-        if (v.ok) voices = v.value;
+        if (v.ok) {
+          voices = v.value;
+          voicesCtx = ctx;
+        }
         return v;
       } catch (e) {
         return err(appError('playback.samples', `voices: ${String(e)}`));

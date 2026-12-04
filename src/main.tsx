@@ -7,13 +7,9 @@ import { App } from './App';
 import { ErrorBoundary } from './app/error-boundary';
 import { registerPwa } from './app/pwa/register';
 import { bootStorage } from './app/storage/boot';
-import { useSettingsStore } from './app/stores/settings-store';
-import { applyTheme } from './app/theme/theme';
 
-// Set data-theme once before first paint, without subscribing (the cleanup runs immediately);
-// useDocumentSync owns the OS-change listener after mount.
-applyTheme(useSettingsStore.getState().settings.theme)();
-
+// The first paint's data-theme / data-text come from public/theme-boot.js (the paint hint);
+// useDocumentSync takes over once the Settings hydrate.
 void bootStorage();
 registerPwa();
 

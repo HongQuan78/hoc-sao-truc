@@ -2,7 +2,8 @@
  * Settings smoke test (story 15): each card's choice survives a reload and
  * keeps its effect; Chữ lớn scales the type ramp ×1.25 except display-note,
  * with no horizontal overflow at 390 px on Settings and Library; and the
- * sheet labels follow a naming change made in Settings.
+ * sheet labels follow a naming change made in Settings. Story 18: the stored
+ * theme and Chữ lớn are on <html> before any app JS runs.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -83,6 +84,15 @@ test('settings: every card persists across a reload and keeps its effect', async
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
   await expect(page.getByRole('radiogroup')).toHaveCount(0);
   expect((await html(page)).lang).toBe('en');
+
+  // Story 18: the stored look is on <html> before any app JS runs (the theme-boot.js paint hint),
+  // so the first paint never flashes the default theme or type ramp.
+  await page.route('**/*.js', (route) => (route.request().url().includes('/theme-boot.js') ? route.continue() : route.abort()));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-text', 'large');
+  await expect(page.getByRole('heading', { name: 'Settings' })).toHaveCount(0); // the app really did not run
+  await page.unroute('**/*.js');
   expect(errors).toEqual([]);
 });
 
