@@ -61,3 +61,6 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/13-remaining-nhac-ly-lessons.md`
   summary: Real, licensed recordings of vuốt (slide) and rung (vibrato) for the "Láy, luyến, vuốt, rung" lesson, turning its two description-based choose steps into Nghe & nhận steps.
   evidence: The human deferred real audio on 2026-12-03 until recordings exist; láy and luyến are synthesised from the flute samples, vuốt and rung are explained in text only.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/15-remaining-settings.md`
+  summary: Large text and the stored theme flash on reload. The first paint uses the default ramp and theme, then switches once IndexedDB hydrates the stored Settings.
+  evidence: medium. `main.tsx` calls `applyTheme` before `bootStorage` resolves, so it sees DEFAULT_SETTINGS, and `applyLargeText` runs in an effect after hydration. The theme half predates story 15. A fix needs a synchronous mirror (e.g. localStorage of theme and largeText read in `index.html`) or a render gate until settings load.

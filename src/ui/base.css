@@ -9,6 +9,23 @@
   --bottom-bar-height: 64px;
 }
 
+/*
+ * Chữ lớn (large text, CAP-13): the type ramp ×1.25, set by <html data-text="large">.
+ * display-note stays 112px; the OSMD sheet engraving uses its own scale.
+ */
+:root[data-text='large'] {
+  --type-display-size: 50px;
+  --type-headline-lg-size: 35px;
+  --type-headline-md-size: 27.5px;
+  --type-title-size: 22.5px;
+  --type-body-lg-size: 22.5px;
+  --type-body-md-size: 20px;
+  --type-label-size: 17.5px;
+  --type-caption-size: 16.25px;
+  --type-numeric-size: 20px;
+  --type-note-label-size: 17.5px;
+}
+
 *,
 *::before,
 *::after {
@@ -429,7 +446,8 @@ a {
   font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
   cursor: pointer;
 }
-.choice[aria-pressed='true'] {
+.choice[aria-pressed='true'],
+.choice[aria-checked='true'] {
   background: var(--color-primary-container);
   color: var(--color-on-primary-container);
   border-color: var(--color-primary-strong);
