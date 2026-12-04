@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const PORT = 4173;
 const wav = fileURLToPath(new URL('./src/test-fixtures/pitch/onset-tones.wav', import.meta.url));
+const fakeMicArgs = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`];
 
 export default defineConfig({
   testDir: './e2e',
@@ -26,13 +27,16 @@ export default defineConfig({
       name: 'chromium-fake-mic',
       use: {
         ...devices['Desktop Chrome'],
-        launchOptions: {
-          args: [
-            '--use-fake-ui-for-media-stream',
-            '--use-fake-device-for-media-stream',
-            `--use-file-for-fake-audio-capture=${wav}%noloop`,
-          ],
-        },
+        launchOptions: { args: fakeMicArgs },
+      },
+    },
+    {
+      // Story 16: only the end-to-end success signal also runs on an emulated Android phone (touch, < 768 px).
+      name: 'android-chrome',
+      testMatch: 'success-signal.spec.ts',
+      use: {
+        ...devices['Pixel 7'],
+        launchOptions: { args: fakeMicArgs },
       },
     },
   ],
