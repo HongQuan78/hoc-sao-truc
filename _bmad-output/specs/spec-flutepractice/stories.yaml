@@ -92,3 +92,48 @@
     Verify the SPEC success signal on desktop Chrome and iPad Safari, including home-screen install and a repeat with the network off (CAP-14), and fix blocking gaps.
     Decide here whether JSON export and import of library and history enters the MVP (open question).
   done_checkpoint: true
+- id: "17"
+  title: Latency calibration
+  description: >-
+    Close the CAP-13 gap left by story 10: a Settings "Độ trễ" card showing the mic and tap offsets, a tap-along calibration with reset, and the once-only "Có vẻ âm thanh bị trễ" suggestion after a Theo nhịp run.
+    The design is fixed in the story 10 entry of implementation-artifacts/deferred-work.md.
+  done_checkpoint: true
+  invoke_dev_with: >-
+    Follow the story 10 deferred-work entry exactly (4 lead-in + 8 clicks at 100 BPM; tapOffsetMs = median tap lag;
+    micOffsetMs = tapOffsetMs + engine input latency, the human's option A; fewer than 6 taps or a spread of 60 ms or more means try again;
+    suggest after a run with median onsetMs >= 60 ms over >= 8 onsets). After this story, the human calibrates on a real device.
+- id: "18"
+  title: Reliability fixes from earlier stories
+  description: >-
+    Remove the theme and large-text flash on reload, make lesson audio survive the engine replacing its AudioContext, and fix the flaky App.test song deep-link timeout.
+    Each item and its evidence is in implementation-artifacts/deferred-work.md (stories 12 and 15).
+- id: "19"
+  title: Pitch engine hardening
+  description: >-
+    Add tests for the noise-gate config bridge, sub-range hum (50, 60 and 100 Hz with harmonics gives no pitch, not an octave up) and mic DC offset, fixing the detector where they fail (CAP-2, pitch-and-scoring.md).
+    Benchmark the NSDF on a low-end Android phone and move to FFT autocorrelation only if it drops audio frames.
+  done_checkpoint: true
+  invoke_dev_with: >-
+    iOS/iPad is no longer a target, so benchmark on a low-end Android phone instead of the iPad named in deferred-work.md.
+    After this story, the human runs the benchmark on a real phone.
+- id: "20"
+  title: Storage version 2
+  description: >-
+    Ship the first Dexie migration (data-model.md) with a migration test, covering what an older build does with a newer database, a remembered tempo per song, hiding (not deleting) starter songs, and stored starters whose slug no longer ships.
+    Behaviour for hidden starters and the tempo stepper follows EXPERIENCE.md.
+  spec_checkpoint: true
+- id: "21"
+  title: Tempo changes inside a song
+  description: >-
+    Make the MusicXML parser read every <sound tempo> and <metronome> mark and the transport map beats to time across them, so playback (CAP-7) and Tempo mode (CAP-9) follow tempo changes.
+    Extend the golden fixtures with a song that changes tempo.
+- id: "22"
+  title: Sheet zoom, drag-to-loop and phone diagram overlap
+  description: >-
+    Add pinch and Ctrl+scroll zoom and drag-across-bars A–B loop selection with draggable handles per the EXPERIENCE.md sheet canvas row (CAP-6, CAP-7).
+    Fix fingering diagrams overlapping in tight bars at about 390px width.
+- id: "23"
+  title: Import hardening and MIDI engraving
+  description: >-
+    Prove the .mxl inflate cap holds against an archive that under-declares its size and test the library store's soft fallbacks (CAP-3).
+    Improve MIDI-converted scores (CAP-4) with tuplet brackets and note splitting along beat and compound-meter boundaries.
