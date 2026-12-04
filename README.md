@@ -53,6 +53,8 @@ npm run preview
 
 Open the preview URL, wait for the service worker to install (DevTools → Application → Service workers), then tick **Offline** in DevTools and reload: the shell and every route still load. After a new build, a waiting worker shows the "Đã có phiên bản mới" banner, and the page reloads only when you tap **Tải lại**.
 
+`e2e/success-signal.spec.ts` checks the whole success signal automatically (setup → Chờ → Results → drill, then offline), on desktop Chrome and an emulated Android phone. The real-device check is the manual [success-signal checklist](docs/success-signal-checklist.md), run on the Cloudflare Pages preview URL (see below): Chrome won't register the service worker over the self-signed dev certificate.
+
 ## Project layout
 
 ```text
@@ -84,7 +86,7 @@ CI runs on GitHub Actions (`.github/workflows/ci.yml`) on every push. Cloudflare
    - Build output directory: `dist`
    - Production branch: `main`
    - Node version: read from `.nvmrc` (24). If the build image ignores it, add the environment variable `NODE_VERSION=24`.
-4. **Preview deployments:** under **Settings → Builds & deployments**, keep preview deployments enabled for *All non-production branches*. Every branch then gets its own HTTPS URL, such as `<branch>.<project>.pages.dev`.
+4. **Preview deployments:** under **Settings → Builds & deployments**, keep preview deployments enabled for *All non-production branches*. Every branch then gets its own HTTPS URL, such as `<branch>.<project>.pages.dev`. Run the manual [success-signal checklist](docs/success-signal-checklist.md) on that URL, on desktop Chrome and on an Android phone with Chrome (install and offline included).
 5. **Optional:** in GitHub branch protection for `main`, require the `CI / check` status.
 
 `public/_headers` is copied into `dist/` and applied by Cloudflare Pages. It serves `/index.html`, `/sw.js` and the manifest with `no-cache`, serves `/assets/*` as `immutable`, and sets a same-origin-only Content-Security-Policy.

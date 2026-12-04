@@ -64,3 +64,6 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/15-remaining-settings.md`
   summary: Large text and the stored theme flash on reload. The first paint uses the default ramp and theme, then switches once IndexedDB hydrates the stored Settings.
   evidence: medium. `main.tsx` calls `applyTheme` before `bootStorage` resolves, so it sees DEFAULT_SETTINGS, and `applyLargeText` runs in an effect after hydration. The theme half predates story 15. A fix needs a synchronous mirror (e.g. localStorage of theme and largeText read in `index.html`) or a render gate until settings load.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/16-end-to-end-success-signal-check.md`
+  summary: JSON export and import of the library (imported songs) and practice history, as a backup and a way to move data between browsers or devices.
+  evidence: The human kept it out of the MVP on 2026-12-04 ("do your best"). Target platforms are desktop and Android Chrome, which evict IndexedDB only under storage pressure, and the app already requests persistent storage. Revisit if iOS/Safari becomes a target (7-day eviction for non-installed sites) or when accounts and sync are planned.
