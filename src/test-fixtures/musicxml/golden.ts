@@ -21,6 +21,8 @@ export type Golden = {
   time: [number, number];
   tempoBpm: number;
   rows: GoldenRow[];
+  /** The tempo map as [beat, bpm] points; omitted = one point at `tempoBpm`. */
+  tempos?: [number, number][];
 };
 
 export const GOLDEN: Record<string, Golden> = {
@@ -126,6 +128,44 @@ export const GOLDEN: Record<string, Golden> = {
       ['0:0:0', 72, 0, 1, '1'],
       ['0:1:0', 73, 1, 1, '1'],
       ['1:0:0', 72, 2, 2, '2'],
+    ],
+  },
+  // 4/4, M1 | |: M2 | M3 :| M4 → M1 M2 M3 M2 M3 M4. Marks: sound 90 over ♩=100 at beat 0 (sound wins),
+  // half = 50 at M2 beat 2 (via <offset>, inside the held A), sound-only 120 at M3, dotted ♩ = 40 at M4.
+  // In play order the 120 carries over the repeat into M2's second pass until its mid-bar 100.
+  'tempo-change.musicxml': {
+    title: 'Tempo change',
+    keyFifths: 0,
+    time: [4, 4],
+    tempoBpm: 90,
+    rows: [
+      ['0:0:0', 72, 0, 1, '1'],
+      ['0:1:0', 74, 1, 1, '1'],
+      ['0:2:0', 76, 2, 1, '1'],
+      ['0:3:0', 77, 3, 1, '1'],
+      ['1:0:0', 79, 4, 1, '2'],
+      ['1:1:0', 81, 5, 2, '2'],
+      ['1:3:0', 83, 7, 1, '2'],
+      ['2:0:0', 86, 8, 1, '3'],
+      ['2:1:0', 88, 9, 1, '3'],
+      ['2:2:0', 89, 10, 1, '3'],
+      ['2:3:0', 91, 11, 1, '3'],
+      ['1:0:1', 79, 12, 1, '2'],
+      ['1:1:1', 81, 13, 2, '2'],
+      ['1:3:1', 83, 15, 1, '2'],
+      ['2:0:1', 86, 16, 1, '3'],
+      ['2:1:1', 88, 17, 1, '3'],
+      ['2:2:1', 89, 18, 1, '3'],
+      ['2:3:1', 91, 19, 1, '3'],
+      ['3:0:0', 84, 20, 4, '4'],
+    ],
+    tempos: [
+      [0, 90],
+      [6, 100],
+      [8, 120],
+      [14, 100],
+      [16, 120],
+      [20, 60],
     ],
   },
 };
