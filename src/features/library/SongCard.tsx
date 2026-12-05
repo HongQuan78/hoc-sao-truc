@@ -12,8 +12,14 @@ export type SongCardProps = {
   score: Score;
   /** Present for starter songs: origin line and difficulty dots. */
   starter?: StarterInfo;
-  /** Present for imported songs only: starter songs can't be deleted. */
+  /** Present for imported songs and retired starters only: current starter songs can't be deleted. */
   onDelete?: () => Promise<{ ok: boolean; error?: AppError }>;
+  /** A visible starter: "Ẩn" hides it (no confirm). */
+  onHide?: () => Promise<{ ok: boolean; error?: AppError }>;
+  /** A hidden starter: "Hiện lại" shows it again. */
+  onUnhide?: () => Promise<{ ok: boolean; error?: AppError }>;
+  /** A stored starter whose slug no longer ships: "Bài mẫu cũ" origin line. */
+  retired?: boolean;
   /** Best % correct and last practised date; absent when the song has no history. */
   practice?: PracticeSummary;
 };
@@ -24,7 +30,7 @@ const DOTS = [1, 2, 3] as const;
  * DESIGN.md → song-card: title, origin line, difficulty dots, best score; "Xoá"
  * with a one-step confirm. MIDI imports carry the "Thử nghiệm" chip and warning line.
  */
-export function SongCard({ score, starter, onDelete, practice }: SongCardProps) {
+export function SongCard({ score, starter, onDelete, onHide, onUnhide, retired = false, practice }: SongCardProps) {
   const t = useT();
   const lang = useSettingsStore((s) => s.settings.language);
   const [confirming, setConfirming] = useState(false);
@@ -32,21 +38,24 @@ export function SongCard({ score, starter, onDelete, practice }: SongCardProps) 
   const [pending, setPending] = useState(false);
   const midi = score.source === 'midi';
 
-  const remove = async () => {
-    if (!onDelete) return;
+  /** Runs a card action; a failure shows inline and leaves the card as it was. */
+  const runAction = async (action: (() => Promise<{ ok: boolean; error?: AppError }>) | undefined) => {
+    if (!action) return;
     setError(null);
     setPending(true);
-    const r = await onDelete();
+    const r = await action();
     setPending(false);
     if (!r.ok && r.error) setError(r.error);
   };
+  const remove = () => runAction(onDelete);
+  const origin = starter ? starter.originKey : retired ? 'library.origin.retired' : midi ? 'library.origin.midi' : 'library.origin.imported';
 
   return (
     <li className="song-card" data-testid="song-card" data-score-id={score.id}>
       <a className="song-card__link type-title" href={hrefs.song(score.id)}>
         {score.title}
       </a>
-      <p className="type-caption muted">{t(starter ? starter.originKey : midi ? 'library.origin.midi' : 'library.origin.imported')}</p>
+      <p className="type-caption muted">{t(origin)}</p>
       {midi && (
         <>
           <span className="experimental-chip" data-testid="experimental-chip">
@@ -66,6 +75,20 @@ export function SongCard({ score, starter, onDelete, practice }: SongCardProps) 
         <p className="type-caption song-card__best" data-testid="song-card-best">
           {t('library.best', { pct: Math.round(practice.bestPct), date: formatDate(practice.lastAt, lang) })}
         </p>
+      )}
+      {(onHide || onUnhide) && (
+        <div className="row">
+          {onHide && (
+            <button type="button" className="button button--secondary" disabled={pending} onClick={() => void runAction(onHide)}>
+              {t('library.hide')}
+            </button>
+          )}
+          {onUnhide && (
+            <button type="button" className="button button--secondary" disabled={pending} onClick={() => void runAction(onUnhide)}>
+              {t('library.unhide')}
+            </button>
+          )}
+        </div>
       )}
       {onDelete && (
         <div className="row">

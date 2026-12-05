@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
-import { SCHEMA_V1 } from '../../adapters/storage/db';
+import { SCHEMA_V1, SCHEMA_V2, SCHEMA_VERSION } from '../../adapters/storage/db';
 import { clearErrorCodes, recentErrorCodes } from '../error-boundary/diagnostics';
 import { useLibraryStore } from '../stores/library-store';
 import { useProfileStore } from '../stores/profile-store';
@@ -21,7 +21,7 @@ afterEach(() => {
 describe('bootStorage', () => {
   it('opens the DB and hydrates default settings', async () => {
     await bootStorage('boot-test-1');
-    expect(useStorageStore.getState().db?.verno).toBe(1);
+    expect(useStorageStore.getState().db?.verno).toBe(SCHEMA_VERSION);
     expect(useSettingsStore.getState().loaded).toBe(true);
     expect(useSettingsStore.getState().settings.language).toBe('vi');
   });
@@ -32,7 +32,7 @@ describe('bootStorage', () => {
     expect(screen.queryByRole('alert')).toBeNull();
 
     const newer = new Dexie('boot-test-2');
-    newer.version(2).stores({ ...SCHEMA_V1, Extra: 'id' });
+    newer.version(SCHEMA_VERSION + 1).stores({ ...SCHEMA_V2, Extra: 'id' });
     await act(async () => {
       await newer.open();
     });
@@ -55,7 +55,7 @@ describe('bootStorage', () => {
     raw.close();
     await booting;
     expect(useStorageStore.getState().issue).toBeNull();
-    expect(useStorageStore.getState().db?.verno).toBe(1);
+    expect(useStorageStore.getState().db?.verno).toBe(SCHEMA_VERSION);
   });
 
   it('falls back to default settings when the stored row is invalid', async () => {
@@ -96,6 +96,23 @@ describe('bootStorage', () => {
     useProfileStore.setState({ profiles: [], loaded: false });
     await bootStorage('boot-test-6');
     expect(useProfileStore.getState().loaded).toBe(true);
+  });
+
+  it('a database newer than this build shows the storage.version reload notice and hydrates defaults', async () => {
+    const newer = new Dexie('boot-test-newer');
+    newer.version(SCHEMA_VERSION + 1).stores({ ...SCHEMA_V2, Extra: 'id' });
+    await newer.open();
+    await newer.table('Settings').put({ ...DEFAULT_SETTINGS, largeText: true });
+    newer.close();
+    useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
+    await bootStorage('boot-test-newer');
+    render(<StorageNotice />);
+    expect(useStorageStore.getState().issue?.code).toBe('storage.version');
+    expect(useStorageStore.getState().db).toBeNull();
+    expect(recentErrorCodes()).toContain('storage.version');
+    expect(screen.getByText('Dữ liệu đã được cập nhật ở tab khác')).toBeTruthy();
+    expect(screen.getByText('Tải lại trang')).toBeTruthy();
+    expect(useSettingsStore.getState()).toMatchObject({ loaded: true, settings: DEFAULT_SETTINGS });
   });
 
   it('hydrates an empty library when the database open fails', async () => {

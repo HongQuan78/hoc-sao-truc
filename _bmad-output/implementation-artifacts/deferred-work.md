@@ -3,6 +3,7 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/1-app-shell-tooling-ci-offline-pwa.md`
   summary: Decide and test what an older build does when IndexedDB holds a newer schema. Dexie 4 opens the newer database as-is, and the strict settings validation means a later write could overwrite a newer record.
   evidence: The db test "never throws when the stored DB is newer" accepts either outcome, so this is not yet verified either way. Settle it by fixing the contract (a storage.version prompt, or read-only mode) when the first version(2) lands.
+  resolved: story 20 (`openDb` refuses a database newer than `SCHEMA_VERSION` with the `storage.version` reload notice, no read or write; no read-only mode). Version 2 adds a SongPref table instead of Score/Settings fields, so a v1 build on a v2 database still validates every row.
 
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/2-audio-engine-pitch-detection-harness.md`
   summary: Add a test that the exported engine follows a non-default Settings.noiseGateRms through the config bridge.
@@ -19,9 +20,11 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
   summary: Let learners hide starter songs in the Library (EXPERIENCE says starters "can't be deleted, only hidden").
   evidence: The human chose delete-for-imports only in story 5. Hiding needs a Settings field and a Dexie version(2) migration with its test.
+  resolved: story 20 ("Ẩn" on starter cards and a "Bài mẫu đã ẩn ({n})" disclosure with "Hiện lại"). The flag lives in the new SongPref table (Dexie version 2), not in a Settings field.
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
   summary: Decide what happens to a stored `starter:<slug>` Score whose slug no longer ships in content (currently hidden from the Library and kept forever with its cache and history).
   evidence: low. `splitLibrary` drops starter rows not in the loaded starters map. It only matters once a later build removes or renames a starter.
+  resolved: story 20 (a stored starter whose slug no longer ships is listed with the learner's songs as "Bài mẫu cũ", playable, with its history, and deletable with its cache, history and SongPref).
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/5-musicxml-import-library-range-check.md`
   summary: Prove the `.mxl` inflate cap holds for an archive that under-declares `originalSize`. fflate truncates silently without a CRC check.
   evidence: maybe-false, medium if true. Settle with a fixture whose central directory is patched to a small size, asserting `import.badFile` and bounded memory.
@@ -37,6 +40,7 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/7-playback-cursor-tempo-metronome-ab-loop.md`
   summary: Remember the playback tempo per song (EXPERIENCE tempo stepper row), with a Score field and a Dexie version(2) migration.
   evidence: The human chose session-only tempo in story 7 on 2026-11-22 to avoid the first irreversible schema step there.
+  resolved: story 20 (the tempo is saved per song in the new SongPref table, Dexie version 2, instead of a Score field; restored on load, one trailing write per burst, flushed on leave).
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/7-playback-cursor-tempo-metronome-ab-loop.md`
   summary: Sheet gestures (pinch and Ctrl+scroll zoom, drag across bars to set an A–B loop with draggable handles) and the phone-width diagram overlap.
   evidence: The human deferred them again in story 7 on 2026-11-22. Loops are set with the A–B button and L only.
