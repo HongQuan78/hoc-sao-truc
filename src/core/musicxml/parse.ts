@@ -7,6 +7,9 @@
  * move the time cursor; `<divisions>` changes are honoured; sounding midi =
  * written + `<transpose>` chromatic + 12·octave-change; repeats and voltas are
  * unrolled (D.C. / D.S. / coda are not). Beats are quarter notes.
+ *
+ * Tempo: every `<sound tempo>` / `<metronome>` mark of every part becomes a
+ * step on the same unrolled beat axis (`tempoMap`).
  */
 import { appError, type AppError } from '../errors';
 import { err, ok, type Result } from '../result';
@@ -27,7 +30,7 @@ export type ScoreMeta = {
   /** Circle-of-fifths position from the first `<attributes>`, clamped to −7..7. */
   keyFifths: number;
   timeSignature: TimeSignature;
-  /** Quarter-note BPM from the first `<sound tempo>`. */
+  /** Quarter-note BPM at the start: the first point of `tempoMap` (a late first mark also covers the beats before it). */
   tempoBpm: number;
   noteCount: number;
   /** Sounding midi of the lowest / highest expected note. */
@@ -76,6 +79,30 @@ type RawMeasure = {
   ending: number[] | null;
   /** This measure closes its volta (ending stop / discontinue). */
   endingStops: boolean;
+  /** Tempo marks in document order, `at` in quarter beats from the bar start (not yet clamped). */
+  tempos: RawTempo[];
+};
+
+type RawTempo = { at: number; bpm: number };
+
+/** Accepted quarter-note BPM range for a tempo mark; anything else is ignored. */
+export const MIN_MARK_BPM = 20;
+export const MAX_MARK_BPM = 400;
+
+/** Note-type lengths in quarter beats, for `<beat-unit>`. */
+const UNIT_QUARTERS: Record<string, number> = {
+  maxima: 32,
+  long: 16,
+  breve: 8,
+  whole: 4,
+  half: 2,
+  quarter: 1,
+  eighth: 0.5,
+  '16th': 0.25,
+  '32nd': 0.125,
+  '64th': 0.0625,
+  '128th': 0.03125,
+  '256th': 0.015625,
 };
 
 const num = (s: string | undefined, fallback: number): number => {
@@ -129,6 +156,44 @@ function tieFlags(note: XmlNode): { tieStart: boolean; tieStop: boolean } {
   };
 }
 
+const validBpm = (bpm: number): number | null => (Number.isFinite(bpm) && bpm >= MIN_MARK_BPM && bpm <= MAX_MARK_BPM ? bpm : null);
+
+/** Quarter BPM of a `<metronome>`: per-minute × dotted unit length (× 2 − 0.5^dots); null when unusable. */
+function metronomeBpm(m: XmlNode): number | null {
+  const units = childrenNamed(m, 'beat-unit');
+  // Metric modulation (two beat-units) or a missing unit is not a playable tempo.
+  if (units.length !== 1) return null;
+  const unit = UNIT_QUARTERS[units[0].text.trim().toLowerCase()];
+  if (unit === undefined) return null;
+  const lead = /\d+(?:\.\d+)?/.exec(textAt(m, 'per-minute'));
+  if (!lead) return null;
+  const perMinute = Number(lead[0]);
+  if (!(perMinute > 0)) return null;
+  return validBpm(perMinute * unit * (2 - 0.5 ** childrenNamed(m, 'beat-unit-dot').length));
+}
+
+/** A `<sound>`'s own `<offset>` (divisions): it always affects playback. */
+const soundOffset = (s: XmlNode): number => num(textAt(s, 'offset'), 0);
+
+/**
+ * The playback mark of a `<direction>`: its `<sound tempo>` wins over a
+ * `<metronome>`. The direction's `<offset>` moves playback only with
+ * `sound="yes"`; the `<sound>`'s own offset always does. Offset in divisions.
+ */
+function directionMark(d: XmlNode): { bpm: number; offset: number } | null {
+  const dirOffsetNode = child(d, 'offset');
+  const dirOffset = dirOffsetNode?.attrs.sound === 'yes' ? num(dirOffsetNode.text, 0) : 0;
+  const soundNode = child(d, 'sound');
+  const sound = validBpm(num(soundNode?.attrs.tempo, NaN));
+  if (sound !== null && soundNode) return { bpm: sound, offset: dirOffset + soundOffset(soundNode) };
+  for (const dt of childrenNamed(d, 'direction-type')) {
+    const m = child(dt, 'metronome');
+    const bpm = m ? metronomeBpm(m) : null;
+    if (bpm !== null) return { bpm, offset: dirOffset };
+  }
+  return null;
+}
+
 /** Pass 1: one RawMeasure per `<measure>`, in document order. */
 function readMeasures(part: XmlNode): RawMeasure[] {
   const measures: RawMeasure[] = [];
@@ -147,9 +212,18 @@ function readMeasures(part: XmlNode): RawMeasure[] {
     let forwardRepeat = false;
     let backwardTimes: number | null = null;
     let endingStops = false;
+    const tempos: RawTempo[] = [];
 
     for (const c of m.children) {
       switch (c.name) {
+        case 'direction':
+        case 'sound': {
+          // A mark sits at the time cursor (+ its playback offset, in divisions).
+          const bpm = c.name === 'sound' ? validBpm(num(c.attrs.tempo, NaN)) : null;
+          const mark = c.name === 'direction' ? directionMark(c) : bpm !== null ? { bpm, offset: soundOffset(c) } : null;
+          if (mark) tempos.push({ at: cursor + mark.offset / divisions, bpm: mark.bpm });
+          break;
+        }
         case 'attributes': {
           const d = num(textAt(c, 'divisions'), NaN);
           if (d > 0) divisions = d;
@@ -222,6 +296,7 @@ function readMeasures(part: XmlNode): RawMeasure[] {
       backwardTimes,
       ending: openEnding,
       endingStops,
+      tempos,
     });
     if (endingStops) openEnding = null;
   });
@@ -340,6 +415,56 @@ export function measureTimeline(root: XmlNode): Result<TimelineBar[], AppError> 
   return ok(bars);
 }
 
+/** A tempo step: from `beat` (quarter beats, unrolled) on, `bpm` quarter notes per minute at 100%. */
+export type TempoPoint = { beat: number; bpm: number };
+
+/**
+ * The tempo map on the unrolled beat axis, built from the same unroll as the
+ * notes. Marks come from every part (part 1 first), placed at their bar start
+ * + cursor (+ `<offset>`), clamped into the bar, and emitted on every pass.
+ * At one beat the later mark wins; points that do not change the tempo are
+ * dropped; the first point always sits at beat 0 (a late first mark covers
+ * the beats before it). Without marks: one point at `DEFAULT_TEMPO_BPM`.
+ */
+export function tempoMap(root: XmlNode): Result<TempoPoint[], AppError> {
+  const read = readScore(root);
+  if (!read.ok) return read;
+  const { part, measures, order } = read.value;
+  // Marks per measure index: part 1's, then each other part's (each read with its own divisions).
+  const marks: RawTempo[][] = measures.map((m) => [...m.tempos]);
+  for (const other of childrenNamed(root, 'part')) {
+    if (other === part) continue;
+    readMeasures(other).forEach((m, i) => {
+      if (i < marks.length) marks[i].push(...m.tempos);
+    });
+  }
+
+  const raw: TempoPoint[] = [];
+  let offset = 0;
+  for (const { index } of order) {
+    const m = measures[index];
+    const inBar = marks[index]
+      .map((t, k) => ({ at: Math.min(Math.max(t.at, 0), m.length), bpm: t.bpm, k }))
+      .sort((a, b) => a.at - b.at || a.k - b.k);
+    for (const t of inBar) raw.push({ beat: roundBeat(offset + t.at), bpm: t.bpm });
+    offset += m.length;
+  }
+
+  // At one beat the later mark wins.
+  const byBeat: TempoPoint[] = [];
+  for (const p of raw) {
+    const last = byBeat[byBeat.length - 1];
+    if (last && Math.abs(last.beat - p.beat) < 1e-9) byBeat[byBeat.length - 1] = p;
+    else byBeat.push(p);
+  }
+  if (byBeat.length === 0) return ok([{ beat: 0, bpm: DEFAULT_TEMPO_BPM }]);
+  const map: TempoPoint[] = [{ beat: 0, bpm: byBeat[0].bpm }];
+  for (const p of byBeat.slice(1)) {
+    if (p.bpm !== map[map.length - 1].bpm) map.push(p);
+  }
+  return ok(map);
+}
+
 /** Every ExpectedNote in play order, each with the `<note>` element that starts it (ties merged). */
 function deriveNotes(root: XmlNode): Result<{ part: XmlNode; notes: { note: ParsedNote; node: XmlNode }[] }, AppError> {
   const read = readScore(root);
@@ -411,9 +536,8 @@ export function parseScore(root: XmlNode, fileName: string): Result<ParsedScore,
 
   const firstAttrs = descendants(part, 'attributes')[0];
   const fifths = Math.round(num(textAt(firstAttrs, 'key', 'fifths'), 0));
-  const tempo = descendants(root, 'sound')
-    .map((s) => num(s.attrs.tempo, NaN))
-    .find((n) => n > 0);
+  const tempos = tempoMap(root);
+  if (!tempos.ok) return tempos;
   let lowestMidi = Infinity;
   let highestMidi = -Infinity;
   for (const n of notes) {
@@ -426,7 +550,7 @@ export function parseScore(root: XmlNode, fileName: string): Result<ParsedScore,
       title: titleOf(root, fileName),
       keyFifths: Math.max(-7, Math.min(7, fifths)),
       timeSignature: parseTime(child(firstAttrs, 'time')) ?? DEFAULT_TIME_SIGNATURE,
-      tempoBpm: tempo ?? DEFAULT_TEMPO_BPM,
+      tempoBpm: tempos.value[0].bpm,
       noteCount: notes.length,
       lowestMidi,
       highestMidi,

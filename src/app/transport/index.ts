@@ -6,7 +6,7 @@
 import { createVoices } from '../../adapters/audio/voices';
 import { parseXmlTree } from '../../adapters/score/xml-tree';
 import { appError, type AppError } from '../../core/errors';
-import { measureTimeline } from '../../core/musicxml';
+import { measureTimeline, tempoMap } from '../../core/musicxml';
 import { err, ok, type Result } from '../../core/result';
 import { engine } from '../audio-engine';
 import { recordErrorCode } from '../error-boundary/diagnostics';
@@ -18,7 +18,7 @@ export { useTransportStore, INITIAL_TRANSPORT_STATE, type TransportMode, type Tr
 export { ANCHOR_KEEP_S, createTransport, LOOKAHEAD_S, START_DELAY_S, TEMPO_SAVE_DELAY_MS, TICK_MS, type AdvanceOutcome, type BeatAt, type LoadedSong, type Transport, type TransportDeps, type TransportEngine } from './transport';
 export { SAMPLE_MIDIS, sampleFileOf, sampleUrls } from './samples';
 
-/** The song's notes (cached ExpectedNotes for its transpose) and its unrolled bars. */
+/** The song's notes (cached ExpectedNotes for its transpose), its unrolled bars and its tempo map. */
 async function loadSong(scoreId: string): Promise<Result<LoadedSong, AppError>> {
   const score = useLibraryStore.getState().scores.find((s) => s.id === scoreId);
   if (!score) return err(appError('content.schema', `no score ${scoreId}`));
@@ -28,8 +28,10 @@ async function loadSong(scoreId: string): Promise<Result<LoadedSong, AppError>> 
   if (!tree.ok) return tree;
   const bars = measureTimeline(tree.value);
   if (!bars.ok) return bars;
+  const tempos = tempoMap(tree.value);
+  if (!tempos.ok) return tempos;
   const tempoPct = useLibraryStore.getState().prefs[scoreId]?.tempoPct;
-  return ok({ bpm: score.originalTempoBpm, notes: notes.value, bars: bars.value, tempoPct });
+  return ok({ tempos: tempos.value, notes: notes.value, bars: bars.value, tempoPct });
 }
 
 export const transport: Transport = createTransport({

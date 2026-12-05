@@ -2,9 +2,9 @@
  * The transport (AD-7): the only clock and the only position owner.
  *
  * Beats map to AudioContext seconds through anchors (`core/timing`): one
- * segment per start, tempo change or loop wrap, so audio and cursor share one
- * formula. A lookahead loop (25 ms timer, 100 ms horizon) hands notes and
- * clicks to the voices ahead of time; the cursor is read on
+ * segment per start, tempo % change, tempo-map point crossed or loop wrap, so
+ * audio and cursor share one formula. A lookahead loop (25 ms timer, 100 ms
+ * horizon) hands notes and clicks to the voices ahead of time; the cursor is read on
  * requestAnimationFrame from the context clock and only reaches the store
  * when the current note changes or the beat steps.
  *
@@ -16,7 +16,7 @@
  * aligned frames lag the clock).
  */
 import { appError, type AppError, type ErrorCode } from '../../core/errors';
-import type { TimelineBar } from '../../core/musicxml';
+import type { TempoPoint, TimelineBar } from '../../core/musicxml';
 import type { Result } from '../../core/result';
 import type { ExpectedNote, NoteKey } from '../../core/schemas';
 import {
@@ -28,6 +28,7 @@ import {
   countInClicks,
   loopRange,
   lowerBound,
+  nextTempoPoint,
   normaliseLoop,
   noteAtBeat,
   positionAt,
@@ -35,6 +36,8 @@ import {
   secondsPerBeat,
   songClicks,
   songEndBeat,
+  spanSeconds,
+  tempoAt,
   TEMPO_DEFAULT_PCT,
   TEMPO_STEP_PCT,
   timeToBeat,
@@ -57,8 +60,8 @@ export const START_DELAY_S = 0.06;
 const EPS = 1e-9;
 
 export type LoadedSong = {
-  /** Quarter-note BPM at 100% (`Score.originalTempoBpm`). */
-  bpm: number;
+  /** The tempo map at 100% (`tempoMap`): quarter-note BPM steps on the unrolled beat axis, the first at beat 0. */
+  tempos: TempoPoint[];
   /** Melody notes in play order (ExpectedNote, unrolled). */
   notes: ExpectedNote[];
   bars: TimelineBar[];
@@ -260,7 +263,6 @@ export function createTransport(deps: TransportDeps): Transport {
 
   function scheduleRange(seg: Anchor, from: number, to: number, endBeat: number, tNow: number): void {
     if (!song || !voices || !run) return;
-    const spb = secondsPerBeat(seg.bpm, seg.pct);
     // After a main-thread stall, overdue events are dropped rather than burst out at once.
     const late = (beat: number) => beatToTime(seg, beat) < tNow - EPS;
     const s = get();
@@ -271,7 +273,8 @@ export function createTransport(deps: TransportDeps): Transport {
       if (n.startBeat >= to - EPS) break;
       if (n.startBeat < run.countInEnd - EPS || late(n.startBeat)) continue;
       const durBeat = Math.min(n.durationBeat, endBeat - n.startBeat);
-      voices.playNote(n.midi, beatToTime(seg, n.startBeat), durBeat * spb);
+      // A note spanning a tempo point lasts its length on the map.
+      voices.playNote(n.midi, beatToTime(seg, n.startBeat), spanSeconds(song.tempos, n.startBeat, n.startBeat + durBeat, seg.pct));
     }
     // The Theo nhịp count-in always clicks, metronome or not.
     if (s.metronome || tempo) {
@@ -297,16 +300,26 @@ export function createTransport(deps: TransportDeps): Transport {
       const seg = run.anchors[run.anchors.length - 1];
       const loop = loopBeats();
       const endBeat = loop ? loop.endBeat : song.endBeat;
+      // A segment runs to the next tempo point (the count-in keeps the start tempo) or to the end.
+      const next = nextTempoPoint(song.tempos, Math.max(seg.beat0, run.countInEnd));
+      const point = next && next.beat < endBeat - EPS ? next : null;
+      const limit = point ? point.beat : endBeat;
       const horizonBeat = timeToBeat(seg, horizon);
-      const upto = Math.min(horizonBeat, endBeat);
+      const upto = Math.min(horizonBeat, limit);
       if (upto > run.scheduledUntil + EPS) {
         scheduleRange(seg, run.scheduledUntil, upto, endBeat, t);
         run.scheduledUntil = upto;
       }
-      if (horizonBeat < endBeat - EPS) break;
+      if (horizonBeat < limit - EPS) break;
+      if (point) {
+        // Crossing a tempo point: a new segment at the map's bpm, continuous in time.
+        run.anchors.push({ t0: beatToTime(seg, point.beat), beat0: point.beat, bpm: point.bpm, pct: seg.pct });
+        run.scheduledUntil = Math.max(run.scheduledUntil, point.beat);
+        continue;
+      }
       if (loop) {
         // Past B: the next segment starts at A, sample-accurately at the wrap time.
-        run.anchors.push(wrapAnchor(seg, loop, run.scheduledUntil));
+        run.anchors.push(wrapAnchor(seg, loop, run.scheduledUntil, song.tempos));
         run.scheduledUntil = loop.startBeat;
         run.countInEnd = -Infinity;
         run.countIn = [];
@@ -371,7 +384,7 @@ export function createTransport(deps: TransportDeps): Transport {
     const clicks = countIn && bar ? countInClicks(start, bar) : [];
     const beat0 = clicks.length > 0 && bar ? start - barLengthOf(bar) : start;
     run = {
-      anchors: [{ t0: t + START_DELAY_S, beat0, bpm: song.bpm, pct: s.tempoPct }],
+      anchors: [{ t0: t + START_DELAY_S, beat0, bpm: tempoAt(song.tempos, start), pct: s.tempoPct }],
       scheduledUntil: beat0,
       countInEnd: start,
       countIn: clicks,
@@ -486,7 +499,7 @@ export function createTransport(deps: TransportDeps): Transport {
     const t = now();
     if (run && t !== null && song) {
       voices?.stopAll();
-      run.anchors = [{ t0: t + START_DELAY_S, beat0: note.startBeat, bpm: song.bpm, pct: get().tempoPct }];
+      run.anchors = [{ t0: t + START_DELAY_S, beat0: note.startBeat, bpm: tempoAt(song.tempos, note.startBeat), pct: get().tempoPct }];
       run.scheduledUntil = note.startBeat;
       run.countInEnd = note.startBeat;
       run.countIn = [];

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Voices } from '../../adapters/audio/voices';
 import { appError, type AppError } from '../../core/errors';
-import { measureTimeline, parseScore, toExpectedNotes } from '../../core/musicxml';
+import { measureTimeline, parseScore, tempoMap, toExpectedNotes } from '../../core/musicxml';
 import { err, ok, type Result } from '../../core/result';
 import { FIXTURES, GOLDEN, xmlToNode } from '../../test-fixtures/musicxml/golden';
 import type { EngineState } from '../audio-engine';
@@ -28,7 +28,9 @@ function songOf(xml: string): LoadedSong {
   const parsed = parseScore(root, 'x');
   const bars = measureTimeline(root);
   if (!parsed.ok || !bars.ok) throw new Error('fixture');
-  return { bpm: parsed.value.meta.tempoBpm, notes: toExpectedNotes('s', 0, parsed.value.notes), bars: bars.value };
+  const tempos = tempoMap(root);
+  if (!tempos.ok) throw new Error('fixture');
+  return { tempos: tempos.value, notes: toExpectedNotes('s', 0, parsed.value.notes), bars: bars.value };
 }
 
 // ---- harness ----------------------------------------------------------------
@@ -240,7 +242,7 @@ describe('transport clock (AD-7)', () => {
     const h = make({ song: { ...song, tempoPct: 70 } });
     const t0 = await started(h);
     h.advance(1);
-    const spb = 60 / (song.bpm * 0.7);
+    const spb = 60 / (song.tempos[0]!.bpm * 0.7);
     expect(h.played[1]?.t).toBeCloseTo(t0 + song.notes[1]!.startBeat * spb, 6);
   });
 
@@ -892,5 +894,181 @@ describe('transport Theo nhịp (story 10)', () => {
     expect(h.transport.beatAt(t0 + 3.9)?.beat).toBeCloseTo(7.8, 6);
     expect(h.transport.beatAt(t0 + 4.1)?.beat).toBeCloseTo(4.2, 6);
     expect(h.store().playing).toBe(true);
+  });
+});
+
+describe('transport tempo map (story 21)', () => {
+  const FILE = 'tempo-change.musicxml';
+  const POINTS = GOLDEN[FILE].tempos!;
+  /** Seconds from beat 0 to `beat` on the golden map at `pct` (an independent integration of the table). */
+  const mapTime = (beat: number, pct = 100) => {
+    let s = 0;
+    POINTS.forEach(([from, bpm], i) => {
+      const to = Math.min(beat, POINTS[i + 1]?.[0] ?? Infinity);
+      if (to > from) s += ((to - from) * 60) / (bpm * (pct / 100));
+    });
+    return s;
+  };
+  const song = () => songOf(FIXTURES[FILE]);
+
+  it('loads the golden map', () => {
+    expect(song().tempos.map((p) => [p.beat, p.bpm])).toEqual(POINTS);
+  });
+
+  it.each([50, 100, 150])('at %i percent every note starts and lasts as the map says; the cursor follows the sounding note', async (pct) => {
+    const s = song();
+    const h = make({ song: s });
+    await h.transport.load('s');
+    h.transport.setTempo(pct);
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    const changes: { key: string; at: number }[] = [];
+    const off = useTransportStore.subscribe((st, prev) => {
+      if (st.currentNoteKey !== prev.currentNoteKey && st.currentNoteKey) changes.push({ key: st.currentNoteKey, at: h.clock.now });
+    });
+    h.advance(mapTime(24, pct) + 1);
+    off();
+    expect(h.played.map((p) => p.midi)).toEqual(s.notes.map((n) => n.midi));
+    h.played.forEach((p, i) => {
+      const n = s.notes[i];
+      expect(p.t).toBeCloseTo(t0 + mapTime(n.startBeat, pct), 9);
+      expect(p.durS).toBeCloseTo(mapTime(n.startBeat + n.durationBeat, pct) - mapTime(n.startBeat, pct), 9);
+    });
+    // The cursor moves to each note within one frame of the time it sounds.
+    expect(changes.map((c) => c.key)).toEqual(s.notes.slice(1).map((n) => n.noteKey));
+    changes.forEach((c, i) => {
+      const t = t0 + mapTime(s.notes[i + 1].startBeat, pct);
+      expect(c.at).toBeGreaterThanOrEqual(t - 1e-9);
+      expect(c.at - t).toBeLessThan(TICK_MS / 1000 + 1e-9);
+    });
+    expect(h.store()).toMatchObject({ playing: false, ended: true });
+  });
+
+  it('a note spanning a tempo point lasts its length on the map', async () => {
+    const h = make({ song: song() });
+    const t0 = await started(h);
+    h.advance(6);
+    const a = h.played.find((p) => p.midi === 81)!; // the held A, beats 5–7, the point at 6
+    expect(a.t).toBeCloseTo(t0 + 5 * (60 / 90), 9);
+    expect(a.durS).toBeCloseTo(60 / 90 + 60 / 100, 9);
+  });
+
+  it('the count-in clicks at the tempo in force at the start beat', async () => {
+    const h = make({ song: song() });
+    await h.transport.load('s');
+    h.transport.toggleMetronome();
+    h.transport.seek('1:3:0'); // beat 7: 100 bpm since the point at 6
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    h.advance(4);
+    const countIn = h.clicks.filter((c) => c.t < t0 + 4 * 0.6 - 1e-9);
+    expect(countIn.map((c) => c.t - t0)).toEqual([0, 0.6, 1.2, 1.8].map((x) => expect.closeTo(x, 9)));
+    expect(h.played[0]).toMatchObject({ midi: 83 });
+    expect(h.played[0].t).toBeCloseTo(t0 + 2.4, 9);
+    // From beat 8 on, 120 bpm.
+    expect(h.played[1].t - h.played[0].t).toBeCloseTo(0.6, 9);
+    expect(h.played[2].t - h.played[1].t).toBeCloseTo(0.5, 9);
+  });
+
+  it('a count-in from a start beat on a point uses that point', async () => {
+    const h = make({ song: song() });
+    await h.transport.load('s');
+    h.transport.setMode('tempo');
+    h.transport.seek('2:0:0'); // beat 8: the point to 120
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    h.advance(3);
+    expect(h.clicks.slice(0, 4).map((c) => c.t - t0)).toEqual([0, 0.5, 1, 1.5].map((x) => expect.closeTo(x, 9)));
+    expect(h.played[0].t).toBeCloseTo(t0 + 2, 9);
+  });
+
+  it('a loop wrap uses the tempo in force at A, then crosses the points inside the loop again', async () => {
+    const h = make({ song: song() });
+    await h.transport.load('s');
+    h.transport.setLoop({ startMeasure: 1, endMeasure: 2 }); // beats 4–12: 90, 100 at 6, 120 at 8
+    h.transport.stop();
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S;
+    const pass = mapTime(12) - mapTime(4);
+    h.advance(2 * pass + 0.5);
+    const midis = h.played.map((p) => p.midi);
+    expect(midis.slice(0, 8)).toEqual([79, 81, 83, 86, 88, 89, 91, 79]);
+    for (let k = 0; k < 2; k++) {
+      const base = t0 + k * pass;
+      const notes = h.played.slice(7 * k, 7 * k + 7);
+      [4, 5, 7, 8, 9, 10, 11].forEach((beat, i) => expect(notes[i].t).toBeCloseTo(base + mapTime(beat) - mapTime(4), 9));
+    }
+    // The wrapped segment is slower (90 at A) than the end of B (120).
+    expect(h.played[8].t - h.played[7].t).toBeCloseTo(60 / 90, 9);
+  });
+
+  it('beatAt reports each segment\'s msPerBeat before and after a point (Theo nhịp)', async () => {
+    const h = make({ song: song() });
+    await h.transport.load('s');
+    h.transport.setMode('tempo');
+    h.transport.play();
+    await flush();
+    const t0 = h.clock.now + START_DELAY_S; // beat −4 (count-in at 90)
+    const atBeat = (b: number) => t0 + mapTime(4) + mapTime(b); // the count-in bar lasts as long as beats 0–4
+    h.advance(atBeat(6.5) - h.clock.now + 0.2);
+    const before = h.transport.beatAt(atBeat(5.75))!;
+    expect(before.beat).toBeCloseTo(5.75, 6);
+    expect(before.msPerBeat).toBeCloseTo(1000 * (60 / 90), 6);
+    const after = h.transport.beatAt(atBeat(6.5))!;
+    expect(after.beat).toBeCloseTo(6.5, 6);
+    expect(after.msPerBeat).toBeCloseTo(600, 6);
+    expect(h.transport.soundingNote(atBeat(6.5))?.midi).toBe(81);
+  });
+
+  it('a tempo % change after a point keeps the map\'s bpm, and later points still apply', async () => {
+    const h = make({ song: song() });
+    const t0 = await started(h);
+    h.advance(t0 + mapTime(9) - h.clock.now); // past the point to 120 at beat 8
+    h.transport.setTempo(50);
+    h.advance(1);
+    expect(h.transport.beatAt(h.clock.now + 0.05)?.msPerBeat).toBeCloseTo(1000, 6); // 120 at 50%
+    h.advance(10);
+    // Notes from beat 10 on: 120 × 50% (1 s a beat) until the point at 14, then 100 × 50% (1.2 s a beat).
+    const s = song();
+    const at = (beat: number) => h.played[s.notes.findIndex((n) => n.startBeat === beat)];
+    const gaps: [number, number, number][] = [
+      [10, 11, 1],
+      [11, 12, 1],
+      [12, 13, 1],
+      [13, 15, 1 + 1.2],
+      [15, 16, 1.2],
+      [16, 17, 1],
+    ];
+    for (const [a, b, gap] of gaps) expect(at(b).t - at(a).t).toBeCloseTo(gap, 9);
+    // The held A (13–15) spans the point: 1 s + 1.2 s.
+    expect(at(13).durS).toBeCloseTo(2.2, 9);
+    expect(at(10).t).toBeGreaterThan(t0 + mapTime(9));
+  });
+
+  it('a seek while playing restarts at the tempo in force at the target', async () => {
+    const s = song();
+    const h = make({ song: s });
+    await started(h);
+    h.advance(1); // in the 90 bpm section
+    const n = h.played.length;
+    h.transport.seek('2:1:0'); // beat 9: 120 bpm since the point at 8
+    const t = h.clock.now + START_DELAY_S;
+    h.advance(1.5);
+    expect(h.played.slice(n, n + 3).map((p) => p.midi)).toEqual([88, 89, 91]);
+    expect(h.played[n].t).toBeCloseTo(t, 9);
+    expect(h.played[n + 1].t - h.played[n].t).toBeCloseTo(0.5, 9);
+    expect(h.played[n + 2].t - h.played[n + 1].t).toBeCloseTo(0.5, 9);
+    expect(h.transport.beatAt(h.clock.now)?.msPerBeat).toBeCloseTo(500, 9);
+  });
+
+  it('existing fixtures load a single point at their written tempo', () => {
+    for (const file of Object.keys(GOLDEN).filter((f) => f !== FILE)) {
+      expect(songOf(FIXTURES[file]).tempos).toEqual([{ beat: 0, bpm: GOLDEN[file].tempoBpm }]);
+    }
+    expect(songOf(FOUR_BARS).tempos).toEqual([{ beat: 0, bpm: 120 }]);
   });
 });

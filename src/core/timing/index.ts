@@ -46,14 +46,49 @@ export const reanchorAtBeat = (a: Anchor, beat: number, pct: number): Anchor => 
 /** A new segment from time `t` on at tempo `pct`, continuous with `a`. */
 export const reanchorAtTime = (a: Anchor, t: number, pct: number): Anchor => ({ t0: t, beat0: timeToBeat(a, t), bpm: a.bpm, pct });
 
+/** A step of the tempo map (core/musicxml `TempoPoint`): from `beat` on, `bpm` at 100%. */
+export type TempoLike = { beat: number; bpm: number };
+
+/** Used only for an empty map (the parser never builds one). */
+const FALLBACK_BPM = 100;
+
+/** The bpm in force at `beat`: the last point with `beat ≤ b` (the first point before any). */
+export function tempoAt(tempos: readonly TempoLike[], beat: number): number {
+  let bpm = tempos[0]?.bpm ?? FALLBACK_BPM;
+  for (const p of tempos) {
+    if (p.beat <= beat + EPS) bpm = p.bpm;
+    else break;
+  }
+  return bpm;
+}
+
+/** The first tempo point strictly after `afterBeat`, or null. */
+export function nextTempoPoint<T extends TempoLike>(tempos: readonly T[], afterBeat: number): T | null {
+  return tempos.find((p) => p.beat > afterBeat + EPS) ?? null;
+}
+
+/** Seconds from `fromBeat` to `toBeat` across the map's points, at tempo `pct` (0 when `toBeat ≤ fromBeat`). */
+export function spanSeconds(tempos: readonly TempoLike[], fromBeat: number, toBeat: number, pct: number): number {
+  let s = 0;
+  let beat = fromBeat;
+  while (beat < toBeat - EPS) {
+    const next = nextTempoPoint(tempos, beat);
+    const until = next && next.beat < toBeat ? next.beat : toBeat;
+    s += (until - beat) * secondsPerBeat(tempoAt(tempos, beat), pct);
+    beat = until;
+  }
+  return s;
+}
+
 /**
  * The segment after a loop wrap: the loop start sounds when `a` reaches the
- * loop end (or `atBeat`, when scheduling already ran past the end).
+ * loop end (or `atBeat`, when scheduling already ran past the end). With a
+ * tempo map the new segment takes the bpm in force at the loop start.
  */
-export const wrapAnchor = (a: Anchor, loop: BeatRange, atBeat = loop.endBeat): Anchor => ({
+export const wrapAnchor = (a: Anchor, loop: BeatRange, atBeat = loop.endBeat, tempos?: readonly TempoLike[]): Anchor => ({
   t0: beatToTime(a, Math.max(loop.endBeat, atBeat)),
   beat0: loop.startBeat,
-  bpm: a.bpm,
+  bpm: tempos ? tempoAt(tempos, loop.startBeat) : a.bpm,
   pct: a.pct,
 });
 

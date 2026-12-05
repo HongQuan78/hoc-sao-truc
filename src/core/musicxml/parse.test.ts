@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FIXTURES, GOLDEN, xmlToNode } from '../../test-fixtures/musicxml/golden';
 import { checkRange, suggestTranspose } from '../music';
 import { validateExpectedNote } from '../schemas';
-import { measureTimeline, noteKeyOf, parseScore, PARSER_VERSION, toExpectedNotes, transposeNotes } from './parse';
+import { measureTimeline, noteKeyOf, parseScore, PARSER_VERSION, tempoMap, toExpectedNotes, transposeNotes } from './parse';
 import { el } from './xml-node';
 
 const parse = (text: string, fileName = 'x.musicxml') => parseScore(xmlToNode(text), fileName);
@@ -39,6 +39,8 @@ describe('core/musicxml golden fixtures (AD-13)', () => {
     expect(meta.noteCount).toBe(golden.rows.length);
     expect(meta.lowestMidi).toBe(Math.min(...golden.rows.map((row) => row[1])));
     expect(meta.highestMidi).toBe(Math.max(...golden.rows.map((row) => row[1])));
+    const map = tempoMap(xmlToNode(FIXTURES[file]));
+    expect(map.ok && map.value.map((p) => [p.beat, p.bpm])).toEqual(golden.tempos ?? [[0, golden.tempoBpm]]);
   });
 
   it('volta unroll counts visits per measure as passIndex', () => {
@@ -262,6 +264,114 @@ describe('core/musicxml measure timeline (story 7)', () => {
 
   it('fails like parseScore on a non-score root', () => {
     const r = measureTimeline(xmlToNode('<score-timewise/>'));
+    expect(!r.ok && r.error.code).toBe('import.badFile');
+  });
+});
+
+describe('core/musicxml tempo map (story 21)', () => {
+  const map = (text: string) => {
+    const r = tempoMap(xmlToNode(text));
+    if (!r.ok) throw new Error(r.error.detail);
+    return r.value.map((p) => [p.beat, p.bpm]);
+  };
+  /** A 2/4 bar of two quarters with `marks` written before the notes. */
+  const bar = (marks = '', first = false) => (first ? ATTR : '') + marks + q('C') + q('D');
+  const sound = (bpm: number | string) => `<direction><sound tempo="${bpm}"/></direction>`;
+  const metro = (unit: string, perMinute: string, extra = '') =>
+    `<direction><direction-type><metronome>${unit}${extra}<per-minute>${perMinute}</per-minute></metronome></direction-type></direction>`;
+  const unit = (u: string, dots = 0) => `<beat-unit>${u}</beat-unit>` + '<beat-unit-dot/>'.repeat(dots);
+
+  it('no marks: one point at beat 0, 100 bpm', () => {
+    expect(map(score(bar('', true), bar()))).toEqual([[0, 100]]);
+  });
+
+  it('a late first mark also covers the beats before it; meta.tempoBpm is that bpm', () => {
+    const text = score(bar('', true), bar(), bar(sound(72)));
+    expect(map(text)).toEqual([[0, 72]]);
+    const r = parse(text);
+    expect(r.ok && r.value.meta.tempoBpm).toBe(72);
+  });
+
+  it.each([
+    [unit('half'), '40', 80],
+    [unit('eighth'), '120', 60],
+    [unit('quarter', 1), '40', 60],
+    [unit('quarter', 2), '40', 70],
+    [unit('half', 1), '30', 90],
+    [unit('quarter'), 'c. 120', 120],
+    [unit('quarter'), '96-104', 96],
+  ])('metronome %s = %s → quarter %i', (u, perMinute, bpm) => {
+    expect(map(score(bar('', true), bar(metro(u, perMinute))))).toEqual([[0, bpm]]);
+  });
+
+  it.each([
+    ['unparseable', metro(unit('quarter'), 'fast')],
+    ['non-positive', metro(unit('quarter'), '0')],
+    ['metric modulation', metro(unit('quarter') + unit('eighth'), '60')],
+    ['too slow', metro(unit('quarter'), '19')],
+    ['too fast', metro(unit('quarter'), '401')],
+    ['unknown unit', metro(unit('crotchet'), '90')],
+    ['sound too fast', sound(500)],
+    ['sound not a number', sound('x')],
+  ])('an invalid mark (%s) is ignored', (_, mark) => {
+    expect(map(score(bar(sound(80), true), bar(mark)))).toEqual([[0, 80]]);
+  });
+
+  it('sound and metronome in one direction: the sound value plays', () => {
+    const both = '<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>100</per-minute></metronome></direction-type><sound tempo="90"/></direction>';
+    expect(map(score(bar(both, true)))).toEqual([[0, 90]]);
+  });
+
+  it('mid-bar: bar start + cursor (+ offset), clamped into the bar', () => {
+    // After one quarter in bar 2 (beat 2): beat 3.
+    expect(map(score(bar(sound(60), true), q('C') + sound(90) + q('D')))).toEqual([[0, 60], [3, 90]]);
+    // A direction's <offset> moves playback only with sound="yes"; a <sound>'s own offset always does.
+    const offset = (attr: string) => `<direction><direction-type><words>Allegro</words></direction-type><sound tempo="90"/><offset${attr}>1</offset></direction>`;
+    expect(map(score(bar(sound(60), true), offset(' sound="yes"') + q('C') + q('D')))).toEqual([[0, 60], [3, 90]]);
+    expect(map(score(bar(sound(60), true), offset('') + q('C') + q('D')))).toEqual([[0, 60], [2, 90]]);
+    expect(map(score(bar(sound(60), true), offset(' sound="no"') + q('C') + q('D')))).toEqual([[0, 60], [2, 90]]);
+    const metroOffset = (attr: string) => metro(unit('quarter'), '90').replace('</direction>', `<offset${attr}>1</offset></direction>`);
+    expect(map(score(bar(sound(60), true), metroOffset(' sound="yes"') + q('C') + q('D')))).toEqual([[0, 60], [3, 90]]);
+    expect(map(score(bar(sound(60), true), metroOffset('') + q('C') + q('D')))).toEqual([[0, 60], [2, 90]]);
+    expect(map(score(bar(sound(60), true), '<direction><sound tempo="90"><offset>1</offset></sound></direction>' + q('C') + q('D')))).toEqual([[0, 60], [3, 90]]);
+    expect(map(score(bar(sound(60), true), '<sound tempo="90"><offset>1</offset></sound>' + q('C') + q('D')))).toEqual([[0, 60], [3, 90]]);
+    const past = '<direction><sound tempo="90"/><offset sound="yes">9</offset></direction>';
+    expect(map(score(bar(sound(60), true), past + q('C') + q('D'), bar()))).toEqual([[0, 60], [4, 90]]);
+  });
+
+  it('repeats: a mark is emitted on every pass and carries on in play order', () => {
+    const text = score(
+      bar(sound(60), true),
+      bar(sound(90)),
+      bar(sound(120)) + '<barline location="right"><repeat direction="backward"/></barline>',
+    );
+    // 1 2 3 1 2 3 (no forward repeat: from the start).
+    expect(map(text)).toEqual([[0, 60], [2, 90], [4, 120], [6, 60], [8, 90], [10, 120]]);
+  });
+
+  it('duplicates: the same bpm again is dropped; at one beat the later mark wins, part 1 before other parts', () => {
+    expect(map(score(bar(sound(80), true), bar(sound(80))))).toEqual([[0, 80]]);
+    expect(map(score(bar(sound(80) + sound(96), true)))).toEqual([[0, 96]]);
+    const twoParts = `<score-partwise><part-list><score-part id="P1"/><score-part id="P2"/></part-list>
+      <part id="P1"><measure number="1">${bar(sound(80), true)}</measure><measure number="2">${bar()}</measure></part>
+      <part id="P2"><measure number="1">${ATTR}${sound(70)}<note><rest/><duration>2</duration></note></measure>
+        <measure number="2"><note><rest/><duration>1</duration></note>${sound(110)}<note><rest/><duration>1</duration></note></measure></part>
+    </score-partwise>`;
+    expect(map(twoParts)).toEqual([[0, 70], [3, 110]]);
+  });
+
+  it("marks in another part use that part's divisions", () => {
+    const withPart1Mark = (mark: string) => `<score-partwise><part-list><score-part id="P1"/><score-part id="P2"/></part-list>
+      <part id="P1"><measure number="1">${bar(mark, true)}</measure></part>
+      <part id="P2"><measure number="1"><attributes><divisions>4</divisions></attributes><note><rest/><duration>4</duration></note>${sound(132)}<note><rest/><duration>4</duration></note></measure></part>
+    </score-partwise>`;
+    // Part 2's mark after 4 of its divisions (4 per quarter) sits at beat 1.
+    expect(map(withPart1Mark(''))).toEqual([[0, 132]]);
+    expect(map(withPart1Mark(sound(66)))).toEqual([[0, 66], [1, 132]]);
+  });
+
+  it('a non-score root fails like parseScore', () => {
+    const r = tempoMap(xmlToNode('<score-timewise/>'));
     expect(!r.ok && r.error.code).toBe('import.badFile');
   });
 });

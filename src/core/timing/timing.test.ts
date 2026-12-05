@@ -9,6 +9,7 @@ import {
   countInClicks,
   loopRange,
   lowerBound,
+  nextTempoPoint,
   normaliseLoop,
   noteAtBeat,
   positionAt,
@@ -17,6 +18,8 @@ import {
   secondsPerBeat,
   songClicks,
   songEndBeat,
+  spanSeconds,
+  tempoAt,
   TEMPO_MAX_PCT,
   TEMPO_MIN_PCT,
   timeToBeat,
@@ -79,6 +82,47 @@ describe('core/timing tempo and anchors (AD-7)', () => {
     expect(positionAt(anchors, 17)).toBe(9);
     expect(positionAt([], 1)).toBeNull();
     expect(anchorAt(anchors, -1)).toBe(anchors[0]);
+  });
+});
+
+describe('core/timing tempo map (story 21)', () => {
+  const map = [
+    { beat: 0, bpm: 60 },
+    { beat: 4, bpm: 120 },
+    { beat: 6, bpm: 30 },
+  ];
+
+  it('tempoAt: the last point at or before the beat (the first one before any)', () => {
+    expect(tempoAt(map, -2)).toBe(60);
+    expect(tempoAt(map, 3.99)).toBe(60);
+    expect(tempoAt(map, 4)).toBe(120);
+    expect(tempoAt(map, 5.5)).toBe(120);
+    expect(tempoAt(map, 100)).toBe(30);
+    expect(tempoAt([{ beat: 0, bpm: 90 }], 7)).toBe(90);
+  });
+
+  it('nextTempoPoint: the first point strictly after the beat', () => {
+    expect(nextTempoPoint(map, -4)).toEqual({ beat: 0, bpm: 60 });
+    expect(nextTempoPoint(map, 0)).toEqual({ beat: 4, bpm: 120 });
+    expect(nextTempoPoint(map, 4)).toEqual({ beat: 6, bpm: 30 });
+    expect(nextTempoPoint(map, 6)).toBeNull();
+  });
+
+  it('spanSeconds adds each piece at its own tempo, scaled by the tempo %', () => {
+    expect(spanSeconds(map, 0, 2, 100)).toBeCloseTo(2, 12);
+    expect(spanSeconds(map, 3, 5, 100)).toBeCloseTo(1 + 0.5, 12);
+    expect(spanSeconds(map, 0, 8, 100)).toBeCloseTo(4 + 1 + 4, 12);
+    expect(spanSeconds(map, 3, 5, 50)).toBeCloseTo(3, 12);
+    expect(spanSeconds(map, 3, 5, 150)).toBeCloseTo(1, 12);
+    expect(spanSeconds(map, 5, 5, 100)).toBe(0);
+    expect(spanSeconds([{ beat: 0, bpm: 120 }], 1, 3, 100)).toBeCloseTo(2 * secondsPerBeat(120, 100), 12);
+  });
+
+  it('wrapAnchor with a map takes the bpm in force at A', () => {
+    const a: Anchor = { t0: 0, beat0: 6, bpm: 30, pct: 50 };
+    const w = wrapAnchor(a, { startBeat: 2, endBeat: 8 }, 8, map);
+    expect(w).toEqual({ t0: beatToTime(a, 8), beat0: 2, bpm: 60, pct: 50 });
+    expect(wrapAnchor(a, { startBeat: 4, endBeat: 8 }, 8, map).bpm).toBe(120);
   });
 });
 

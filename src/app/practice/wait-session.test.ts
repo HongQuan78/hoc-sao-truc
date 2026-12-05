@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appError } from '../../core/errors';
-import { measureTimeline, parseScore, toExpectedNotes } from '../../core/musicxml';
+import { measureTimeline, parseScore, tempoMap, toExpectedNotes } from '../../core/musicxml';
 import { DEFAULT_PITCH_CONFIG, type PitchFrame } from '../../core/pitch';
 import { err, ok } from '../../core/result';
 import { DEFAULT_SCORING_CONFIG } from '../../core/scoring';
@@ -25,7 +25,9 @@ function songOf(xml: string): LoadedSong {
   const parsed = parseScore(root, 'x');
   const bars = measureTimeline(root);
   if (!parsed.ok || !bars.ok) throw new Error('fixture');
-  return { bpm: parsed.value.meta.tempoBpm, notes: toExpectedNotes('s', 0, parsed.value.notes), bars: bars.value };
+  const tempos = tempoMap(root);
+  if (!tempos.ok) throw new Error('fixture');
+  return { tempos: tempos.value, notes: toExpectedNotes('s', 0, parsed.value.notes), bars: bars.value };
 }
 
 const MIDIS = [79, 81, 79, 79, 83, 84, 86, 88];
