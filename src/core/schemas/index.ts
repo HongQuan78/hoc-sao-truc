@@ -5,6 +5,7 @@ export * from './practice-session';
 export * from './note-result';
 export * from './lesson-progress';
 export * from './settings';
+export * from './song-pref';
 export * from './fingering-chart';
 export * from './song-content';
 export * from './lesson-content';

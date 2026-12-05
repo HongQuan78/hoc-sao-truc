@@ -3,8 +3,9 @@ import type { FlutePracticeDb } from '../../adapters/storage/db';
 import { createProfileRepo } from '../../adapters/storage/profile-repo';
 import { createScoreRepo } from '../../adapters/storage/score-repo';
 import { createSettingsRepo } from '../../adapters/storage/settings-repo';
+import { createSongPrefRepo } from '../../adapters/storage/song-pref-repo';
 import { appError, type AppError } from '../../core/errors';
-import { DEFAULT_SETTINGS, starterScoreId } from '../../core/schemas';
+import { DEFAULT_SETTINGS, starterScoreId, type SongPref } from '../../core/schemas';
 import { loadStarterSongs } from '../content/songs';
 import { recordErrorCode } from '../error-boundary/diagnostics';
 import { upsertStarter } from '../library/starters';
@@ -82,5 +83,10 @@ async function bootLibrary(db: FlutePracticeDb): Promise<void> {
   }
   const scores = await createScoreRepo(db).list();
   if (!scores.ok) recordErrorCode(scores.error.code);
-  useLibraryStore.getState().hydrate(scores.ok ? scores.value : [], starters);
+  // Per-song tempo and hidden flags; a failed read is recorded and the songs show with defaults.
+  const prefList = await createSongPrefRepo(db).list();
+  if (!prefList.ok) recordErrorCode(prefList.error.code);
+  const prefs: Record<string, SongPref> = {};
+  for (const p of prefList.ok ? prefList.value : []) prefs[p.scoreId] = p;
+  useLibraryStore.getState().hydrate(scores.ok ? scores.value : [], starters, prefs);
 }
