@@ -3,7 +3,8 @@
  * score, the naming settings, the active flute, the language and the theme
  * (CAP-6). Settings stay owned by `Settings` (AD-4): this hook only reads them.
  */
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { create } from 'zustand';
 import { createSheetRenderer, type SheetColors, type SheetRenderer } from '../../adapters/score/osmd-renderer';
 import type { AppError } from '../../core/errors';
 import type { FingeringChart, Score } from '../../core/schemas';
@@ -13,6 +14,27 @@ import { useT } from '../i18n';
 import { useActiveProfile } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { sheetXml } from './render-copy';
+
+/** Sheet zoom bounds and step (EXPERIENCE.md → sheet canvas: pinch / Ctrl+scroll, 50–200%). */
+export const ZOOM_MIN = 0.5;
+export const ZOOM_MAX = 2;
+export const ZOOM_STEP = 0.1;
+/** A zoom burst (Ctrl+wheel ticks, a pinch release) redraws once, this long after its last change. */
+export const ZOOM_DEBOUNCE_MS = 150;
+
+/** A zoom factor inside 50–200%, rounded to whole percents. */
+export function clampZoom(f: number): number {
+  if (!Number.isFinite(f)) return 1;
+  return Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, f)) * 100) / 100;
+}
+
+type SheetZoomState = { zoom: number; setZoom: (f: number) => void };
+
+/** The one sheet zoom, shared by every song and kept in memory until a reload (story 22: no storage). */
+export const useSheetZoomStore = create<SheetZoomState>()((set) => ({
+  zoom: 1,
+  setZoom: (f) => set({ zoom: clampZoom(f) }),
+}));
 
 export type SheetStatus = { state: 'loading' } | { state: 'ready' } | { state: 'error'; error: AppError };
 
@@ -81,6 +103,9 @@ export function useSheetView(score: Score | null, container: RefObject<HTMLEleme
   const [renderer, setRenderer] = useState<SheetRenderer | null>(null);
   const [status, setStatus] = useState<SheetStatus>({ state: 'loading' });
   const [drawn, setDrawn] = useState(0);
+  const zoom = useSheetZoomStore((s) => s.zoom);
+  /** The zoom the renderer draws at (set before its first drawing, then by the zoom effect). */
+  const appliedZoom = useRef<number | null>(null);
 
   const xml = useMemo(() => (score ? sheetXml(score, { naming, chart, t }) : null), [score, naming, chart, t]);
 
@@ -96,6 +121,10 @@ export function useSheetView(score: Score | null, container: RefObject<HTMLEleme
         return;
       }
       created = r.value;
+      // The first drawing already uses the session zoom.
+      const initial = useSheetZoomStore.getState().zoom;
+      appliedZoom.current = initial;
+      void r.value.setZoom(initial);
       if (live) setRenderer(r.value);
       else r.value.dispose();
     });
@@ -131,6 +160,35 @@ export function useSheetView(score: Score | null, container: RefObject<HTMLEleme
       current = false;
     };
   }, [renderer, xml, colors]);
+
+  // A zoom change redraws once per burst; overlays re-measure on the `drawn` bump.
+  // A pinch's live CSS scale on the canvas is cleared by the `drawn` bump, or here when no redraw comes.
+  useEffect(() => {
+    const clearLiveScale = () => {
+      if (container.current) container.current.style.transform = '';
+    };
+    if (!renderer) return;
+    if (appliedZoom.current === zoom) {
+      // Back to the drawn zoom within a burst: nothing to redraw.
+      clearLiveScale();
+      return;
+    }
+    const timer = setTimeout(() => {
+      // A redraw happened even if a newer zoom is already pending: the bump is always due.
+      void renderer.setZoom(zoom).then((r) => {
+        if (r.ok) {
+          appliedZoom.current = zoom;
+          setDrawn((n) => n + 1);
+          return;
+        }
+        // Unknown drawing scale: the next zoom change is always tried again.
+        appliedZoom.current = null;
+        recordErrorCode(r.error.code);
+        clearLiveScale();
+      });
+    }, ZOOM_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [renderer, zoom, container]);
 
   return { status, renderer: status.state === 'ready' ? renderer : null, drawn };
 }

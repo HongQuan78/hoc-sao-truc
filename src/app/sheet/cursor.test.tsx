@@ -28,6 +28,8 @@ function fakeRenderer(): SheetRenderer {
   };
   return {
     render: vi.fn(),
+    setZoom: vi.fn(),
+    measureAtPoint: vi.fn(() => null),
     keyAt: vi.fn(),
     drawnNotes: () => [],
     elementFor: (key) => {
@@ -42,11 +44,11 @@ function fakeRenderer(): SheetRenderer {
 
 let keyAtPoint: ((x: number, y: number) => string | null) | null = null;
 
-function Harness({ renderer }: { renderer: SheetRenderer | null }) {
+function Harness({ renderer, drawn = 1 }: { renderer: SheetRenderer | null; drawn?: number }) {
   const stage = useRef<HTMLDivElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const wash = useRef<HTMLDivElement>(null);
-  keyAtPoint = useSheetCursor(renderer, 1, { stage, cursor, wash });
+  keyAtPoint = useSheetCursor(renderer, drawn, { stage, cursor, wash });
   return (
     <div ref={stage} data-testid="stage">
       <div ref={wash} data-testid="wash" hidden />
@@ -136,5 +138,67 @@ describe('app/sheet cursor projection (AD-7)', () => {
     expect(keyAtPoint!(10, 10)).toBe('0:0:0');
     expect(keyAtPoint!(400, 10)).toBeNull();
     expect(renderer.noteAtPoint).toHaveBeenCalledWith(10, 10);
+  });
+
+  it('zoom while playing: a redraw (drawn bump) re-places the cursor from the new rects; playback is untouched', () => {
+    vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    let scale = 1;
+    const base = fakeRenderer();
+    const el = (r: DOMRect) => {
+      const d = document.createElement('div');
+      d.getBoundingClientRect = () => r;
+      return d;
+    };
+    // The same renderer draws bigger after the zoom: every rect scales.
+    const renderer: SheetRenderer = {
+      ...base,
+      elementFor: (key) => {
+        const r = base.elementFor(key)!.getBoundingClientRect();
+        return el(rect(r.left * scale, r.top * scale, r.width * scale, r.height * scale));
+      },
+      measureElementFor: (m) => {
+        const r = base.measureElementFor(m)!.getBoundingClientRect();
+        return el(rect(r.left * scale, r.top * scale, r.width * scale, r.height * scale));
+      },
+    };
+    act(() => useTransportStore.setState({ playing: true, currentNoteKey: '1:2:0', positionBeat: 6 }));
+    const { getByTestId, rerender } = render(<Harness renderer={renderer} drawn={1} />);
+    const cursor = getByTestId('cursor');
+    expect(cursor.style.left).toBe('146px');
+    const playing = useTransportStore.getState();
+
+    scale = 2;
+    rerender(<Harness renderer={renderer} drawn={2} />);
+    expect(cursor.style.left).toBe(`${150 * 2 - 4}px`);
+    expect(getByTestId('wash').style.width).toBe('200px');
+    expect(cursor.dataset.key).toBe('1:2:0');
+    const after = useTransportStore.getState();
+    expect([after.playing, after.positionBeat, after.currentNoteKey]).toEqual([playing.playing, playing.positionBeat, playing.currentNoteKey]);
+    expect(after.playing).toBe(true);
+  });
+
+  it('while playing on a sheet wider than its card, the card scrolls sideways to keep the cursor in view', () => {
+    vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const card = document.createElement('div');
+    card.className = 'sheet';
+    Object.defineProperty(card, 'scrollWidth', { value: 900, configurable: true });
+    Object.defineProperty(card, 'clientWidth', { value: 300, configurable: true });
+    card.getBoundingClientRect = () => rect(0, 0, 300, 1200);
+    const scrollBy = vi.fn();
+    card.scrollBy = scrollBy as unknown as typeof card.scrollBy;
+    document.body.append(card);
+    render(<Harness renderer={fakeRenderer()} />, { container: card });
+
+    act(() => useTransportStore.setState({ currentNoteKey: '4:0:0', positionBeat: 12 }));
+    expect(scrollBy).not.toHaveBeenCalled(); // stopped: no follow
+    act(() => useTransportStore.setState({ playing: true, currentNoteKey: '1:0:0', positionBeat: 4 }));
+    expect(scrollBy).not.toHaveBeenCalled(); // x 110: inside the card
+    act(() => useTransportStore.setState({ currentNoteKey: '4:0:0', positionBeat: 12 }));
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 410 - 300 * 0.25, behavior: 'smooth' });
+
+    (window as { matchMedia?: unknown }).matchMedia = (q: string) => ({ matches: q.includes('reduce') });
+    act(() => useTransportStore.setState({ currentNoteKey: '5:0:0', positionBeat: 16 }));
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 510 - 300 * 0.25, behavior: 'auto' });
+    card.remove();
   });
 });

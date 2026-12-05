@@ -20,6 +20,8 @@ function fakeRenderer() {
   };
   const renderer: SheetRenderer = {
     render: vi.fn(),
+    setZoom: vi.fn(),
+    measureAtPoint: vi.fn(() => null),
     keyAt: vi.fn(),
     drawnNotes: () => [],
     elementFor: (key) => {

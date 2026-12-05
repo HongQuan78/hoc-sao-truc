@@ -48,6 +48,8 @@ beforeEach(async () => {
   renderer.create.mockImplementation(async () =>
     ok({
       render: renderer.render,
+      setZoom: async () => ({ ok: true as const, value: undefined }),
+      measureAtPoint: () => null,
       keyAt: renderer.keyAt,
       elementFor: renderer.elementFor,
       measureElementFor: renderer.measureElementFor,

@@ -86,3 +86,9 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/19-pitch-engine-hardening.md`
   summary: Check that mains hum (50/60/100 Hz with harmonics) mixed under a played flute note still gives the right note within 5 cents, not a lower clarity (missed note) or an octave error.
   evidence: maybe-false, medium if true (review pass 1, BH8). Story 19 tests hum alone. Settle with a C4–C7 flute-like tone plus hum at 10–30 % of its level in mcleod.test.ts.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/22-sheet-zoom-drag-to-loop-and-phone-diagram-overlap.md`
+  summary: Reuse the last fitted page width in the renderer's overlap fit, so a phone does not redraw the sheet 2–5 times on every zoom, settings change and resize.
+  evidence: medium (review pass 1, #10). `fittedRender` resets `container.style.width` and re-fits from the container width on every drawing; cost on a slow phone with a long song is not measured.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/22-sheet-zoom-drag-to-loop-and-phone-diagram-overlap.md`
+  summary: Check the touch paths on a real Android phone and the iPad: long-press-then-drag loop, pinch zoom (page zoom must not trigger), handle drag, and whether a long-press release still taps.
+  evidence: medium (review pass 1, #11, #25). Unit tests fake PointerEvents with MouseEvents and the e2e covers mouse only, so `touch-action`, browser scroll takeover and click-after-long-press are unverified.

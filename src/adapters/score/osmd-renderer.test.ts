@@ -2,7 +2,7 @@ import { OpenSheetMusicDisplay, type Note } from 'opensheetmusicdisplay';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildRenderCopy, serializeXml } from '../../core/musicxml';
 import { FIXTURES, GOLDEN } from '../../test-fixtures/musicxml/golden';
-import { createSheetRenderer, keyOfSourceNote, passlessKey } from './osmd-renderer';
+import { createSheetRenderer, keyOfSourceNote, LYRIC_GAP_PX, LYRIC_SPACING_RULES, lyricSqueeze, nearestBar, passlessKey } from './osmd-renderer';
 import { parseXmlTree } from './xml-tree';
 
 const containers: HTMLElement[] = [];
@@ -210,5 +210,92 @@ describe('osmd-renderer hit testing and measures (story 7)', () => {
     expect(r.value.measureElementFor(99)).toBeNull();
     r.value.dispose();
     expect(r.value.measureElementFor(0)).toBeNull();
+  });
+});
+
+describe('osmd-renderer zoom, bars under a point and lyric spacing (story 22)', () => {
+  const box = (left: number, top: number, w = 100, h = 60) => ({ left, top, right: left + w, bottom: top + h });
+
+  it('nearestBar: the bar under the point, else the nearest line first, then the nearest bar on it', () => {
+    const bars = [
+      { measureIndex: 0, line: 'L1', rect: box(0, 0) },
+      { measureIndex: 1, line: 'L1', rect: box(100, 0) },
+      { measureIndex: 2, line: 'L2', rect: box(0, 200) },
+      { measureIndex: 3, line: 'L2', rect: box(100, 210, 100, 40) },
+    ];
+    expect(nearestBar(bars, 150, 30)).toBe(1);
+    expect(nearestBar(bars, 150, 90)).toBe(1); // between lines, nearer line 1
+    expect(nearestBar(bars, 20, 180)).toBe(2); // between lines, nearer line 2
+    expect(nearestBar(bars, 150, 205)).toBe(3); // line 2 spans 200–260 even where bar 3 starts lower
+    expect(nearestBar(bars, 900, 230)).toBe(3); // right of the line: its last bar
+    expect(nearestBar([], 0, 0)).toBeNull();
+  });
+
+  it('setZoom before a drawing only stores the factor; after one it redraws at that scale', async () => {
+    const render = vi.spyOn(OpenSheetMusicDisplay.prototype, 'render');
+    const r = await createSheetRenderer(container());
+    if (!r.ok) throw new Error('no renderer');
+    expect(await r.value.setZoom(1.5)).toEqual({ ok: true, value: undefined });
+    expect(render).not.toHaveBeenCalled();
+    expect(r.value.measureAtPoint(0, 0)).toBeNull(); // nothing drawn yet
+    await r.value.render(renderCopy(FIXTURES['repeat-volta.musicxml']), { staff: '#000', label: '#000' });
+    expect(render).toHaveBeenCalledTimes(1);
+    const zoomOf = () => (render.mock.contexts.at(-1) as OpenSheetMusicDisplay).Zoom;
+    expect(zoomOf()).toBe(1.5);
+    expect((await r.value.setZoom(0.8)).ok).toBe(true);
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(zoomOf()).toBe(0.8);
+    expect((await r.value.setZoom(0.8)).ok).toBe(true);
+    expect(render).toHaveBeenCalledTimes(2); // same factor: no redraw
+    expect((await r.value.setZoom(Number.NaN)).ok).toBe(false);
+    // The new drawing is what elementFor and measureAtPoint read.
+    expect(r.value.elementFor('1:0:0')!.isConnected).toBe(true);
+    for (let m = 0; m < 4; m++) {
+      vi.spyOn(r.value.measureElementFor(m)!, 'getBoundingClientRect').mockReturnValue(
+        { left: m * 100, right: m * 100 + 100, top: m * 100, bottom: m * 100 + 60, width: 100, height: 60, x: m * 100, y: m * 100, toJSON: () => ({}) } as DOMRect,
+      );
+    }
+    expect(r.value.measureAtPoint(250, 230)).toBe(2);
+    r.value.dispose();
+    expect(r.value.measureAtPoint(250, 30)).toBeNull();
+    expect((await r.value.setZoom(1)).ok).toBe(false);
+  });
+
+  it('lyricSqueeze: how much wider the spacing must get so neighbouring labels of a line clear', () => {
+    const label = (left: number, width: number, top: number) => ({ left, right: left + width, top, bottom: top + 16 });
+    // Two lines (names at y 100, diagrams at y 120); names clear, diagrams 60 wide with centres 40 apart.
+    const boxes = [label(0, 20, 100), label(40, 20, 100), label(-20, 60, 120), label(20, 60, 120)];
+    const fit = lyricSqueeze(boxes);
+    expect(fit.factor).toBeCloseTo((60 + LYRIC_GAP_PX) / 40);
+    expect(fit.span).toBe(40);
+    expect(lyricSqueeze([label(0, 20, 100), label(40, 20, 100)]).factor).toBe(1);
+    expect(lyricSqueeze([label(0, 20, 100), label(10, 20, 130)]).factor).toBe(1); // different lines
+    expect(lyricSqueeze([])).toEqual({ factor: 1, span: 0 });
+  });
+
+  it('a zoom redraw that throws keeps the previous scale, so the same zoom is tried again', async () => {
+    const render = vi.spyOn(OpenSheetMusicDisplay.prototype, 'render');
+    const r = await createSheetRenderer(container());
+    if (!r.ok) throw new Error('no renderer');
+    await r.value.render(renderCopy(FIXTURES['ties.musicxml']), { staff: '#000', label: '#000' });
+    render.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    expect((await r.value.setZoom(1.5)).ok).toBe(false);
+    const calls = render.mock.calls.length;
+    expect((await r.value.setZoom(1.5)).ok).toBe(true);
+    expect(render.mock.calls.length).toBeGreaterThan(calls);
+    expect((render.mock.contexts.at(-1) as OpenSheetMusicDisplay).Zoom).toBe(1.5);
+    r.value.dispose();
+  });
+
+  it('the lyric spacing rules are set before the sheet loads', async () => {
+    const r = await createSheetRenderer(container());
+    if (!r.ok) throw new Error('no renderer');
+    const load = vi.spyOn(OpenSheetMusicDisplay.prototype, 'load');
+    await r.value.render(renderCopy(FIXTURES['ties.musicxml']), { staff: '#000', label: '#000' });
+    const osmd = load.mock.contexts[0] as OpenSheetMusicDisplay;
+    for (const [rule, value] of Object.entries(LYRIC_SPACING_RULES)) expect(osmd.EngravingRules[rule as keyof typeof LYRIC_SPACING_RULES]).toBe(value);
+    r.value.dispose();
   });
 });

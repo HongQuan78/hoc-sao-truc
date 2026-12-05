@@ -67,6 +67,8 @@ vi.mock('../../adapters/score/osmd-renderer', () => ({
     ok: true,
     value: {
       render: h.renderer.render,
+      setZoom: async () => ({ ok: true as const, value: undefined }),
+      measureAtPoint: () => null,
       keyAt: () => null,
       elementFor: (key: string) => {
         const short = key.split(':').slice(0, 2).join(':');
