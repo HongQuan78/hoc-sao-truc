@@ -36,6 +36,8 @@ beforeEach(async () => {
     ok: true,
     value: {
       render: renderer.render,
+      setZoom: async () => ({ ok: true as const, value: undefined }),
+      measureAtPoint: () => null,
       keyAt: () => null,
       elementFor: () => null,
       measureElementFor: () => null,

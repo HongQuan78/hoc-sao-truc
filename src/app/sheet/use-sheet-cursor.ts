@@ -41,6 +41,23 @@ function place(el: HTMLElement, box: Box | null): void {
 const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** How close (px) the cursor may get to a side of the card before it scrolls sideways. */
+export const SIDE_MARGIN_PX = 24;
+/** Where a sideways scroll puts the cursor (fraction of the card width from its left). */
+export const SIDE_TARGET = 0.25;
+
+/**
+ * Story 22: a sheet drawn wider than its card (`.sheet`, `overflow-x: auto`)
+ * scrolls sideways while playing so the cursor stays in view.
+ */
+function followSideways(host: HTMLElement, note: DOMRect): void {
+  const card = host.closest<HTMLElement>('.sheet');
+  if (!card || card.scrollWidth <= card.clientWidth || typeof card.scrollBy !== 'function') return;
+  const view = card.getBoundingClientRect();
+  if (note.left >= view.left + SIDE_MARGIN_PX && note.right <= view.right - SIDE_MARGIN_PX) return;
+  card.scrollBy({ left: note.left - view.left - view.width * SIDE_TARGET, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+
 /** The measure whose bar is current: from the position on the unrolled timeline. */
 function currentMeasure(s: TransportState): number | null {
   if (s.bars.length === 0) return s.currentNoteKey ? Number(s.currentNoteKey.split(':')[0]) : null;
@@ -89,6 +106,7 @@ export function useSheetCursor(renderer: SheetRenderer | null, drawn: number, re
       if (s.playing && !wasPlaying) lastLineTop = null;
       wasPlaying = s.playing;
       if (!note || !s.playing) return;
+      followSideways(host, note.getBoundingClientRect());
       const top = (measureEl ?? note).getBoundingClientRect().top;
       const lineTop = Math.round(top - origin.top);
       if (lineTop === lastLineTop) return;
