@@ -65,6 +65,8 @@ export type LoadedSong = {
   /** Melody notes in play order (ExpectedNote, unrolled). */
   notes: ExpectedNote[];
   bars: TimelineBar[];
+  /** The tempo % remembered for this song (SongPref); absent or invalid → 100 %. */
+  tempoPct?: number;
 };
 
 export type TransportEngine = {
@@ -84,7 +86,19 @@ export type TransportDeps = {
   clearInterval(id: unknown): void;
   requestFrame(fn: () => void): unknown;
   cancelFrame(id: unknown): void;
+  /**
+   * Remembers the loaded song's tempo. Called once per burst of changes
+   * (`TEMPO_SAVE_DELAY_MS` after the last one), and right away on unload or
+   * when another song loads. Failures are the callee's to record.
+   */
+  saveTempo?(scoreId: string, pct: number): void;
+  /** Timer for the trailing tempo write; defaults to the global timer. */
+  setTimeout?(fn: () => void, ms: number): unknown;
+  clearTimeout?(id: unknown): void;
 };
+
+/** A burst of tempo changes (long-press, repeated keys) becomes one write this long after the last change (ms). */
+export const TEMPO_SAVE_DELAY_MS = 500;
 
 /** Anchors stay this long after they are superseded, so lagging (aligned) frames still map to beats (s). */
 export const ANCHOR_KEEP_S = 2;
@@ -111,6 +125,7 @@ export type Transport = {
   seek(key: NoteKey): void;
   /** One note back or forward while stopped. */
   step(direction: -1 | 1): void;
+  /** Remembered per song: the change is saved once a burst of changes settles (see `TransportDeps.saveTempo`). */
   setTempo(pct: number): void;
   nudgeTempo(direction: -1 | 1): void;
   setLoop(loop: BarLoop | null): void;
@@ -144,6 +159,8 @@ export type Transport = {
   soundingNote(t: number): ExpectedNote | null;
   /** Leaving the Song screen: voices stop, timers cleared, lease released. The loaded samples are kept. */
   unload(): void;
+  /** Hands a pending tempo write to `saveTempo` now (the page is being hidden or closed). */
+  flushTempo(): void;
   /** Frees the loaded samples; the next play loads them again. */
   dropVoices(): void;
   /** Runs one scheduler pass now (the timer calls this; tests call it directly). */
@@ -183,8 +200,29 @@ export function createTransport(deps: TransportDeps): Transport {
   /** Bumped to cancel a pending play (stop, pause, unload, a newer play). */
   let playToken = 0;
   let loadToken = 0;
+  /** A tempo change not yet handed to `saveTempo`, and its trailing timer. */
+  let pendingTempo: { scoreId: string; pct: number; timer: unknown } | null = null;
+  const startTimer = deps.setTimeout ?? ((fn: () => void, ms: number) => globalThis.setTimeout(fn, ms));
+  const stopTimer = deps.clearTimeout ?? ((id: unknown) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>));
 
   const now = (): number | null => deps.engine.timing()?.now ?? null;
+
+  /** Hands a pending tempo write to `saveTempo` now. */
+  function flushTempo(): void {
+    if (!pendingTempo) return;
+    const { scoreId, pct, timer } = pendingTempo;
+    pendingTempo = null;
+    stopTimer(timer);
+    deps.saveTempo?.(scoreId, pct);
+  }
+
+  /** Schedules one trailing write for the loaded song's tempo; a newer change restarts the wait. */
+  function queueTempo(pct: number): void {
+    const scoreId = get().scoreId;
+    if (!deps.saveTempo || !song || !scoreId) return;
+    if (pendingTempo) stopTimer(pendingTempo.timer);
+    pendingTempo = { scoreId, pct, timer: startTimer(flushTempo, TEMPO_SAVE_DELAY_MS) };
+  }
 
   function fail(error: AppError): void {
     deps.recordError(error.code);
@@ -491,6 +529,7 @@ export function createTransport(deps: TransportDeps): Transport {
     const tempoPct = clampTempo(pct);
     if (tempoPct === get().tempoPct) return;
     set({ tempoPct });
+    queueTempo(tempoPct);
     if (!run) return;
     // Re-anchor where scheduling stopped: what is already handed to the voices keeps its time, so nothing jumps.
     const seg = run.anchors[run.anchors.length - 1];
@@ -575,6 +614,7 @@ export function createTransport(deps: TransportDeps): Transport {
   }
 
   async function load(scoreId: string): Promise<void> {
+    flushTempo();
     cancelPending();
     teardown(true);
     endedAnchors = null;
@@ -599,10 +639,13 @@ export function createTransport(deps: TransportDeps): Transport {
     const clicks = songClicks(r.value.bars).map((c) => ({ startBeat: c.beat, accent: c.accent }));
     song = { ...r.value, notes, endBeat: songEndBeat(r.value.bars, notes), clicks };
     atEnd = false;
-    set({ songStatus: 'ready', bars: r.value.bars, positionBeat: 0, currentNoteKey: noteFrom(0)?.noteKey ?? null });
+    // The remembered tempo: clamped, and 100 % when the song never had one (or it is invalid).
+    const tempoPct = r.value.tempoPct === undefined ? TEMPO_DEFAULT_PCT : clampTempo(r.value.tempoPct);
+    set({ songStatus: 'ready', bars: r.value.bars, positionBeat: 0, currentNoteKey: noteFrom(0)?.noteKey ?? null, tempoPct });
   }
 
   function unload(): void {
+    flushTempo();
     cancelPending();
     teardown(true);
     loadToken++;
@@ -651,6 +694,7 @@ export function createTransport(deps: TransportDeps): Transport {
     beatAt,
     soundingNote,
     unload,
+    flushTempo,
     dropVoices: () => {
       if (run) return;
       voices?.dispose();

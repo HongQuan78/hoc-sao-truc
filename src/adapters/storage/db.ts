@@ -9,6 +9,7 @@ import type {
   PracticeSession,
   Score,
   Settings,
+  SongPref,
 } from '../../core/schemas';
 
 export const DB_NAME = 'flutepractice';
@@ -28,6 +29,19 @@ export const SCHEMA_V1 = {
   Settings: 'id',
 } as const;
 
+/**
+ * Version 2 adds the SongPref table (per-song tempo and hidden flag). No v1 row
+ * changes, so there is no `upgrade()` step, and a v1 build can still open a v2
+ * database and simply ignore the new table.
+ */
+export const SCHEMA_V2 = { ...SCHEMA_V1, SongPref: 'scoreId' } as const;
+
+/** The newest schema this build knows. A database on disk that is newer is refused (`storage.version`). */
+export const SCHEMA_VERSION = 2;
+
+/** Dexie stores its version × 10 as the native IndexedDB version. */
+const NATIVE_VERSION_FACTOR = 10;
+
 export class FlutePracticeDb extends Dexie {
   InstrumentProfile!: Table<InstrumentProfile, string>;
   Score!: Table<Score, string>;
@@ -36,10 +50,12 @@ export class FlutePracticeDb extends Dexie {
   NoteResult!: Table<NoteResult, [string, string]>;
   LessonProgress!: Table<LessonProgress, string>;
   Settings!: Table<Settings, string>;
+  SongPref!: Table<SongPref, string>;
 
   constructor(name: string = DB_NAME) {
     super(name);
     this.version(1).stores(SCHEMA_V1);
+    this.version(SCHEMA_VERSION).stores(SCHEMA_V2);
   }
 }
 
@@ -63,7 +79,11 @@ export function toWriteError(e: unknown): AppError {
   return mapped.code === 'storage.version' ? mapped : appError('storage.write', mapped.detail);
 }
 
-/** Opens the database. Never throws: failures come back as a Result (AD-12). */
+/**
+ * Opens the database. Never throws: failures come back as a Result (AD-12).
+ * A database written by a newer build is closed again before any read or write
+ * and reported as `storage.version`: Dexie 4 opens it and reports our own verno.
+ */
 export async function openDb(
   events: StorageEvents = {},
   name: string = DB_NAME,
@@ -79,6 +99,12 @@ export async function openDb(
   });
   try {
     await db.open();
+    // Floored: Dexie may bump the native version within one schema version (e.g. 21) to patch its own state.
+    const onDisk = Math.floor(db.backendDB().version / NATIVE_VERSION_FACTOR);
+    if (onDisk > SCHEMA_VERSION) {
+      db.close();
+      return err(appError('storage.version', `database version ${onDisk} is newer than ${SCHEMA_VERSION}`));
+    }
     return ok(db);
   } catch (e) {
     db.close();

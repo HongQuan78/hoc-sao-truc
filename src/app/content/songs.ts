@@ -43,5 +43,9 @@ export async function loadStarterSongs(loaders: Record<string, Loader> = LOADERS
   return { songs: songs.sort(byDifficultyThenTitle), errors };
 }
 
+/** The slug of every bundled song file (its file name), whether or not it loads and validates. */
+export const shippedStarterSlugs = (loaders: Record<string, Loader> = LOADERS): string[] =>
+  Object.keys(loaders).map((path) => path.slice(path.lastIndexOf('/') + 1, -'.json'.length));
+
 /** Every bundled song file (for the content test). */
 export const songLoaders = (): Record<string, Loader> => LOADERS;

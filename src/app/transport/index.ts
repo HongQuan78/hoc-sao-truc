@@ -15,7 +15,7 @@ import { sampleUrls } from './samples';
 import { createTransport, type LoadedSong, type Transport } from './transport';
 
 export { useTransportStore, INITIAL_TRANSPORT_STATE, type TransportMode, type TransportState } from './store';
-export { ANCHOR_KEEP_S, createTransport, LOOKAHEAD_S, START_DELAY_S, TICK_MS, type AdvanceOutcome, type BeatAt, type LoadedSong, type Transport, type TransportDeps, type TransportEngine } from './transport';
+export { ANCHOR_KEEP_S, createTransport, LOOKAHEAD_S, START_DELAY_S, TEMPO_SAVE_DELAY_MS, TICK_MS, type AdvanceOutcome, type BeatAt, type LoadedSong, type Transport, type TransportDeps, type TransportEngine } from './transport';
 export { SAMPLE_MIDIS, sampleFileOf, sampleUrls } from './samples';
 
 /** The song's notes (cached ExpectedNotes for its transpose), its unrolled bars and its tempo map. */
@@ -30,7 +30,8 @@ async function loadSong(scoreId: string): Promise<Result<LoadedSong, AppError>> 
   if (!bars.ok) return bars;
   const tempos = tempoMap(tree.value);
   if (!tempos.ok) return tempos;
-  return ok({ tempos: tempos.value, notes: notes.value, bars: bars.value });
+  const tempoPct = useLibraryStore.getState().prefs[scoreId]?.tempoPct;
+  return ok({ tempos: tempos.value, notes: notes.value, bars: bars.value, tempoPct });
 }
 
 export const transport: Transport = createTransport({
@@ -42,4 +43,9 @@ export const transport: Transport = createTransport({
   clearInterval: (id) => globalThis.clearInterval(id as ReturnType<typeof setInterval>),
   requestFrame: (fn) => globalThis.requestAnimationFrame(fn),
   cancelFrame: (id) => globalThis.cancelAnimationFrame(id as number),
+  // A failed write is recorded by the store; playback is unaffected.
+  saveTempo: (scoreId, pct) => void useLibraryStore.getState().saveTempo(scoreId, pct),
 });
+
+// A tempo change made just before the page closes or reloads is still saved.
+globalThis.addEventListener?.('pagehide', () => transport.flushTempo());

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearErrorCodes, recentErrorCodes } from '../../app/error-boundary/diagnostics';
 import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
@@ -72,7 +73,7 @@ beforeEach(async () => {
   voices.create.mockImplementation(async () => ok({ playNote: voices.playNote, click: voices.click, stopAll: voices.stopAll, dispose: voices.dispose }));
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
   useProfileStore.setState({ profiles: [], loaded: false });
-  useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
+  useLibraryStore.setState({ scores: [], starters: {}, prefs: {}, loaded: false });
   useTransportStore.setState({ ...INITIAL_TRANSPORT_STATE });
   transport.dropVoices();
   await bootStorage(`transport-ui-test-${++counter}`);
@@ -187,6 +188,45 @@ describe('Song transport bar (CAP-7)', () => {
     fireEvent.click(loop);
     expect(useTransportStore.getState().loop).toBeNull();
     expect(loop.textContent).toBe('Đặt điểm A');
+  });
+
+  it('the tempo is remembered per song: set 70%, leave, reload, reopen → the stepper shows 70% again', async () => {
+    const view = await openSong();
+    for (let i = 0; i < 6; i++) key('[');
+    expect(useTransportStore.getState().tempoPct).toBe(70);
+    view.unmount(); // leaving flushes the pending write
+    const db = useStorageStore.getState().db!;
+    await waitFor(async () => expect(await db.SongPref.get('starter:trong-com')).toEqual({ scoreId: 'starter:trong-com', tempoPct: 70 }));
+
+    // Reload: fresh stores hydrated from the same database.
+    const name = db.name;
+    db.close();
+    useLibraryStore.setState({ scores: [], starters: {}, prefs: {}, loaded: false });
+    await bootStorage(name);
+    await openSong();
+    expect(useTransportStore.getState().tempoPct).toBe(70);
+    expect(screen.getByTestId('transport-tempo').textContent).toContain('70');
+  });
+
+  it('a pending tempo is saved when the page is hidden (pagehide), without leaving the song', async () => {
+    await openSong();
+    key('[');
+    window.dispatchEvent(new Event('pagehide'));
+    const db = useStorageStore.getState().db!;
+    await waitFor(async () => expect(await db.SongPref.get('starter:trong-com')).toEqual({ scoreId: 'starter:trong-com', tempoPct: 95 }));
+  });
+
+  it('a failed tempo write records storage.write and leaves the tempo and playback state alone', async () => {
+    await openSong();
+    clearErrorCodes();
+    const db = useStorageStore.getState().db;
+    useStorageStore.setState({ db: null });
+    key('[');
+    transport.flushTempo();
+    await waitFor(() => expect(recentErrorCodes()).toContain('storage.write'));
+    expect(useTransportStore.getState()).toMatchObject({ tempoPct: 95, songStatus: 'ready', error: null, scoreId: 'starter:trong-com' });
+    expect(useLibraryStore.getState().prefs['starter:trong-com']).toBeUndefined();
+    useStorageStore.setState({ db });
   });
 
   it('holding + up to the limit stops repeating once the button disables', async () => {

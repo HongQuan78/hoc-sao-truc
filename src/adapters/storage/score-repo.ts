@@ -11,7 +11,7 @@ export type ScoreRepo = {
   get(id: string): Promise<Result<Score | null, AppError>>;
   /** Validates against the core schema before writing (AD-8). */
   put(score: Score): Promise<Result<Score, AppError>>;
-  /** Deletes the score, every cached ExpectedNote row and its practice history (sessions + rows), atomically. */
+  /** Deletes the score, every cached ExpectedNote row, its practice history (sessions + rows) and its SongPref, atomically. */
   remove(id: string): Promise<Result<void, AppError>>;
 };
 
@@ -52,9 +52,10 @@ export function createScoreRepo(db: FlutePracticeDb): ScoreRepo {
     },
     async remove(id) {
       try {
-        await db.transaction('rw', [db.Score, db.ExpectedNote, db.PracticeSession, db.NoteResult], async () => {
+        await db.transaction('rw', [db.Score, db.ExpectedNote, db.PracticeSession, db.NoteResult, db.SongPref], async () => {
           await db.ExpectedNote.where('scoreId').equals(id).delete();
           await deleteSessionsOf(db, id);
+          await db.SongPref.delete(id);
           await db.Score.delete(id);
         });
         return ok(undefined);

@@ -7,7 +7,7 @@ import { FIXTURES, GOLDEN, xmlToNode } from '../../test-fixtures/musicxml/golden
 import type { EngineState } from '../audio-engine';
 import { sampleFileOf, sampleUrls, SAMPLE_MIDIS } from './samples';
 import { INITIAL_TRANSPORT_STATE, useTransportStore } from './store';
-import { createTransport, LOOKAHEAD_S, START_DELAY_S, TICK_MS, type LoadedSong, type Transport } from './transport';
+import { createTransport, LOOKAHEAD_S, START_DELAY_S, TEMPO_SAVE_DELAY_MS, TICK_MS, type LoadedSong, type Transport } from './transport';
 
 // ---- fixtures ---------------------------------------------------------------
 
@@ -38,13 +38,24 @@ function songOf(xml: string): LoadedSong {
 type Played = { midi: number; t: number; durS: number; at: number };
 type Clicked = { t: number; accent: boolean; at: number };
 
-function harness(opts: { song?: LoadedSong; voices?: () => Promise<Result<Voices, AppError>>; output?: () => Promise<Result<BaseAudioContext, AppError>> } = {}) {
+function harness(
+  opts: {
+    song?: LoadedSong;
+    /** Per-id songs (e.g. a remembered tempo); falls back to `song`. */
+    songs?: Record<string, LoadedSong>;
+    saveTempo?: (scoreId: string, pct: number) => void;
+    voices?: () => Promise<Result<Voices, AppError>>;
+    output?: () => Promise<Result<BaseAudioContext, AppError>>;
+  } = {},
+) {
   const clock = { now: 10 };
   const played: Played[] = [];
   const clicks: Clicked[] = [];
   const stateListeners = new Set<(s: EngineState) => void>();
   let leases = 0;
   const intervals = new Set<unknown>();
+  /** Pending one-shot timers (the trailing tempo write) and their delays. */
+  const timeouts = new Map<unknown, { fn: () => void; ms: number }>();
   let nextId = 1;
   const ctx = {} as BaseAudioContext;
   const voices: Voices = {
@@ -74,8 +85,15 @@ function harness(opts: { song?: LoadedSong; voices?: () => Promise<Result<Voices
   const transport: Transport = createTransport({
     engine,
     loadVoices,
-    loadSong: async () => ok(opts.song ?? songOf(FOUR_BARS)),
+    loadSong: async (id) => ok(opts.songs?.[id] ?? opts.song ?? songOf(FOUR_BARS)),
     recordError,
+    saveTempo: opts.saveTempo,
+    setTimeout: (fn, ms) => {
+      const id = nextId++;
+      timeouts.set(id, { fn, ms });
+      return id;
+    },
+    clearTimeout: (id) => timeouts.delete(id),
     setInterval: () => {
       const id = nextId++;
       intervals.add(id);
@@ -108,6 +126,13 @@ function harness(opts: { song?: LoadedSong; voices?: () => Promise<Result<Voices
     emitState,
     leases: () => leases,
     timers: () => intervals.size,
+    timeouts: () => [...timeouts.values()],
+    /** Fires every pending one-shot timer. */
+    runTimeouts: () => {
+      const due = [...timeouts.values()];
+      timeouts.clear();
+      for (const t of due) t.fn();
+    },
     store: useTransportStore.getState,
   };
 }
@@ -182,7 +207,7 @@ describe('transport clock (AD-7)', () => {
     expect(h.played.map((p) => p.midi)).toEqual(songOf(FOUR_BARS).notes.map((n) => n.midi));
   });
 
-  it('tempo is clamped to 25–150% and nudged in 5% steps; it resets to 100% when a song opens', async () => {
+  it('tempo is clamped to 25–150% and nudged in 5% steps; a song with no remembered tempo opens at 100%', async () => {
     const h = make();
     await h.transport.load('s');
     h.transport.setTempo(10);
@@ -195,6 +220,81 @@ describe('transport clock (AD-7)', () => {
     expect(h.store().tempoPct).toBe(145);
     await h.transport.load('s');
     expect(h.store().tempoPct).toBe(100);
+  });
+
+  it('a remembered tempo is applied on load (clamped); none or an invalid one gives 100%', async () => {
+    const base = songOf(FOUR_BARS);
+    const h = make({ songs: { slow: { ...base, tempoPct: 70 }, odd: { ...base, tempoPct: 72 }, wild: { ...base, tempoPct: 900 }, bad: { ...base, tempoPct: Number.NaN }, plain: base } });
+    await h.transport.load('slow');
+    expect(h.store().tempoPct).toBe(70);
+    await h.transport.load('odd');
+    expect(h.store().tempoPct).toBe(70);
+    await h.transport.load('wild');
+    expect(h.store().tempoPct).toBe(150);
+    await h.transport.load('bad');
+    expect(h.store().tempoPct).toBe(100);
+    await h.transport.load('plain');
+    expect(h.store().tempoPct).toBe(100);
+  });
+
+  it('plays a song with a remembered 70% at 70%: notes start at startBeat × 60/(bpm × 0.7)', async () => {
+    const song = songOf(FOUR_BARS);
+    const h = make({ song: { ...song, tempoPct: 70 } });
+    const t0 = await started(h);
+    h.advance(1);
+    const spb = 60 / (song.tempos[0]!.bpm * 0.7);
+    expect(h.played[1]?.t).toBeCloseTo(t0 + song.notes[1]!.startBeat * spb, 6);
+  });
+
+  it('tempo changes are saved for the loaded song: a burst becomes one trailing write', async () => {
+    const saveTempo = vi.fn();
+    const h = make({ saveTempo });
+    await h.transport.load('s');
+    for (let i = 0; i < 6; i++) h.transport.nudgeTempo(-1);
+    h.transport.setTempo(10); // clamped to 25 before it is saved
+    h.transport.setTempo(75);
+    expect(saveTempo).not.toHaveBeenCalled();
+    expect(h.timeouts()).toEqual([expect.objectContaining({ ms: TEMPO_SAVE_DELAY_MS })]);
+    h.runTimeouts();
+    expect(saveTempo).toHaveBeenCalledOnce();
+    expect(saveTempo).toHaveBeenCalledWith('s', 75);
+    // An unchanged value is not written again.
+    h.transport.setTempo(75);
+    expect(h.timeouts()).toEqual([]);
+    expect(TEMPO_SAVE_DELAY_MS).toBe(500);
+  });
+
+  it('a pending tempo write is flushed on unload, on loading another song, and on flushTempo', async () => {
+    const saveTempo = vi.fn();
+    const h = make({ saveTempo });
+    await h.transport.load('a');
+    h.transport.setTempo(80);
+    await h.transport.load('b');
+    expect(saveTempo).toHaveBeenLastCalledWith('a', 80);
+    expect(h.timeouts()).toEqual([]);
+    h.transport.setTempo(60);
+    h.transport.unload();
+    expect(saveTempo).toHaveBeenLastCalledWith('b', 60);
+    await h.transport.load('c');
+    h.transport.setTempo(90);
+    h.transport.flushTempo();
+    expect(saveTempo).toHaveBeenLastCalledWith('c', 90);
+    expect(saveTempo).toHaveBeenCalledTimes(3);
+    h.runTimeouts();
+    h.transport.unload();
+    expect(saveTempo).toHaveBeenCalledTimes(3);
+  });
+
+  it('loading a song (its remembered tempo) and changes before it is ready are not saved', async () => {
+    const saveTempo = vi.fn();
+    const h = make({ saveTempo, song: { ...songOf(FOUR_BARS), tempoPct: 70 } });
+    const loading = h.transport.load('s');
+    h.transport.setTempo(50);
+    await loading;
+    expect(h.store().tempoPct).toBe(70);
+    h.runTimeouts();
+    h.transport.unload();
+    expect(saveTempo).not.toHaveBeenCalled();
   });
 
   it('no count-in is reported during the start delay of a play without count-in, or a seek', async () => {

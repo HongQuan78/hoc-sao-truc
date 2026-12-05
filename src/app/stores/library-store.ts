@@ -6,10 +6,13 @@ import { create } from 'zustand';
 import { parseXmlTree } from '../../adapters/score/xml-tree';
 import { createExpectedNoteRepo } from '../../adapters/storage/expected-note-repo';
 import { createScoreRepo, type ScoreRepo } from '../../adapters/storage/score-repo';
+import { createSongPrefRepo, type SongPrefPatch } from '../../adapters/storage/song-pref-repo';
 import { appError, type AppError } from '../../core/errors';
 import { parseScore, PARSER_VERSION, toExpectedNotes, type ParsedNote, type ScoreMeta } from '../../core/musicxml';
 import { err, ok, type Err, type Result } from '../../core/result';
-import type { ExpectedNote, Score, SongContent } from '../../core/schemas';
+import type { ExpectedNote, Score, SongContent, SongPref } from '../../core/schemas';
+import { clampTempo } from '../../core/timing';
+import { shippedStarterSlugs } from '../content/songs';
 import { recordErrorCode } from '../error-boundary/diagnostics';
 import { requestPersistentStorage } from '../storage/persist';
 import { useStorageStore } from './storage-store';
@@ -38,13 +41,19 @@ export type LibraryState = {
   scores: Score[];
   /** Keyed by Score id (`starter:<slug>`), in display order. */
   starters: Record<string, StarterInfo>;
+  /** Per-song preferences (tempo, hidden), keyed by Score id. */
+  prefs: Record<string, SongPref>;
   loaded: boolean;
   importRequest: ImportRequest;
-  hydrate: (scores: Score[], starters: Record<string, StarterInfo>) => void;
+  hydrate: (scores: Score[], starters: Record<string, StarterInfo>, prefs?: Record<string, SongPref>) => void;
   /** Saves an import with the chosen transpose and caches its ExpectedNotes (AD-5). */
   saveImport: (input: ImportInput, transpose: number) => Promise<Result<Score, AppError>>;
-  /** Deletes an imported score and its cached notes. Starter songs can't be deleted. */
+  /** Deletes an imported (or retired starter) score with its cache, history and prefs. Current starter songs can't be deleted. */
   remove: (id: string) => Promise<Result<void, AppError>>;
+  /** Hides a starter song from the starters list, or shows it again. History is kept. */
+  setHidden: (id: string, hidden: boolean) => Promise<Result<void, AppError>>;
+  /** Remembers the song's tempo (clamped by `clampTempo`). */
+  saveTempo: (id: string, pct: number) => Promise<Result<void, AppError>>;
   /** The ExpectedNotes for the score's current transpose: cached, or rebuilt on a key mismatch. */
   expectedNotes: (scoreId: string) => Promise<Result<ExpectedNote[], AppError>>;
   openImport: (file?: File | null) => void;
@@ -58,6 +67,18 @@ function repo(): Result<ScoreRepo, AppError> {
   return db ? ok(createScoreRepo(db)) : err(appError('storage.write', 'no database'));
 }
 
+/** A starter whose slug is in the loaded content (shown in the starters list). */
+const isLoadedStarter = (id: string, starters: Record<string, StarterInfo>): boolean => Object.hasOwn(starters, id);
+
+const SHIPPED_STARTER_IDS = new Set(shippedStarterSlugs().map((slug) => `starter:${slug}`));
+
+/**
+ * A starter this build ships (its song file is bundled), whether or not the file
+ * loaded. Never deletable and never retired; one that failed to load is listed nowhere.
+ */
+const isCurrentStarter = (id: string, starters: Record<string, StarterInfo>): boolean =>
+  SHIPPED_STARTER_IDS.has(id) || isLoadedStarter(id, starters);
+
 function failed<T>(r: Result<T, AppError>): r is Err<AppError> {
   if (!r.ok) recordErrorCode(r.error.code);
   return !r.ok;
@@ -66,9 +87,10 @@ function failed<T>(r: Result<T, AppError>): r is Err<AppError> {
 export const useLibraryStore = create<LibraryState>()((set, get) => ({
   scores: [],
   starters: {},
+  prefs: {},
   loaded: false,
   importRequest: { open: false, file: null, nonce: 0 },
-  hydrate: (scores, starters) => set({ scores, starters, loaded: true }),
+  hydrate: (scores, starters, prefs = {}) => set({ scores, starters, prefs, loaded: true }),
 
   saveImport: async ({ musicXml, meta, notes, source = 'musicxml' }, transpose) => {
     const db = useStorageStore.getState().db;
@@ -98,16 +120,21 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
   },
 
   remove: async (id) => {
-    if (isStarterId(id) || get().scores.find((s) => s.id === id)?.source === 'starter') {
+    if (isCurrentStarter(id, get().starters)) {
       return err(appError('storage.write', 'starter songs cannot be deleted'));
     }
     const rp = repo();
     if (failed(rp)) return rp;
     const r = await rp.value.remove(id);
     if (failed(r)) return r;
-    set({ scores: get().scores.filter((s) => s.id !== id) });
+    const { [id]: _gone, ...prefs } = get().prefs;
+    set({ scores: get().scores.filter((s) => s.id !== id), prefs });
     return ok(undefined);
   },
+
+  setHidden: (id, hidden) => patchPref(id, { hidden: hidden ? true : undefined }),
+
+  saveTempo: (id, pct) => patchPref(id, { tempoPct: clampTempo(pct) }),
 
   expectedNotes: async (scoreId) => {
     const db = useStorageStore.getState().db;
@@ -135,12 +162,42 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
   closeImport: () => set((s) => ({ importRequest: { ...s.importRequest, open: false, file: null } })),
 }));
 
-/** Starter songs in content order, then imports newest first. */
-export function splitLibrary(scores: readonly Score[], starters: Record<string, StarterInfo>): { starters: Score[]; imports: Score[] } {
+/** Writes one SongPref change through the repository, then mirrors the stored row in `prefs`. */
+async function patchPref(id: string, patch: SongPrefPatch): Promise<Result<void, AppError>> {
+  const db = useStorageStore.getState().db;
+  if (!db) {
+    const e = err(appError('storage.write', 'no database'));
+    recordErrorCode(e.error.code);
+    return e;
+  }
+  const r = await createSongPrefRepo(db).patch(id, patch);
+  if (failed(r)) return r;
+  const { [id]: _old, ...rest } = useLibraryStore.getState().prefs;
+  useLibraryStore.setState({ prefs: r.value ? { ...rest, [id]: r.value } : rest });
+  return ok(undefined);
+}
+
+/** True when a starter is a retired one: stored as `starter:<slug>` but its slug no longer ships. */
+export const isRetiredStarter = (score: Score, starters: Record<string, StarterInfo>): boolean =>
+  (score.source === 'starter' || isStarterId(score.id)) && !isCurrentStarter(score.id, starters);
+
+/**
+ * Visible starter songs and hidden ones, both in content order, then the learner's
+ * songs newest first. Retired starters count as the learner's songs (their hidden flag is ignored).
+ */
+export function splitLibrary(
+  scores: readonly Score[],
+  starters: Record<string, StarterInfo>,
+  prefs: Record<string, SongPref> = {},
+): { starters: Score[]; hidden: Score[]; imports: Score[] } {
   const order = Object.keys(starters);
-  const starterScores = scores
-    .filter((s) => s.source === 'starter' && order.includes(s.id))
+  const current = scores
+    .filter((s) => isLoadedStarter(s.id, starters))
     .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  const imports = scores.filter((s) => s.source !== 'starter').sort((a, b) => b.importedAt - a.importedAt);
-  return { starters: starterScores, imports };
+  const imports = scores.filter((s) => !isCurrentStarter(s.id, starters)).sort((a, b) => b.importedAt - a.importedAt);
+  return {
+    starters: current.filter((s) => prefs[s.id]?.hidden !== true),
+    hidden: current.filter((s) => prefs[s.id]?.hidden === true),
+    imports,
+  };
 }
