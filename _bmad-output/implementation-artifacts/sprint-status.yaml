@@ -1,0 +1,80 @@
+# KEY MAPPING: stories are defined in _bmad-output/specs/spec-flutepractice/stories.yaml (no epics file).
+# Key {epic}-{id}-slug uses the stories.yaml id as the story number: epic 1 = MVP stories 1-23, epic 2 = UX redesign stories 24-35.
+
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created, ready for development
+#   - in-progress: Developer actively working on implementation
+#   - review: Implementation complete, ready for review
+#   - done: Story completed
+
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+
+# Action Item Status:
+#   - open: Committed during a retrospective, not yet addressed
+#   - in-progress: Actively being worked on
+#   - done: Completed
+
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when its first story starts (via build's sprint sync)
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates the next story after the previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Retrospective appends its action items to action_items; the status view surfaces open ones
+generated: 12-06-2026 22:40
+last_updated: 12-06-2026 22:40
+project: FlutePractice
+project_key: NOKEY
+tracking_system: file-system
+story_location: _bmad-output/specs/spec-flutepractice/stories
+development_status:
+  epic-1: done
+  1-1-app-shell-tooling-ci-and-offline-pwa-foundation: done
+  1-2-audio-engine-and-pitch-detection-with-accuracy-and-latency-h: done
+  1-3-first-run-setup-flute-profiles-and-a4-calibration: done
+  1-4-tuner-screen: done
+  1-5-musicxml-import-score-parsing-library-with-starter-songs-ran: done
+  1-6-sheet-view-with-note-names-and-fingering-diagrams: done
+  1-7-playback-with-cursor-tempo-metronome-and-a-b-loop: done
+  1-8-wait-mode-practice-with-live-note-colouring: done
+  1-9-results-practice-history-and-drill-loop: done
+  1-10-tempo-mode-and-latency-calibration: done
+  1-11-midi-import-experimental: done
+  1-12-nhac-ly-lesson-player-and-first-lesson: done
+  1-13-remaining-nhac-ly-lessons: done
+  1-14-vi-sao-hints-with-lesson-links: done
+  1-15-remaining-settings: done
+  1-16-end-to-end-success-signal-check: done
+  1-17-latency-calibration: done
+  1-18-reliability-fixes-from-earlier-stories: done
+  1-19-pitch-engine-hardening: done
+  1-20-storage-version-2: done
+  1-21-tempo-changes-inside-a-song: done
+  1-22-sheet-zoom-drag-to-loop-and-phone-diagram-overlap: done
+  1-23-import-hardening-and-midi-engraving: done
+  epic-1-retrospective: optional
+
+  epic-2: backlog
+  2-24-gio-truc-rebrand-and-direction-c-design-tokens: backlog
+  2-25-app-shell-desktop-grid-and-shared-ui-primitives: backlog
+  2-26-welcome-and-first-run-setup-redesign: backlog
+  2-27-library-and-import-redesign-with-multi-part-musicxml-picker: backlog
+  2-28-sheet-engraving-to-musescore-grade: backlog
+  2-29-song-practice-screen-layout-dock-and-listening-states: backlog
+  2-30-results-sheet-and-vi-sao-redesign: backlog
+  2-31-tuner-redesign: backlog
+  2-32-nhac-ly-home-and-lesson-redesign: backlog
+  2-33-settings-redesign-with-data-and-about: backlog
+  2-34-global-states-errors-and-offline-indicator: backlog
+  2-35-dark-theme-for-direction-c-and-redesign-sign-off: backlog
+  epic-2-retrospective: optional
