@@ -17,7 +17,7 @@ const setLoop = (loop: BarLoop) => transport.setLoop(loop);
 
 /**
  * DESIGN.md → sheet-canvas: the staff on a raised card, labels as lyrics
- * under the melody, the bamboo play cursor and current-bar wash on top, and
+ * under the melody, the jade (primary) play cursor and current-bar wash on top, and
  * in Chờ the feedback colouring, glyph badges and per-bar "Thử chậm hơn?"
  * chips. Tapping a note moves the cursor there (EXPERIENCE.md → Sheet canvas),
  * except a non-green recorded note: that opens its "Vì sao?" hint

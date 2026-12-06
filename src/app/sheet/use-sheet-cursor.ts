@@ -1,6 +1,6 @@
 /**
  * The play cursor as a read-only projection of `useTransportStore` (AD-7):
- * a 3px bamboo line on the current note and a wash over the current bar
+ * a 3px jade (primary) line on the current note and a wash over the current bar
  * (DESIGN.md → play-cursor, sheet-canvas). It subscribes to the store outside
  * React and moves two absolutely placed elements, so playback never
  * re-renders the sheet. While playing it keeps the cursor in the top third of

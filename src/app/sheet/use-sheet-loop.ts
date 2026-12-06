@@ -1,6 +1,6 @@
 /**
  * The A–B loop drawn on the sheet (CAP-7; EXPERIENCE.md → sheet canvas): a
- * bamboo band over the looped bars, one rect per system line, and two handles
+ * jade (primary) band over the looped bars, one rect per system line, and two handles
  * (A at the first bar's left edge, B at the last bar's right edge) that move
  * the loop by dragging or with ← / → when focused. A read-only projection of
  * `useTransportStore.loop` (AD-7) plus a local preview while a drag is in

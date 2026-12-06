@@ -5,6 +5,7 @@
 
 :root {
   --shadow-soft: 0 2px 12px color-mix(in srgb, var(--color-on-surface) 8%, transparent);
+  --rail-width: 88px;
   --rail-width-compact: 72px;
   --bottom-bar-height: 64px;
 }
@@ -94,7 +95,6 @@ a {
 }
 .type-label {
   font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
-  letter-spacing: var(--type-label-letter-spacing);
 }
 .type-caption {
   font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
@@ -118,12 +118,11 @@ a {
   border-radius: var(--rounded-full);
   border: 1px solid transparent;
   font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
-  letter-spacing: var(--type-label-letter-spacing);
   cursor: pointer;
 }
 .button--primary {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--color-inverse-surface);
+  color: var(--color-on-inverse-surface);
 }
 .button--secondary {
   background: var(--color-surface-raised);
@@ -176,7 +175,7 @@ a {
   position: sticky;
   top: 0;
   flex: none;
-  width: var(--spacing-rail-width);
+  width: var(--rail-width);
   height: 100dvh;
   padding-block: var(--spacing-6);
   background: var(--color-surface-container);
@@ -338,11 +337,12 @@ a {
   overflow: visible;
 }
 .fingering__body {
-  fill: var(--color-accent-bamboo-glow);
+  fill: var(--color-fingering-body);
+  stroke: var(--color-fingering-body-stroke);
+  stroke-width: 1;
 }
 .fingering__node {
-  fill: var(--color-accent-bamboo);
-  opacity: 0.55;
+  fill: var(--color-fingering-body-stroke);
 }
 .fingering__mouth {
   fill: var(--color-on-surface);
@@ -379,7 +379,6 @@ a {
   padding-inline: var(--spacing-3);
   border-radius: var(--rounded-full);
   font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
-  letter-spacing: var(--type-label-letter-spacing);
 }
 .note-badge--correct {
   background: var(--color-feedback-correct-container);
@@ -778,8 +777,8 @@ a {
   min-height: 24px;
   padding-inline: var(--spacing-3);
   border-radius: var(--rounded-full);
-  border: 1px solid var(--color-accent-bamboo);
-  background: var(--color-accent-bamboo-glow);
+  border: 1px solid var(--color-primary);
+  background: var(--color-cursor-wash);
   color: var(--color-on-surface);
   font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
 }
@@ -928,9 +927,9 @@ a {
 .results-ring__seg--octave {
   stroke: var(--color-feedback-octave);
 }
-/* Personal best: a gold rim (bamboo accent). */
+/* Personal best: a rim in the jade primary accent. */
 .results-ring__rim {
-  stroke: var(--color-accent-bamboo);
+  stroke: var(--color-primary);
   stroke-width: 4;
 }
 .results-ring__value {
@@ -941,10 +940,10 @@ a {
   stroke: var(--color-surface);
 }
 :root[data-theme='dark'] .results-ring[data-best='true'] {
-  filter: drop-shadow(0 0 6px var(--color-accent-bamboo-glow));
+  filter: drop-shadow(0 0 6px var(--color-cursor-wash));
 }
 .results__best {
-  color: var(--color-accent-bamboo);
+  color: var(--color-primary-strong);
 }
 .results__legend {
   display: flex;
@@ -1086,14 +1085,14 @@ a {
 .sheet__wash {
   z-index: 0;
   border-radius: var(--rounded-sm);
-  background: var(--color-accent-bamboo-glow);
+  background: var(--color-cursor-wash);
 }
 .sheet__cursor {
   z-index: 2;
   width: 3px;
   border-radius: var(--rounded-full);
-  background: var(--color-accent-bamboo);
-  box-shadow: 0 0 0 2px var(--color-accent-bamboo-glow);
+  background: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-cursor-wash);
 }
 .sheet__wash[hidden],
 .sheet__cursor[hidden] {
@@ -1110,7 +1109,7 @@ a {
 .sheet__loop-rect {
   position: absolute;
   box-sizing: border-box;
-  border: 2px dashed var(--color-accent-bamboo);
+  border: 2px dashed var(--color-primary);
   border-radius: var(--rounded-sm);
 }
 .sheet__handle {
@@ -1138,8 +1137,8 @@ a {
   inset: 10px;
   z-index: -1;
   border-radius: var(--rounded-full);
-  background: var(--color-accent-bamboo);
-  box-shadow: 0 0 0 3px var(--color-accent-bamboo-glow);
+  background: var(--color-primary-strong);
+  box-shadow: 0 0 0 3px var(--color-cursor-wash);
 }
 .sheet__handle[hidden] {
   display: none;
@@ -1234,7 +1233,7 @@ a {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-3);
-  min-height: var(--spacing-transport-height);
+  min-height: var(--spacing-dock-height);
   padding: var(--spacing-2) var(--spacing-4);
   border-top: 1px solid var(--color-outline-variant);
   border-radius: var(--rounded-lg);
@@ -1367,7 +1366,7 @@ a {
   background: var(--color-primary);
 }
 .lesson-stepper__segment[data-state='current'] {
-  background: var(--color-accent-bamboo);
+  background: var(--color-primary-strong);
 }
 .quiz-options {
   display: grid;
@@ -1451,7 +1450,7 @@ a {
   outline: none;
 }
 .mini-staff__note--current {
-  color: var(--color-accent-bamboo);
+  color: var(--color-primary);
 }
 .mini-staff__note--correct {
   color: var(--color-feedback-correct);
@@ -1476,11 +1475,11 @@ a {
   opacity: 0.55;
 }
 .rhythm-pad[data-pulse]:not([data-pulse='']) {
-  border-color: var(--color-accent-bamboo);
-  box-shadow: 0 0 0 6px var(--color-accent-bamboo-glow);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 6px var(--color-cursor-wash);
 }
 .rhythm-pad[data-accent='true'] {
-  box-shadow: 0 0 0 10px var(--color-accent-bamboo-glow);
+  box-shadow: 0 0 0 10px var(--color-cursor-wash);
 }
 .tap-line {
   position: relative;
@@ -1506,7 +1505,7 @@ a {
 }
 .tap-line__dot[data-tone='offpitch'] {
   border-color: var(--color-feedback-offpitch);
-  background: var(--color-feedback-offpitch-fill);
+  background: var(--color-feedback-offpitch);
 }
 .tap-marks {
   margin: 0;

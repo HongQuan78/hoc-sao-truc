@@ -36,8 +36,8 @@ export default defineConfig(({ isPreview }) => {
           includeAssets: [],
           includeManifestIcons: false, // icons are already matched by PRECACHE_GLOBS
           manifest: {
-            name: 'FlutePractice',
-            short_name: 'FlutePractice',
+            name: 'Gió Trúc',
+            short_name: 'Gió Trúc',
             description: 'Phòng luyện sáo trúc miễn phí, chạy ngay trên trình duyệt.',
             lang: 'vi',
             dir: 'ltr',
@@ -45,8 +45,8 @@ export default defineConfig(({ isPreview }) => {
             scope: '/',
             display: 'standalone',
             orientation: 'any',
-            background_color: '#FAF8F3',
-            theme_color: '#5BB4E5',
+            background_color: '#FFFFFF',
+            theme_color: '#FFFFFF',
             icons: [
               { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
               { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

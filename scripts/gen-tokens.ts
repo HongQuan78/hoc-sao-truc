@@ -59,7 +59,7 @@ export function generateTokensCss(markdown: string): string {
     if (name.endsWith('-dark')) continue;
     light.push(`  --color-${name}: ${value};`);
     const twin = colors[`${name}-dark`];
-    // A colour without a twin (e.g. feedback-offpitch-fill) keeps its light value in Đêm.
+    // A colour without a twin (e.g. primary) keeps its light value in Đêm.
     if (twin !== undefined) dark.push(`  --color-${name}: ${twin};`);
   }
 

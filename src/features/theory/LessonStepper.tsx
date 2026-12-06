@@ -2,7 +2,7 @@ import { useT } from '../../app/i18n';
 
 /**
  * Lesson stepper (DESIGN.md → lesson-stepper): bamboo-node segments, done in
- * primary, the current one bamboo gold ("now"), the rest outline-variant.
+ * primary, the current one primary-strong ("now"), the rest outline-variant.
  */
 export function LessonStepper({ current, total, done = false }: { current: number; total: number; done?: boolean }) {
   const t = useT();
