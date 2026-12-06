@@ -137,3 +137,76 @@
   description: >-
     Prove the .mxl inflate cap holds against an archive that under-declares its size and test the library store's soft fallbacks (CAP-3).
     Improve MIDI-converted scores (CAP-4) with tuplet brackets and note splitting along beat and compound-meter boundaries.
+- id: "24"
+  title: Gió Trúc rebrand and direction C design tokens
+  description: >-
+    Regenerate tokens from the 2026-12-06 DESIGN.md (direction C), fix scripts/tokens.test.ts, and rename the CSS variables the frontmatter comment lists (accent-bamboo → primary, accent-bamboo-glow → cursor-wash, feedback-offpitch-fill → feedback-offpitch, transport-height → dock-height; rail-width removed) everywhere they are used.
+    Rename the public app to "Gió Trúc" (title, PWA manifest name and colours in vite.config.ts, i18n strings that say FlutePractice) and redraw the icons in scripts/gen-icons.mjs as the jade logo tile.
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    UX spines: _bmad-output/planning-artifacts/ux-designs/ux-FlutePractice-2026-11-17/DESIGN.md and EXPERIENCE.md (status final, 2026-12-06); visual source mockups/direction-c-san-pham-hien-dai.html.
+    Tokens only, no layout changes in this story; screens may look half-migrated until stories 25–35 land.
+- id: "25"
+  title: App shell, desktop grid and shared UI primitives
+  description: >-
+    Replace the left rail with the direction C top bar (logo + wordmark, pill tabs, flute chip, "Nhập bài"), the sub-header pattern and the centred 1344px 12-column grid, with Song and Lesson as full-focus surfaces, landmarks and a skip link (EXPERIENCE.md Information Architecture, Accessibility Floor).
+    Build the shared primitives the mocks reuse: buttons (no underline on link-buttons), cards, segmented control, switch, ⋯ menu, dialog with scrim, toast, notice/banner in three tones, step progress and skeletons with the 150ms show delay / 300ms minimum.
+  invoke_dev_with: >-
+    Phone/tablet layout is deferred: keep it usable (the old bottom bar is fine) but do not redesign it.
+- id: "26"
+  title: Welcome and first-run setup redesign
+  description: >-
+    Add the Welcome screen as step 0 of #/setup with "Bắt đầu", "Xem bài nhạc trước" and "Bỏ qua thiết lập" (skip creates the default Sáo Rê · 6 lỗ profile), and restyle setup steps 1–3 with the step progress, explained mic permission, and a live "Đang nghe" pill plus level meter on the test note (CAP-1, Flow 0).
+    Follows mockups/key-welcome-setup.html and the Public-release Additions section of EXPERIENCE.md.
+- id: "27"
+  title: Library and import redesign with multi-part MusicXML picker
+  description: >-
+    Rebuild Library per mockups/key-library.html: the whole card opens the song, "Luyện bài" is the primary action, Ẩn/Xoá sit in the ⋯ menu with a delete confirm dialog, plus the empty "Bài của bạn" call to action, the card skeleton, the hidden-starters notice and the after-import toast.
+    Restyle the import dialog and full-window drop overlay per mockups/key-import.html (preview, range strip, bad-file error), and give MusicXML files with several parts the "Chọn bè giai điệu" step that MIDI already has (CAP-3, EXPERIENCE.md Public-release Additions).
+- id: "28"
+  title: Sheet engraving to MuseScore grade
+  description: >-
+    Bring the score to the DESIGN.md sheet engraving standard: staff, stem and barline weights, the title block, the jade cursor that never enters the label row, the loop region with A/B flags, the drawn 3+3 bamboo fingering diagram under each note (replacing the ●○ text row), and feedback marks as shape + colour + word (CAP-6, CAP-8).
+    Start with a spike that decides whether OSMD styling can meet the standard or a custom SVG layer is needed, and stop for the human's decision before building.
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    Visual reference: mockups/key-song-practice.html and mockups/key-song-wait-results.html. Fingering chart stays the placeholder content file.
+    After this story, the human compares the rendered Trống cơm sheet against MuseScore side by side.
+- id: "29"
+  title: Song practice screen layout, dock and listening states
+  description: >-
+    Rebuild the Song surface per mockups/key-song-practice.html: sub-header with title, meta chips and position readout, the tabbed right panel (Hiển thị / Thông tin / Lần luyện), and the floating dark transport dock with grouped controls, with sheet padding so the dock never covers notes, plus the count-in pill and the score loading skeleton (CAP-7, CAP-9).
+    In Chờ mode, show the mic prompt card above the dock, in view, and while the mic is live show the dock mic chip and the live listening card (mockups/key-song-wait-results.html).
+- id: "30"
+  title: Results sheet and "Vì sao?" redesign
+  description: >-
+    Restyle the Results overlay as the three-column bottom sheet (score ring, đúng nhịp %, average cents, hardest bars with bar thumbnails, "Luyện lại ô nhịp {bar}", history) and the "Vì sao?" popover with side-by-side fingerings, per mockups/key-song-wait-results.html (CAP-10, CAP-11).
+    Keep the existing scoring rules and drill-loop behaviour; only the presentation changes.
+- id: "31"
+  title: Tuner redesign
+  description: >-
+    Rebuild the Tuner per mockups/key-tuner.html: an idle state that reads as "ready, play a note" with the listening ripple and room-level chip (no grey dash), the detected state with the big note name, cents meter with zones, Hz, pitch trail and large drawn fingering, and the mic-denied state with per-browser steps (CAP-2).
+- id: "32"
+  title: Nhạc lý home and lesson redesign
+  description: >-
+    Rebuild the Theory home (the "Học tiếp" hero, 4 chapters with progress and exercise-type icons, first-visit and all-done states) and the full-focus Lesson (stepper labelled by step type, Chọn đáp án right/wrong, Thổi thử listening, round Gõ nhịp pad with beat lane, lesson-done card) per mockups/key-theory.html and mockups/key-lesson.html (CAP-12).
+    Lesson content and grading do not change.
+- id: "33"
+  title: Settings redesign with data and about
+  description: >-
+    Rebuild Settings as the centred column with a sticky section list and grouped cards per mockups/key-settings.html, covering every existing setting (flute profiles, note names, fingering, theme, large text, xưng hô, language, noise gate, latency calibration).
+    Add the Dữ liệu & giới thiệu group: storage used, persistent-storage state and request, "Báo lỗi" link, app version and the privacy note (EXPERIENCE.md Public-release Additions; no analytics).
+- id: "34"
+  title: Global states, errors and offline indicator
+  description: >-
+    Restyle every loading, empty and error state in the EXPERIENCE.md State Patterns table per mockups/key-states-errors.html: song not found, the error boundary page, mic denied / no mic / unsupported browser, storage banners, the update-available toast and save-failed toast.
+    Add the "Ngoại tuyến" top-bar chip and the toast that appear when the browser goes offline and clear when it returns.
+- id: "35"
+  title: Dark theme for direction C and redesign sign-off
+  description: >-
+    Apply the derived -dark tokens across every redesigned surface, check contrast against the Accessibility Floor, and update Playwright e2e selectors and screenshots changed by stories 24–34.
+    Close the redesign with a side-by-side review of each screen against its mockup.
+  done_checkpoint: true
+  invoke_dev_with: >-
+    Every dark colour in DESIGN.md is an [ASSUMPTION]; after this story the human reviews dark mode visually on each screen and confirms or adjusts the values.

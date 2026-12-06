@@ -1,118 +1,185 @@
 ---
-name: FlutePractice
+name: Gió Trúc
 status: final
 created: 2026-11-17
-updated: 2026-11-17
+updated: 2026-12-06
 design: DESIGN.md
 sources:
   - Kế hoạch Web App Học Sáo.md
   - _bmad-output/brainstorming/brainstorm-beyond-mvp-sao-truc-beginners-2026-11-10/brainstorm.html
   - _bmad-output/brainstorming/brainstorm-beyond-mvp-sao-truc-beginners-2026-11-10/.memlog.md
+  - .working/audit-current-ui.md
+  - mockups/direction-c-san-pham-hien-dai.html
 ---
 
-# FlutePractice — Experience Spine
+# Gió Trúc — Experience Spine
 
-> Items marked `[ASSUMPTION]` were chosen by the facilitator after the user said "work as your best" (see `.memlog.md`). The user confirmed them on 2026-11-17. The only items still open are the Nhạc lý lesson titles and content review, which are listed under Open Questions.
+> **2026-12-06 update (draft).** This pass prepares the app for a public release, so the scope is UI/UX only and no features are added. It redesigns every screen, laptop-first, using Direction C "Sản phẩm hiện đại". The changes: a top bar with pill tabs replaces the left rail, there is a first-time welcome, every state now has a designed treatment, and the music is engraved to MuseScore standard. The phone layout is deferred.
+>
+> Decisions from 2026-11-17 that this update doesn't supersede are kept as they were. Items marked `[ASSUMPTION]` fall into two groups: earlier facilitator choices that the user confirmed on 2026-11-17 (kept as traceability markers), and new 2026-12-06 choices that still need review at story time.
 
 ## Foundation
 
-- **Form factor:** a responsive web app installable as a PWA. It is **desktop-first** (the plan decision), and must stay fully usable on tablets (iPad, landscape and portrait) and phones (Safari iOS 16+, Chrome Android).
-- **Stack context:** React + TypeScript + Vite. The score is rendered with OpenSheetMusicDisplay, note names are injected as lyrics, audio uses Web Audio and AudioWorklet, and storage is IndexedDB. There is no UI component library; components follow `DESIGN.md` (Gió Trúc). `DESIGN.md` is the visual identity reference, and this document defines the behaviour.
-- **Data posture:** no accounts. Everything lives in the browser, the microphone audio is never recorded or uploaded, and the app works offline once loaded.
-- **Language:** Vietnamese is the default and English is a toggle. All strings are externalised, and note names follow their own setting, separate from the UI language.
+- **Product.** Gió Trúc is the public name. "FlutePractice" survives only as the repository name. It is a free, browser-based practice room for self-taught sáo trúc learners.
+- **Form factor.** A responsive web app, installable as a PWA. **For this public release it is laptop and desktop first** (designed at 1440 × 900, fully specified down to 1024px wide). The tablet and phone layouts are **deferred, not redesigned**: the existing rules stay in force (see Responsive & Platform) until a later pass.
+- **Stack context.** React + TypeScript + Vite. The score is rendered with OpenSheetMusicDisplay, audio uses Web Audio and AudioWorklet, and storage is IndexedDB. There is no UI component library; components follow `DESIGN.md`, whose frontmatter generates `src/ui/tokens.css` (`npm run tokens`). `DESIGN.md` defines the look; this document defines the behaviour.
+- **Data posture** (unchanged). There are no accounts. Everything lives in the browser, microphone audio is never recorded or uploaded, and the app works offline once loaded.
+- **Language** (unchanged). Vietnamese is the default and English is a toggle. All strings are externalised. Note names follow their own setting, separate from the UI language.
+- **Quality bar.** On a first visit, Gió Trúc should read as a real product. The current UI, as of 2026-12-06, is the reference for what to move away from (see Inspiration & Anti-patterns).
 
 ## Information Architecture
 
 | Surface | Reached from | Purpose |
 |---|---|---|
-| **First-run setup** (Thiết lập) | First visit only, re-runnable from Settings | Pick the flute key (tông) and hole count, allow the mic, blow one test note, and optionally calibrate A4. Takes 3 steps and can be skipped after the mic step. |
-| **Library** (Bài nhạc) | Home, rail item 1 | The starter songs `[ASSUMPTION]` plus the user's imports. Each card shows best score and last practised date. This is also the import entry point. |
-| **Import dialog** | Library "Nhập bài" button, or a file dropped anywhere | Upload MusicXML or MIDI. For MIDI: pick the track, preview the quantisation, fix the time signature. Includes a range check with a transpose suggestion. |
-| **Song** (Bài) | Song card | The score with note names, plus a transport bar. **Listening, Wait-mode practice and Tempo-mode practice all happen on this same surface**: the mode switch changes behaviour, not the screen. |
-| **Results** (Kết quả) | When a practice run ends on Song | An overlay sheet on top of Song showing the score ring, three metrics and the most-missed bars. "Luyện lại" sets an A–B loop on that bar and returns to Song. |
-| **Tuner** (Máy đo nốt) | Rail item 2, or the keyboard shortcut `T` | Big note name, breath ribbon, pitch trail and fingering diagram for that note. For long tones and checking intonation. |
-| **Theory home** (Nhạc lý) | Rail item 3, the shortcut `N`, or "Học thêm" links from practice | Four chapters: **Đọc khuông nhạc** (reading the staff), **Trường độ & nhịp** (rhythm and time), **Giọng & tông sáo** (keys and flute tông), **Kỹ thuật sáo** (flute technique). Each lesson card shows its length and a done mark. A "Học tiếp" (continue) card sits at the top. |
-| **Lesson** (Bài học) | Lesson card, or a deep link from practice | A 2–5 minute lesson of 4–8 steps. Explanation steps alternate with exercises: Chọn đáp án, Thổi thử, Gõ nhịp, Nghe & nhận. It ends with a summary and a "Luyện bài có nốt này" (practise a song with this) link. |
-| **Settings** (Cài đặt) | Rail item 4 | Flute profiles, A4 value, note naming (Đô Rê Mi / C D E, octave numbers, accidentals, fingering names, hole diagram), noise gate, latency calibration, theme, language, large-text mode, form of address (xưng hô). |
+| **Welcome** (Chào mừng) `[ASSUMPTION]` | The first visit only, before Setup | Says what Gió Trúc is in one screen, shows a real engraved preview, and offers "Bắt đầu" (start, which leads to Setup) or "Bỏ qua, xem bài mẫu" (skip and see the sample songs, which leads to Library). |
+| **First-run setup** (Thiết lập) | Welcome → Bắt đầu, or re-run from Settings | Three steps: pick the flute tông, allow the mic, and blow one test note with a live listening state. Steps 2 and 3 can be skipped. Hole count is fixed at 6 for now. |
+| **Library** (Bài nhạc) | Home; top-bar tab 1 | The starter songs `[ASSUMPTION]` and the user's own imports, as cards. This is the global import entry point (the top-bar "Nhập bài" button) and the drop target. |
+| **Import dialog** | "Nhập bài" (top bar or empty state), or dropping a file anywhere | Upload a MusicXML or MIDI file. For MIDI: pick the track, check the quantisation and the time signature. Includes a range check with a transpose suggestion. Ends in a success toast. |
+| **Song** (Bài) | A song card (the whole card, or its "Luyện bài" button) | A **full-focus workspace**: the sub-header, the sheet on the stage, a floating transport dock, and a tabbed right panel (Hiển thị · Thông tin · Lần luyện). **Nghe, Chờ and Theo nhịp all happen on this one surface**: the mode switch changes behaviour, not the screen. |
+| **Results** (Kết quả) | When a practice run ends on Song | A panel that rises over the stage: the score ring, three metrics and the most-missed bars. "Luyện lại" sets an A–B loop on that bar. |
+| **Tuner** (Máy đo nốt) | Top-bar tab 2, or `T` | The note card (big note name, breath ribbon, pitch trail) and the fingering diagram for the detected note. |
+| **Theory home** (Nhạc lý) | Top-bar tab 3, `N`, or "Học thêm" links | The "Học tiếp" (continue) card, then four chapters of lesson cards. |
+| **Lesson** (Bài học) | A lesson card, or a deep link | A **full-focus** 2–5 minute lesson. The lesson bar (✕, title, stepper) replaces the top bar. |
+| **Settings** (Cài đặt) | Top-bar tab 4, or the flute chip | Grouped sections with a sticky section index (see Component Patterns). |
 
-- Desktop: a left nav rail with 4 items (Bài nhạc · Máy đo nốt · Nhạc lý · Cài đặt). Phones: a bottom bar with the same 4 items. The Song and Lesson surfaces hide the bar and show a back arrow (Lesson shows ✕ to exit), to give the content full height.
-- At most one level of dialogs or sheets. The Results sheet and the "Vì sao?" (why?) hint never stack.
-- **Surface closure check:** each MVP block in the plan has a home. Tuner → Tuner. Import → Import dialog. Sheet and auto-play → Song in "Nghe" (listen) mode. Practice and scoring → Song in "Chờ" / "Theo nhịp" modes, then Results. History is the per-song "Lần luyện" (practice sessions) list on the Song info panel. The music-theory need (added 2026-11-17) is covered by Theory home → Lesson, and is linked back into practice through "Học thêm" deep links.
+**Shell and navigation (2026-12-06).**
+- A 56px **top bar** with **pill tabs** replaces the left nav rail. From left to right: the Gió Trúc lockup (it links to Library), the tabs Bài nhạc · Máy đo nốt · Nhạc lý · Cài đặt, then on the right the **flute chip** ("Sáo Rê · 6 lỗ", which opens Settings → Sáo của bạn, your flute) and the ink **"Nhập bài"** button. The active tab is the filled pill. When Song is open, "Bài nhạc" stays the active tab.
+- **Full-focus surfaces** fill the viewport, have no page scroll, and show no page chrome beyond what is listed here.
+  - **Song** keeps the top bar exactly as Direction C draws it, so the other tabs stay one click away. It adds a sub-header with a back button, a breadcrumb and the score's title block (tags). `[ASSUMPTION]` Whether to hide the tabs during a running practice is an open question.
+  - **Lesson** replaces the top bar with its own lesson bar (✕ to exit).
+  - **Welcome and Setup** show the lockup only, with no tabs. A first-time visitor therefore never sees navigation that bounces them back to Setup (fixes audit F2).
+- At most one level of dialog, sheet or popover. Results and the "Vì sao?" popover never stack.
+- **Surface closure check** (unchanged). Tuner → Tuner. Import → Import dialog. Sheet and auto-play → Song in Nghe. Practice and scoring → Song in Chờ or Theo nhịp, then Results. History → the "Lần luyện" tab. Music theory → Theory home → Lesson, with "Học thêm" deep links back from practice. The first-visit explanation → Welcome.
+
+### Screen inventory
+
+Mocks live in `mockups/`. `mockups/key-screens.html` and `mockups/prototype.html` are from the 2026-11-17 design and are superseded by the files below. If a mock and this document disagree, this document wins.
+
+| Surface | Route | Key-screen mock |
+|---|---|---|
+| Welcome → Setup steps 1–3 | `#/setup` (Welcome is step 0 `[ASSUMPTION]`; first visits are redirected here from any route) | `mockups/key-welcome-setup.html` |
+| Library (with starters, with and without imports, ⋯ menu, delete confirm) | `#/library` | `mockups/key-library.html` |
+| Import dialog + full-window drop zone + success toast | An overlay on the current route (opened from Library or by a global drop) | `mockups/key-import.html` |
+| Settings | `#/settings` | `mockups/key-settings.html` |
+| Loading, empty and error states (app load, song loading skeleton, song not found, unexpected error, offline, import errors) | `#/song/:id` (not found), any route | `mockups/key-states-errors.html` |
+| Song — Nghe, loop, right panel | `#/song/:id` | `mockups/key-song-practice.html` |
+| Song — Chờ: mic prompt in view, listening state, live feedback, Results | `#/song/:id` (+ Results overlay) | `mockups/key-song-wait-results.html` |
+| Tuner (idle, listening, mic not allowed) | `#/tuner` | `mockups/key-tuner.html` |
+| Theory home | `#/theory` | `mockups/key-theory.html` |
+| Lesson (explain, Chọn đáp án, Thổi thử, done) | `#/lesson/:id` | `mockups/key-lesson.html` |
+
+Routes are unchanged from the current build. The `giotruc.app/#/bai-nhac` URLs in the Direction C board are illustrative only.
 
 ## Voice and Tone
 
-The voice is a **gentle teacher (thầy hiền)**. The app calls the learner "bạn" by default. `[ASSUMPTION]` A **Xưng hô** (form of address) setting lets the learner choose bạn / anh / chị / bác / em, and every string uses a `{xưng hô}` slot. Flow 2 shows "bác" because Bác Hùng picked it. The app speaks in short sentences, describes what happened before saying what to do, and never blames. Brand posture lives in `DESIGN.md` → Brand & Style.
+The voice is unchanged: a **gentle teacher (thầy hiền)**. The app calls the learner "bạn" by default. `[ASSUMPTION]` A **Xưng hô** (form of address) setting lets the learner pick bạn / anh / chị / bác / em, and every string has a `{xưng hô}` slot. Sentences are short. Each message says what happened before saying what to do, and nothing blames the learner. The brand posture lives in `DESIGN.md` → Brand & Style.
 
 | Do | Don't |
 |---|---|
 | "Thổi một nốt bất kỳ — mình đang nghe." (Blow any note — I'm listening.) | "Microphone input detected." |
 | "Hơi cao một chút. Thổi nhẹ hơn, hoặc xoay sáo ra ngoài." (A little sharp. Blow softer, or roll the flute outward.) | "Pitch error: +32 cents." |
 | "Nốt này đúng tên nhưng cao một quãng tám — thổi nhẹ hơn." (Right note, but an octave high — blow softer.) | "Wrong note." |
-| "Đúng 18/24 nốt. Ô nhịp 5 khó nhất — luyện riêng nhé?" (18 of 24 notes right. Bar 5 is the hardest — practise it on its own?) | "Score: 75%. Try again!" |
+| "Đúng 18/24 nốt. Ô nhịp 5 khó nhất — luyện riêng nhé?" (18 of 24 right. Bar 5 is the hardest — practise it on its own?) | "Score: 75%. Try again!" |
 | "Mình chưa nghe thấy gì. Kiểm tra micro nhé." (I can't hear anything yet. Let's check the mic.) | "Error: no audio signal." |
-| "Nốt nằm trên dòng kẻ thứ nhất là Mi. Thổi thử Mi nhé." (The note on the first line is Mi. Try playing Mi.) | "Question 3/8: Identify the note." |
-| "Chưa đúng — đây là Fa, nằm giữa khe thứ nhất. Thử lại nhé." (Not quite — this is Fa, in the first space. Try again.) | "Incorrect. −1 point." |
-| "Xong bài. Giờ bạn đọc được 3 nốt trên khuông." (Lesson done. You can now read 3 notes on the staff.) | "Lesson complete! +50 XP" |
-| "Chưa có bài nào của riêng bạn. Kéo file MusicXML vào đây." (You don't have any songs of your own yet. Drag a MusicXML file here.) | "No data." |
+| "Chế độ Chờ cần micro để nghe bạn thổi." (Wait mode needs the mic to hear you play.) | "Microphone required." |
+| "Chưa đúng — đây là Fa, nằm giữa khe thứ nhất." (Not quite — this is Fa, in the first space.) | "Incorrect. −1 point." |
+| "Đã thêm “Lý cây đa” vào Bài của bạn." (Added "Lý cây đa" to your songs.) | "Import successful!" |
+| "Không tìm thấy bài này. Có thể bài đã bị xoá." (We can't find this song. It may have been deleted.) | "404 Not Found." |
+| "Chưa có bài nào của bạn. Nhập bản nhạc bạn muốn tập, mình sẽ vẽ thế bấm cho từng nốt." (You don't have any songs yet. Import the music you want to practise and I'll draw the fingering for every note.) | "No data." |
 
-- Numbers (cents, Hz) are always *secondary* to words. Cents are shown, but "hơi cao" / "hơi thấp" (a little high / low) leads.
-- No exclamation-mark hype and no emoji in system copy. Celebration happens in the visuals (the score ring filling), not in the words.
+- Numbers (cents, Hz) are always secondary to words. "Hơi cao" / "hơi thấp" (a little high / low) comes first.
+- System copy has no exclamation-mark hype and no emoji. Celebration happens in the visuals.
+- Copy never exposes unfinished work. "Bảng bấm tạm thời" (temporary fingering chart) and "sắp có" (coming soon) pills are removed from the UI (fixes audit V7 and F3). Unavailable options are hidden, not advertised.
+- Instructions follow the input device. Drag-and-drop hints and keyboard hints appear only on fine-pointer devices (fixes audit L7 and L9 for desktop touchscreens).
 
 ## Component Patterns
 
 Behaviour only. Visual specs live in `DESIGN.md` → Components.
 
+### Shell
+
 | Component | Use | Behavioural rules |
 |---|---|---|
-| Breath ribbon | Tuner, mini version on Song | Updates continuously (~90 Hz), smoothed with a 3–5 frame median. Below the noise gate it shows "—" and fades. It holds the last stable note for 600 ms after the sound stops so the learner can read it. |
-| Note card | Tuner | Note name in the active naming system, octave, Hz and cents, with a fingering diagram for the detected note. Tapping the diagram toggles the fingering name ("bịt 3 lỗ"). |
-| Sheet canvas | Song | Auto-scrolls to keep the cursor in the top third. Tapping or clicking a note moves the cursor there. Dragging across bars sets an A–B loop, and the loop handles can then be dragged. A pinch or `Ctrl` + scroll zooms. |
-| Mode switch | Song transport | **Nghe** (listen): plays flute samples, no mic. **Chờ** (wait): the cursor waits on each note until it is detected within 50c, and there is no tempo pressure. **Theo nhịp** (tempo): the score runs at tempo, with a one-bar count-in. Switching mode stops playback. |
-| Tempo stepper | Song transport | 25–150% in 5% steps. `−`/`+` buttons, `[` `]` keys, long-press to repeat. The value is remembered per song. |
-| Live note feedback | Song in Chờ / Theo nhịp | Each note is coloured when it resolves. Off-pitch, wrong and octave notes get a glyph. Clicking a coloured note opens the "Vì sao?" hint. |
-| "Vì sao?" hint | Tapping a non-green note, or the Results bar list | A small popover: what was heard ("Bạn thổi Fa, bài cần Mi" — you played Fa, the song needs Mi), a fingering comparison (played vs target) and one tip. Dismissed by tapping outside or pressing `Esc`. |
-| Results sheet | End of a practice run | Slides up over Song. The "đúng nhịp %" (on-time %) metric is scored only in Theo nhịp mode; after a Chờ run it shows "—" with "Chế độ Chờ không chấm nhịp" (Wait mode doesn't score timing). Primary action: "Luyện lại ô nhịp {n}" (sets the loop). Secondary: "Chơi lại cả bài" (play the whole song again). Pressing `Esc` closes it and keeps the score visible with its colouring. |
-| Import dialog | Library | Steps appear only when needed. MusicXML goes straight to preview. MIDI adds track pick, then quantise, then time signature. If notes are out of range it offers "Dịch giọng +2" (transpose +2) or "Giữ nguyên" (keep as is). |
-| Drop zone | Global | Dragging a file anywhere shows a full-window drop zone, and dropping it opens the Import dialog. |
-| Lesson card | Theory home | Title, length ("3 phút"), and a done mark ✓ once finished. Every lesson is open; there's a suggested order but no locking. Tapping a card opens the Lesson. |
-| Lesson stepper | Lesson | Progress is shown as bamboo-node segments. "Tiếp" (next) moves forward. `←` goes back to the nearest explanation step, and "Tiếp" then returns the learner to where they were. Leaving with ✕ saves the current step, and "Học tiếp" resumes from there. |
-| Exercise: Chọn đáp án | Lesson | 2–4 large answer buttons (keys `1`–`4`). A wrong pick shows the right answer with a one-line why, then allows a retry. There's no score penalty. |
-| Exercise: Thổi thử | Lesson | Reuses Tuner detection and Wait-mode rules (target note within 50c, ↑8/↓8 reported separately). Shows a mini breath ribbon and the target fingering, which can be hidden on the final step. "Bỏ qua" (skip) is always available. |
-| Exercise: Gõ nhịp | Lesson | Tap the pad or press `Space` along with a visual and audible metronome. Each tap is marked early, on time or late within ±100 ms (relaxed at slow tempo). After one count-in bar, the learner taps 2–4 bars. |
-| Exercise: Nghe & nhận | Lesson | The app plays a short sample, such as a note, a rhythm or an ornament, and the learner picks what they heard. It can be replayed any number of times. |
-| "Học thêm" link | "Vì sao?" hint, note-label long-press, Results | A deep link to the matching lesson. Examples: from a wrong note to "Nốt trên khuông", from a low on-time score to "Đếm phách", from an out-of-range transpose to "Tông sáo là gì?". |
-| Starter song card | Library | `[ASSUMPTION]` Public-domain dân ca, tagged by difficulty (1–3 dots). They can't be deleted, only hidden. |
+| Top bar + pill tabs | Every surface except Welcome, Setup and Lesson | The tabs are links (`nav` landmark, `aria-current="page"`). The lockup goes to Library. The flute chip opens Settings at "Sáo của bạn". "Nhập bài" opens the Import dialog over the current surface. |
+| Sub-header | Song | The back button returns to the previous Library scroll position. Tags are read-only. The `Space` hint appears only on fine-pointer devices. |
+| Right panel (tabs) | Song | **Hiển thị**: note names, fingering diagram on/off, fingering names on/off, and sheet size S/M/L. Every change applies live and is remembered globally. **Thông tin**: origin, key, time signature, tempo, source file and type, the "Thử nghiệm" note for MIDI, and the range check. **Lần luyện**: past sessions (date, mode, tempo, score), best first. The **callout slot** at the bottom shows one current status at a time, in this priority: mic needed or denied > "Đang nghe" (mini ribbon + level meter + target note) > "Đang lặp ô X–Y" > nothing. At 1024–1279px the panel becomes a drawer toggled from the sub-header. |
+| Transport dock | Song | It never covers notes; the sheet reserves the clearance. Controls: Về đầu bài, play/pause, tempo −/+, mode, loop, metronome. In Chờ and Theo nhịp with the mic live, it shows the mic indicator and level meter. It is one `toolbar` with arrow-key navigation. Every icon has a tooltip with its shortcut ("Máy đếm nhịp · M"). |
+| Toast `[ASSUMPTION]` | Global | One at a time, `aria-live="polite"`, auto-dismissed after 5s (it stays while hovered or focused), with at most one action. Never shown during a running practice, where it waits until the run ends. |
+| Dialog `[ASSUMPTION]` | Import, delete confirm, re-run setup | Focus is trapped, `Esc` closes, focus returns to the trigger. Destructive dialogs default focus to "Huỷ" (cancel). |
+
+### Library
+
+| Component | Use | Behavioural rules |
+|---|---|---|
+| Song card | Library | **The whole card is one click target** that opens Song: a stretched link on the title, with the art well and body inside it. **"Luyện bài"** is the visible primary action and opens the same Song (in its last-used mode, Nghe by default). The ⋯ button opens a **menu**: "Ẩn" (hide) for starter songs, and "Xoá" (delete) for imports, which opens a confirm dialog with a destructive "Xoá" button and a ghost "Huỷ" (fixes audit L8 and P4). The ⋯ button and its menu sit above the card's link layer and never open the song. |
+| Starter song card | Library | `[ASSUMPTION]` Public-domain dân ca with a difficulty tag (Dễ · Vừa · Khó). They can be hidden but not deleted. "Hiện bài mẫu đã ẩn (2)" (show hidden samples) appears at the end of the section when any are hidden. |
+| "Bắt đầu ở đây" guidance `[ASSUMPTION]` | Library, until the first practice run is saved | The easiest starter song gets a "Bắt đầu ở đây" (start here) badge. A one-line strip under the page lead links to "Máy đo nốt" (blow your first note) and "Nhạc lý · Bài 1". It disappears after the first saved run. These are existing destinations, not new features (fixes audit F5). |
+| Import dialog | Global | Steps appear only when they are needed. MusicXML goes straight to preview. MIDI adds track pick (with a preview of each track), then quantise, then time signature. Out-of-range notes are outlined, with "Dịch giọng +2" (transpose +2) or "Giữ nguyên" (keep as is). "Lưu bài" (save) closes the dialog, shows the toast "Đã thêm “{tên}” vào Bài của bạn" with **"Mở bài"** (open), and scrolls Library to the new card, which gets a 2s jade highlight (fixes audit P3). |
+| Drop zone | Global (fine pointer) | Dragging a file over the window shows the full-window zone, and dropping it opens the Import dialog at preview. |
+
+### Song and practice
+
+| Component | Use | Behavioural rules |
+|---|---|---|
+| Sheet | Song | Auto-scrolls to keep the cursor in the top third. Clicking a note moves the cursor there. Dragging across bars sets an A–B loop, and the A and B flags and edges can then be dragged. `Ctrl` + scroll (or the S/M/L control) zooms. Engraving follows `DESIGN.md` → Sheet engraving standard. |
+| Mode switch | Dock | **Nghe** (listen): plays flute samples, no mic. **Chờ** (wait): the cursor waits on each note until it is detected within 50c, with no tempo pressure. **Theo nhịp** (tempo): the score runs at tempo, with a one-bar count-in. Switching mode stops playback. |
+| **Mic prompt in view** | Song, in Chờ or Theo nhịp without a live mic | Choosing Chờ or Theo nhịp when the mic isn't live immediately shows the prompt **attached to the top of the dock, centred on the stage, in view**: "Chế độ Chờ cần micro để nghe bạn thổi." with **"Bật micro"** (the one primary) and a ghost "Chỉ nghe mẫu" (switch back to Nghe). The sheet's bottom clearance grows by the prompt's height, so no note is covered. The panel callout repeats the status. Play or `Space` in this state starts the mic request instead of playback. Nothing renders below the score (fixes audit F6). |
+| **Listening state** | Song (Chờ / Theo nhịp), Tuner, Setup step 3, Lesson Thổi thử | Whenever the mic is live, the user can see it: a mic icon, the words **"Đang nghe"**, and the **level meter** moving with the input. Below the noise gate the meter greys out, and after 8s of silence the silence hint appears (see State Patterns). On Song, the panel callout also shows the target note's name and fingering, plus the mini breath ribbon. |
+| Tempo stepper | Dock | 25–150% in 5% steps. Use the − / + buttons or the `[` `]` keys; long-press repeats. The value is remembered per song. |
+| Loop | Dock, sheet | The dock toggle goes through three states: "Đặt điểm A" (set point A), "Đặt điểm B" (a half state showing "A: ô 1"), then "Lặp ô 1–2" with a ✕ to clear. Dragging on the sheet sets the loop directly. While a loop is active, the panel callout reads "Đang lặp ô 1–2 — kéo hai mép A, B để đổi đoạn" (looping bars 1–2 — drag the A and B edges to change the section). |
+| Live note feedback | Song in Chờ / Theo nhịp | Each note is marked as it resolves (mark + coloured notehead + coloured label + result word). Clicking a marked note that isn't green opens "Vì sao?". |
+| "Vì sao?" hint | A non-green note, or a bar in Results | A popover showing what was heard, the played and target fingerings side by side with the differing hole ringed, one tip, and "Học thêm". Dismissed with `Esc` or a click outside. |
+| Results | End of a practice run | Rises over the stage, with the sheet still visible above it. "Đúng nhịp %" (on-time %) is scored only in Theo nhịp; after Chờ it shows "—" with "Chế độ Chờ không chấm nhịp" (Wait mode doesn't score timing). Primary: "Luyện lại ô nhịp {n}" (sets the loop and lowers the tempo to 70%). Secondary: "Chơi lại cả bài" (play the whole song again). `Esc` closes it and keeps the colouring. |
+
+### Tuner, theory and settings
+
+| Component | Use | Behavioural rules |
+|---|---|---|
+| Breath ribbon | Tuner, panel callout on Song, Thổi thử | Updates continuously (~90 Hz), smoothed with a 3–5 frame median. Below the gate it fades. It holds the last stable note for 600 ms after the sound stops. |
+| Note card | Tuner | Shows the note name in the active naming system, the octave, Hz and cents, and the fingering diagram for the detected note. Clicking the diagram toggles the fingering name. **Idle shows "Thổi một nốt — mình đang nghe" and the level meter, never a 112px dash.** |
+| Lesson card / Học tiếp | Theory home | Every lesson is open, with a suggested order but no locking. Clicking anywhere on a card opens its lesson. "Học tiếp" resumes at the saved step. |
+| Lesson stepper | Lesson | "Tiếp" (next) moves forward. `←` goes back to the nearest explanation step, and "Tiếp" then returns the learner to where they were. ✕ saves the current step. |
+| Exercise: Chọn đáp án | Lesson | 2–4 large options (keys `1`–`4`). **A wrong pick reveals the right answer with a one-line why and enables "Tiếp". The copy explains; it does not also say "Thử lại"** (fixes audit P5). There's no score penalty. A right pick shows ✓ and enables "Tiếp". |
+| Exercise: Thổi thử | Lesson | Reuses Tuner detection and the Wait-mode rules (target within 50c; ↑8 / ↓8 reported separately). Shows the listening state, a mini ribbon and the target fingering. The footer row has "Bỏ qua" (skip) on the left and "Tiếp" on the right, which becomes enabled after success or skip (fixes audit O3). |
+| Exercise: Gõ nhịp | Lesson | Tap the pad or press `Space` along with a visual and audible metronome, judged within ±100 ms (relaxed at slow tempo). One count-in bar, then 2–4 bars. |
+| Exercise: Nghe & nhận | Lesson | Plays a short sample, which can be replayed any number of times. The learner picks what they heard. The answer is also shown on a staff or diagram. |
+| "Học thêm" link | "Vì sao?", note-label long-press, Results | A deep link to the matching lesson. |
+| Settings sections `[ASSUMPTION]` | Settings | Sections, in index order: **Sáo của bạn** (flute profiles, tông as choice tiles, A4); **Hiển thị nốt** (naming, octave numbers, accidentals, fingering names, hole diagram); **Micro & âm thanh** (noise gate, latency calibration); **Giao diện** (theme Ngày / Đêm / Theo máy as a segmented control, large text as a switch, language, xưng hô); **Thiết lập lại** (re-run setup, reset data, both behind confirm dialogs); **Giới thiệu** (about: version and the data-posture sentence "Không ghi âm, không tải lên"). The native `<select>` is replaced by choice tiles or segmented controls (fixes audit L6). |
 
 ## State Patterns
 
-| State | Surface | Treatment |
-|---|---|---|
-| Mic not yet allowed | Setup, Tuner, Song (practice modes) | An inline card: "Cho phép micro để mình nghe bạn thổi." (Allow the mic so I can hear you play.) It has a single "Bật micro" (turn on mic) button. The AudioContext starts only on that tap, as iOS requires. |
-| Mic denied | Same | Steps for the specific browser (with screenshots for Safari and Chrome) and a "Thử lại" (try again) button. Nghe mode on Song stays available. |
-| Silence / below the noise gate | Tuner | The ribbon fades and the note shows "—". After 8 s: "Mình chưa nghe thấy gì. Thổi mạnh hơn chút, hoặc chỉnh ngưỡng ồn." (I can't hear anything yet. Blow a bit harder, or adjust the noise gate.) |
-| Only air, no tone | Tuner, Setup test note | Pitch clarity stays low while RMS is high: "Mới có tiếng gió — thử che bớt lỗ thổi bằng môi dưới." (Only air so far — try covering more of the blow hole with your lower lip.) This is a seed for the post-MVP First-Sound coach. |
-| Noisy room | Tuner, Song | Background RMS stays high: a dismissible banner suggests raising the noise gate. |
-| Playback bleed | Song, Theo nhịp mode | The first time, a hint: "Đeo tai nghe để mình nghe rõ tiếng sáo của bạn." (Wear headphones so I can hear your flute clearly.) Choices: "Chỉ dùng máy đếm nhịp" (metronome only) or "OK". |
-| Library: no imports | Library | The starter songs show, plus a dashed "Bài của bạn" (your songs) zone with the drop invitation. |
-| Import: bad file / >5 MB / no melody | Import dialog | Plain-language reason and what to try next (for example, "File MIDI này không có bè giai điệu rõ ràng. Thử xuất lại từ MuseScore dạng MusicXML." — this MIDI file has no clear melody part; try exporting it again from MuseScore as MusicXML). Never a dead end: there is always a "Chọn file khác" (choose another file) button. |
-| MIDI experimental | Import preview, Song card | A "Thử nghiệm" chip and one line: "Nhịp có thể lệch — kiểm tra trước khi luyện." (The rhythm may be off — check it before practising.) |
-| Out-of-range notes | Import preview | The affected notes are outlined, with a transpose suggestion. |
-| Too many misses in a bar | Song, during practice | The bar gets a single "Thử chậm hơn?" chip that sets the tempo to −20% when tapped, instead of a field of red. |
-| First practice result | Results | No comparison to a previous score. "Lần đầu — đây là điểm xuất phát của bạn." (Your first try — this is your starting point.) |
-| Personal best | Results | The score ring gets a gold rim, with "Tốt nhất từ trước tới giờ" (your best ever). |
-| Theory: no mic | Lesson | "Thổi thử" steps automatically become "Chọn đáp án", with the note "Bật micro để thổi thử" (turn on the mic to try playing). The lesson can still be completed. |
-| Theory: first visit | Theory home | The "Học tiếp" card suggests "Đọc khuông nhạc · Bài 1" (reading the staff, lesson 1). |
-| Theory: all lessons in a chapter done | Theory home | The chapter shows a ✓ and "Thêm bài học sẽ có sau" (more lessons coming later). No badges or points. |
-| Lesson exit mid-way | Lesson | No confirmation dialog. Progress is saved automatically, and the card shows "Đang học · bước 3/6" (in progress, step 3/6). |
-| Offline | Global | The app works as normal. Only "Tải bài mẫu" (download starter songs) is disabled if it hasn't been cached. |
-| Long continuous practice | Song, Tuner | After 20 min of continuous blowing, a gentle toast: "Nghỉ một chút cho đỡ chóng mặt nhé." (Take a short break so you don't get dizzy.) |
+Every surface has a designed loading, empty and error treatment. **Loading uses skeletons that match the final layout, so nothing jumps.** A skeleton appears only if loading takes longer than 150 ms, and once shown it stays for at least 300 ms. `[ASSUMPTION]` The real content replaces the skeleton in the same boxes.
+
+### Global
+
+| State | Treatment |
+|---|---|
+| App boot / route chunk loading | The top bar renders at once. The content area shows the target surface's skeleton. No bare "Đang tải…" text anywhere (fixes audit P1). |
+| Unexpected error `[ASSUMPTION]` | A centred full-page empty state: "Có lỗi khi mở trang này." with "Tải lại" (reload, primary) and "Về thư viện" (back to Library, ghost). |
+| Offline | Works as normal. Only "Tải bài mẫu" (download starter songs) is disabled if it hasn't been cached, with its reason shown inline. |
+| Update available | A toast: "Có bản mới." with "Tải lại". |
+| Long continuous practice | After 20 min of continuous blowing, a toast: "Nghỉ một chút cho đỡ chóng mặt nhé." (Take a short break so you don't get dizzy.) Held until the run ends. |
+
+### Per surface
+
+| Surface | Loading | Empty | Error and edge states |
+|---|---|---|---|
+| **Welcome / Setup** | Static; nothing to load. | — | **Step 1:** "Tiếp" is disabled with the visible reason "Chọn tông sáo để tiếp tục" (pick your flute's key to continue). **Step 2, mic denied:** browser-specific steps (Chrome, Safari, Edge), "Thử lại" and "Bỏ qua bước này" (skip this step); Library stays reachable. **Step 3, only air:** "Mới có tiếng gió — thử che bớt lỗ thổi bằng môi dưới." (Only air so far — try covering more of the blow hole with your lower lip.) **Step 3, silence for 8s:** "Mình chưa nghe thấy gì. Thổi mạnh hơn chút, hoặc chỉnh ngưỡng ồn." (I can't hear anything yet. Blow a bit harder, or adjust the noise gate.) Step 3 always shows the listening state and level meter (fixes audit F4). |
+| **Library** | Four card skeletons per section, at the real card size. | **No imports:** the "Bài của bạn" section shows the empty-state well with formats, "Nhập bài", and the MuseScore tip. **All starters hidden:** the "Hiện bài mẫu đã ẩn" link. | **Storage blocked or full:** an inline banner above the sections with the reason; nothing is lost. **Delete:** a confirm dialog. |
+| **Import** | Parsing: a skeleton of the preview sheet with "Đang đọc bản nhạc…" (reading the score). | The drop area with formats and "Chọn file" (choose file). | **Bad file, larger than 5 MB, or no melody:** the reason in plain language plus "Chọn file khác" (choose another file); never a dead end. **MIDI:** "Thử nghiệm" tag plus "Nhịp có thể lệch — kiểm tra trước khi luyện." (The rhythm may be off — check it before practising.) **Out of range:** notes outlined, plus the transpose suggestion. **Saved:** toast with "Mở bài". |
+| **Song** | The Song skeleton: sub-header tags, the sheet page with staff systems, the dock (disabled) and the panel, all in their final places. A spinner and "Đang chuẩn bị bản nhạc…" (preparing the score) appear under the sheet skeleton. | — | **Not found:** a centred empty state, "Không tìm thấy bài này. Có thể bài đã bị xoá." (We can't find this song. It may have been deleted.) with "Về thư viện"; the top bar stays (fixes audit P2). **Render failed:** the same pattern with "Thử tải lại" (try reloading). **Mic not live in Chờ / Theo nhịp:** the mic prompt in view. **Mic denied:** the prompt turns into steps plus "Thử lại", and "Chỉ nghe mẫu" stays available. **Noisy room:** a dismissible callout suggesting a higher noise gate. **Playback bleed (first Theo nhịp run):** "Đeo tai nghe để mình nghe rõ tiếng sáo của bạn." (Wear headphones so I can hear your flute clearly.) with "Chỉ dùng máy đếm nhịp" (metronome only) or "OK". **Too many misses in a bar:** a single "Thử chậm hơn?" chip that sets the tempo to −20%. |
+| **Results** | — | **First run:** "Lần đầu — đây là điểm xuất phát của bạn." (Your first try — this is your starting point.) | **Personal best:** jade ring plus "Tốt nhất từ trước tới giờ" (your best ever). **Consistently late (~120 ms):** "Có vẻ âm thanh bị trễ. Hiệu chỉnh độ trễ?" (Looks like the audio is lagging. Calibrate latency?) |
+| **Tuner** | — | **Mic not allowed:** one mic-invite empty state ("Cho phép micro để mình nghe bạn thổi." — allow the mic so I can hear you play — with "Bật micro") replaces the note card. No inert ribbon or trail is drawn (fixes audit P9). **Idle (mic live, silent):** "Thổi một nốt — mình đang nghe" plus the level meter. | **Mic denied:** steps plus "Thử lại". **Only air:** the only-air hint. **Silence for 8s:** the silence hint. **Noisy room:** a banner. |
+| **Theory home** | Lesson-card skeletons. | **First visit:** "Học tiếp" suggests "Đọc khuông nhạc · Bài 1" (reading the staff, lesson 1). **Chapter complete:** ✓ plus "Thêm bài học sẽ có sau" (more lessons coming later). | — |
+| **Lesson** | A body-column skeleton (illustration block plus 3 text lines). | — | **No mic:** Thổi thử becomes Chọn đáp án, with the note "Bật micro để thổi thử" (turn on the mic to try playing). **Silence for 8s:** "Chọn đáp án thay thế" (answer by choice instead). **Lesson not found:** the error empty state with "Về Nhạc lý". **Exit midway:** saved without a confirm; the card shows "Đang học · bước 3/6" (in progress, step 3/6). |
+| **Settings** | A section skeleton. | — | **Re-run setup / reset data:** confirm dialogs. **Latency calibration failed:** an inline retry. |
 
 ## Interaction Primitives
 
-Hands are on the flute, so **the keyboard and big targets matter more than precision mouse work.**
+Hands are on the flute, so **the keyboard and big, clear targets matter more than precise mouse work.**
 
-- `Space`: play / pause (Song), or start/stop listening (Tuner)
-- `Esc`: stop and close the topmost sheet or popover
+- `Space`: play / pause (Song); start or stop listening (Tuner); request the mic when the Wait prompt is showing
+- `Esc`: stop, and close the topmost dialog, popover or Results
 - `[` / `]`: tempo −5% / +5%
 - `L`: set or clear the A–B loop on the current bar
 - `M`: metronome on/off
@@ -121,116 +188,187 @@ Hands are on the flute, so **the keyboard and big targets matter more than preci
 - In a Lesson: `Enter` = Tiếp, `1`–`4` = answer choice, `Space` = tap in Gõ nhịp
 - `←` / `→`: move the cursor one note (when stopped)
 
-Touch: every target is at least 44px. On tablets, the transport bar is reachable with the thumbs in landscape. **Banned:** hover-only actions, double-tap gestures, auto-play with sound before a user tap, and dialogs that open by themselves during practice.
+**Pointer.** Song cards and lesson cards are whole-card click targets. Hover lifts a card and shows its accent action, but **every action is also visible without hover** ("Luyện bài" and ⋯ are always drawn). Hover styles apply only on hover-capable devices, and focus rings appear only for keyboard focus.
+
+**Motion** `[ASSUMPTION]`. Direction C defines only the skeleton shimmer (1.4s) and the spinner (0.9s).
+- 120 ms for hover and press feedback;
+- 180 ms for tab, segment and switch changes;
+- 220 ms for dialogs, Results and the dock prompt entering (opacity plus an 8px rise);
+- 150 ms cross-fade between routes.
+
+The tuner marker glides without spring. Under `prefers-reduced-motion`: no shimmer, no rise, auto-scroll jumps per line, and the score ring doesn't animate (fixes audit P6).
+
+**Banned:** hover-only actions, double-tap gestures, auto-play with sound before a user gesture, dialogs that open by themselves during practice, anything covering notes, and bare loading text.
 
 ## Accessibility Floor
 
 Behavioural. Visual contrast lives in `DESIGN.md`.
 
-- WCAG 2.2 AA on all surfaces, in both themes.
-- Feedback is never colour-only. Glyph + word + colour on chips. On the staff, glyphs above non-green notes.
-- Live regions: Tuner announces the note name, then "cao" / "thấp" / "chuẩn" (high / low / in tune), at most once per second (`aria-live="polite"`), so screen-reader users get usable feedback without being flooded. Practice announces the bar number at each new bar, and a summary when the run ends.
-- Large-text mode (1.25×) and a "Chậm rãi" (unhurried) preference: the default tempo becomes 50%, Wait mode is the default, and celebrations are reduced.
-- `prefers-reduced-motion`: the auto-scroll jumps per line instead of gliding, and the score ring doesn't animate.
-- Focus order follows reading order. The transport bar is a single `toolbar` with arrow-key navigation inside it.
-- Theory exercises never rely on hearing alone. Gõ nhịp shows a visual metronome pulse, and Nghe & nhận also shows the answer as a staff or diagram once answered. Every answer is a button, never a drag.
-- The app always works without the mic (Nghe mode, reading the score), so a mic failure never blocks the whole product.
+- WCAG 2.2 AA on all surfaces, in both themes. `{colors.on-surface-faint}` never carries information. Jade behind text uses `{colors.primary-strong}`. The Đêm values are `[ASSUMPTION]` and must be contrast-checked before release.
+- Feedback is never colour-only: mark shape + word + colour on the staff, in chips and in Results.
+- **Live regions.** Tuner announces the note, then "cao" / "thấp" / "chuẩn" (high / low / in tune), at most once per second (`aria-live="polite"`). Practice announces each new bar number and a summary at the end. Toasts are polite. The listening state announces "Đang nghe" once, when the mic goes live.
+- **Landmarks.** Top bar = `banner` + `nav`. Sheet = `main`. Right panel = `complementary`, with a `tablist`. Dock = `toolbar` with arrow-key navigation.
+- Focus order follows reading order: top bar → sub-header → sheet → dock → panel. A "Bỏ qua tới bản nhạc" (skip to the music) link comes first.
+- Every icon-only control has an accessible name and a tooltip. Disabled controls expose their reason (`aria-describedby`).
+- Large-text mode (1.25×, plus one sheet zoom step) and a "Chậm rãi" (unhurried) preference (default tempo 50%, Wait mode as default, reduced celebration).
+- Theory exercises never rely on hearing alone, and every answer is a button, never a drag.
+- The app always works without the mic (Nghe mode, reading the score), so a mic failure never blocks the product.
 
 ## Responsive & Platform
 
-| Breakpoint | Behavior |
+| Width | Behaviour |
 |---|---|
-| ≥ 1280px | Rail, plus the Song layout with the score on the left (~70%) and an info panel (mini ribbon, fingering for the current note, practice history) on the right. |
-| 1024–1279px | Rail collapses to icons. The info panel becomes a toggle drawer. |
-| 768–1023px (iPad) | Bottom bar. Landscape: score full width with the mini ribbon in the transport bar. Portrait: the score shows 2–3 systems per screen. |
-| < 768px (phone) | Bottom bar. The transport bar shows play, tempo and "⋯" (more). Tuner is the hero on phones: the note card fills the screen. |
+| ≥ 1440px | Page content is centred at a maximum of 1344px. Song is a full-bleed workspace: stage plus a 304px panel, with the sheet paper centred in the stage up to 1120px. |
+| 1280–1439px | Same layouts. The page container shrinks fluidly, with margins never below 48px. |
+| 1024–1279px | The right panel becomes a drawer, opened from a "Bảng" (panel) toggle in the sub-header. Library and theory grids go 3-up. The top-bar tabs stay labelled. |
+| < 1024px | **Deferred, not redesigned.** The rules below remain in force until the phone and tablet pass. |
 
-- iOS: the AudioContext is resumed on the first tap of any "Bật micro" or Play button. The PWA install hint appears only after the second visit.
-- Latency calibration (tapping along with the metronome) lives in Settings and is suggested once, after the first Theo nhịp run if timing looks consistently late.
+**Deferred tablet and phone rules (from 2026-11-17, deferred, not redesigned):**
+- **768–1023px (iPad).** Bottom bar. Landscape: the score is full width, with the mini ribbon in the transport bar. Portrait: the score shows 2–3 systems per screen.
+- **Below 768px (phone).** Bottom bar with the same 4 items. The transport bar shows play, tempo and "⋯" (more). Tuner is the hero on phones: the note card fills the screen.
+- Song and Lesson hide the bar and show a back arrow (Lesson shows ✕).
+- Every touch target is at least 44px.
+- Known open defects that the deferred pass must fix: audit S1, S2, S6, L7 and P7 (see Open Questions).
+
+**Platform.**
+- iOS: the AudioContext is resumed on the first tap of any "Bật micro" or play button.
+- The PWA install hint appears only after the second visit.
+- The manifest, `<title>` and icons say **Gió Trúc** and use the jade tile.
+- Latency calibration lives in Settings, and is suggested once after the first Theo nhịp run if timing looks consistently late.
 
 ## Inspiration & Anti-patterns
 
-- **Kept from piano-practice apps such as Simply Piano:** the wait-for-correct-note mode that removes tempo pressure for beginners.
-- **Kept from good guitar tuners:** a calm, smoothed meter instead of a jittery needle. The pitch trail shows steadiness, not just the current value.
-- **Kept from Vietnamese text-tab culture:** note names under every note, so a staff-illiterate learner can still play along.
-- **Rejected for the MVP — streaks, leaderboards, confetti on every song:** they work against the "gentle teacher" voice and the embarrassment-prone audience. Celebrating effort is post-MVP (from the brainstorm) and should be done quietly.
-- **Rejected — a red sea of mistakes:** replaced by the per-bar "Thử chậm hơn?" chip.
-- **Rejected — separate screens for listen and practice:** one Song surface with a mode switch keeps the learner's place in the music.
+- **Lifted from MuseScore (the app and musescore.com), the primary reference.**
+  - Engraving quality: thin grey staff lines, precise stems and barlines, justified systems, a single music font, and bar numbers at system starts.
+  - The score as paper on a neutral stage, a clear playback cursor, and loop regions drawn on the score with draggable edges.
+  - Playback controls kept off the paper.
+  - Gió Trúc adds what MuseScore doesn't have: note labels and a drawn fingering diagram under every note, and feedback marks.
+- **Lifted from modern product tools (Linear, Notion, Figma)** via Direction C: the top bar with pill tabs, ink primary buttons, 1px borders, a floating dark dock, a tabbed inspector panel, and skeletons in place of spinners.
+- **Kept from piano-practice apps such as Simply Piano:** the wait-for-correct-note mode.
+- **Kept from good guitar tuners:** a calm, smoothed meter and a pitch trail that shows steadiness.
+- **Kept from Vietnamese text-tab culture:** note names under every note.
+- **Anti-pattern: the Gió Trúc UI as of 2026-12-06** (see the audit). Specifically:
+  - no brand anywhere;
+  - a configuration form as the first screen;
+  - left-hugging pages at 1440;
+  - one card style and one pill for every control;
+  - underlined button links;
+  - fingering as rows of text circles;
+  - two staff renderers;
+  - a full-bar gold wash that turns into a mud-brown block in dark mode;
+  - a mic prompt below the score;
+  - bare "Đang tải…" text;
+  - "Ẩn" as the only visible card action;
+  - a 112px dash on the tuner.
+- **Still rejected:** streaks, leaderboards, confetti, a red sea of mistakes (replaced by "Thử chậm hơn?"), and separate screens for listening and practice.
 
 ## Key Flows
 
+### Flow 0: First visit from a shared link (Chị Lan, laptop, 21:30) `[ASSUMPTION]`
+
+The user hasn't described this journey. It reuses Flow 1's persona and climax, and puts a welcome step with a skip in front. Review it at story time.
+
+1. Lan opens a Facebook-group link. She sees **Welcome**: the Gió Trúc lockup, "Học sáo trúc ngay trên trình duyệt" (learn sáo trúc right in your browser), three short rows (an engraved score with fingering for every note, a mic that listens as you play, short theory lessons), and a real "Trống cơm" preview with fingering diagrams.
+2. She has a flute, so she clicks **Bắt đầu** (start) and goes into Flow 1. *Alternative:* she's only curious, so she clicks **"Bỏ qua, xem bài mẫu"**. Library opens with the default profile "Sáo Rê · 6 lỗ" `[ASSUMPTION]` shown in the flute chip, and she can change it later in Settings. The "Bắt đầu ở đây" badge points her to "Trống cơm", and she listens in Nghe mode without any mic prompt.
+3. **Climax:** in both branches, within one minute she either sees her first note recognised (Flow 1) or hears a real song with its fingering under every note. She never sees a form before she knows what the product is (fixes audit F1).
+
+Failure: the browser blocks storage. The welcome screen still works, and Library shows the storage banner, so she can still listen to the starter songs.
+
 ### Flow 1: First note at night (Chị Lan, 35, office worker, apartment, laptop, 21:30)
 
-1. Lan has just bought a sáo tông Rê. She opens the site from a Facebook group link. A first-run card says: "Chào bạn. Sáo của bạn tông gì?" (Hi. What key is your flute?) She picks **Rê**, then **6 lỗ** (6 holes).
-2. "Cho phép micro để mình nghe bạn thổi." She taps **Bật micro**, and Chrome asks for permission.
-3. "Thổi một nốt bất kỳ — mình đang nghe." She blows: there's only hiss. The ribbon stays grey and the card says: "Mới có tiếng gió — thử che bớt lỗ thổi bằng môi dưới."
-4. She adjusts her lip and tries again. A wobbly tone appears and the ribbon marker wanders through the amber zone.
-5. **Climax:** the marker settles into the green centre and a huge **Rê** appears with a check mark: "Đây là nốt Rê. Bạn vừa thổi được nốt đầu tiên." (This is Rê. You just played your first note.) The fingering diagram below lights up all six holes covered. She grins, glances at the wall to her neighbour, and switches the theme to Đêm.
-6. "Vào thư viện" (go to the library) takes her to Library, which has three starter songs ready.
+1. After Welcome → **Bắt đầu**, Setup step 1 asks: "Sáo của bạn tông gì?" (What key is your flute?) She picks the **Rê** tile. "Tiếp" (next) becomes enabled.
+2. Step 2: "Cho phép micro để mình nghe bạn thổi." (Allow the mic so I can hear you play.) She clicks **Bật micro** (turn on mic), and Chrome asks for permission.
+3. Step 3: "Thổi một nốt bất kỳ — mình đang nghe." (Blow any note — I'm listening.) The **"Đang nghe"** indicator and the level meter are live, so she knows the app hears the room. She blows and gets only hiss. The meter moves but the ribbon stays grey: "Mới có tiếng gió — thử che bớt lỗ thổi bằng môi dưới." (Only air so far — try covering more of the blow hole with your lower lip.)
+4. She adjusts her lip. A wobbly tone appears and the marker wanders through amber.
+5. **Climax:** the marker settles in the green centre and a huge **Rê** appears with a check: "Đây là nốt Rê. Bạn vừa thổi được nốt đầu tiên." (This is Rê. You just played your first note.) The fingering diagram below shows all six holes covered. She switches the theme to Đêm.
+6. "Vào thư viện" (go to the library) takes her to Library, where "Trống cơm" carries "Bắt đầu ở đây".
 
-Failure: mic denied. The card shows browser-specific steps and "Thử lại", and Library stays reachable.
+Failure: mic denied. Step 2 shows the browser-specific steps, "Thử lại" (try again) and "Bỏ qua bước này" (skip this step), and Library stays reachable.
 
 ### Flow 2: Learning a song at his own pace (Bác Hùng, 61, retiree, iPad, morning)
 
-1. Bác Hùng's grandson exported "Lý cây đa" from MuseScore and sent it over Zalo. Bác Hùng opens FlutePractice on the iPad and drags the file from Files onto the screen. The drop zone appears.
-2. The Import preview shows the score. One note is out of range: "Có 1 nốt thấp hơn sáo của bác." (There is one note lower than your flute can play.) Suggestion: "Dịch giọng lên +2". He taps it.
-3. The Song surface opens with large text on (he turned it on in Settings). He taps **Nghe** and listens to the whole song at 75%.
-4. He switches to **Chờ**. The cursor sits on the first note, labelled "Sol" with its fingering diagram underneath. He plays it, the note turns green and the cursor steps forward.
-5. Bar 3 has a leap. He plays Mi instead of Fa and the note turns red with a cross. He taps it, and "Vì sao?" shows both fingerings side by side, with the differing hole circled: "Bác đang bịt lỗ 5 — cần mở ra." (You're covering hole 5 — it needs to be open. The exact hole depends on the final fingering chart.)
-6. **Climax:** he reaches the last note. The Results sheet slides up with the ring filled 80% green: "Đúng 19/24 nốt. Lần đầu — đây là điểm xuất phát của bác." (19 of 24 notes right. Your first try — this is your starting point.) He calls his grandson to show him.
+> The iPad layout is deferred. The behaviour below holds; the visuals of this flow will be redone in the tablet pass.
 
-Failure: the file is MIDI with three tracks. The import adds a track-pick step, with a preview playing each track.
+1. Bác Hùng's grandson exported "Lý cây đa" from MuseScore and sent it over Zalo. Bác Hùng drags the file onto the app, and the drop zone appears.
+2. The Import preview shows the score. "Có 1 nốt thấp hơn sáo của bác." (There is one note lower than your flute can play.) He taps "Dịch giọng lên +2" (transpose up 2), then "Lưu bài" (save). The toast reads "Đã thêm “Lý cây đa” vào Bài của bạn", and he taps "Mở bài" (open).
+3. Song opens with large text on. He listens in **Nghe** at 75%.
+4. He switches to **Chờ**. The mic prompt appears right above the dock: "Chế độ Chờ cần micro để nghe bạn thổi." He taps **Bật micro**. The dock shows "Đang nghe" with the level meter, and the panel callout shows the first target, "Sol", with its fingering.
+5. Bar 3: he plays Mi instead of Fa. The note gets the red square ✕ and "Sai · Mi". He taps it, and "Vì sao?" shows both fingerings side by side with the differing hole ringed: "Bác đang bịt lỗ 5 — cần mở ra." (You're covering hole 5 — it needs to be open. The exact hole depends on the final chart.)
+6. **Climax:** he reaches the last note, and Results rises over the stage: "Đúng 19/24 nốt. Lần đầu — đây là điểm xuất phát của bác." (19 of 24 notes right. Your first try — this is your starting point.)
+
+Failure: the file is MIDI with three tracks. The import adds a track-pick step that plays a preview of each track.
 
 ### Flow 3: Fixing the hard bar (Minh, 17, already plays, desktop, after school)
 
-1. Minh opens a song he imported yesterday. Song shows his last result: 72%.
-2. He chooses **Theo nhịp** at 90% with headphones on. There's a count-in bar, then the cursor runs.
-3. Live feedback: mostly green, with amber "∿ Phô +22c" on the high notes in bars 9–10 and one "↑8" where he overblew.
-4. Results: "Đúng nhịp 81%. Ô nhịp 9 khó nhất." He clicks **Luyện lại ô nhịp 9**. The loop is set on bar 9 and the tempo drops to 70%.
-5. He loops it six times, watching the mini ribbon in the transport bar. He relaxes his breath, and the amber turns green.
-6. **Climax:** he presses `L` to clear the loop and plays the full song at 100%. The Results ring has a gold rim: "Tốt nhất từ trước tới giờ — 91%."
+1. Minh opens a song he imported yesterday. Its card shows "Tốt nhất 72%", and the "Lần luyện" tab lists the run.
+2. He chooses **Theo nhịp** at 90% with headphones on. The mic is already live, so the dock shows "Đang nghe". There's a count-in bar, then the cursor runs.
+3. Live feedback: mostly green circles, with amber diamonds labelled "Phô +22c" on bars 9–10 and one "↑8" pill where he overblew.
+4. Results: "Đúng nhịp 81%. Ô nhịp 9 khó nhất." (81% on time. Bar 9 is the hardest.) He clicks **Luyện lại ô nhịp 9**. The loop region with its A and B flags covers bar 9, the tempo drops to 70%, and the panel callout reads "Đang lặp ô 9".
+5. He loops it six times, watching the mini ribbon in the callout, and the amber turns green.
+6. **Climax:** he presses `L` to clear the loop and plays the whole song at 100%. Results: "Tốt nhất từ trước tới giờ — 91%." (Your best ever — 91%.)
 
-Failure: timing is consistently late by about 120 ms. After the run: "Có vẻ âm thanh bị trễ. Hiệu chỉnh độ trễ?" (Looks like the audio is lagging. Calibrate latency?) This opens the tap calibration.
+Failure: his timing is consistently late by about 120 ms. "Có vẻ âm thanh bị trễ. Hiệu chỉnh độ trễ?" (Looks like the audio is lagging. Calibrate latency?) opens calibration.
 
 ### Flow 4: Reading the staff on a lunch break (Chị Lan, phone, 12:15)
 
-1. Yesterday, in Wait mode, Lan kept mixing up Mi and Fa. The "Vì sao?" hint had a "Học thêm: Nốt trên khuông" (learn more: notes on the staff) link, and she saved it for later.
-2. At lunch she opens the site on her phone and taps **Nhạc lý**. She finished Bài 1 last week, so the "Học tiếp" card says "Đọc khuông nhạc · Bài 2: Mi, Fa, Sol · 3 phút".
-3. Step 1 explains: a staff with Mi on the first line, Fa in the first space and Sol on the second line, each one tappable so it plays its sound.
-4. Step 2, Chọn đáp án: a note on the first space. She taps "Fa" and gets a green ✓.
-5. Step 3, Thổi thử: "Thổi nốt này" (play this note), with the target's fingering diagram. She's in the office, so she taps "Bỏ qua" and gets a Chọn đáp án question instead.
-6. That evening at home she finishes the lesson. The last step hides the note names and shows three notes on a bare staff.
-7. **Climax:** she reads Mi, Fa, Sol from the staff alone and plays them. Each turns green. "Xong bài. Giờ bạn đọc được 3 nốt trên khuông." The summary card links to "Luyện bài có nốt này: Trống cơm". She taps it, and on the song she turns note names *off* for the first time.
+> The phone layout is deferred. The behaviour below holds.
 
-Failure: in a noisy room, the mic keeps hearing nothing. After 8 s the Thổi thử step offers "Chọn đáp án thay thế" (answer by choice instead).
+1. Yesterday the "Vì sao?" hint offered "Học thêm: Nốt trên khuông" (learn more: notes on the staff).
+2. At lunch she opens **Nhạc lý**. She finished Bài 1 last week, so "Học tiếp" says "Đọc khuông nhạc · Bài 2: Mi, Fa, Sol · 3 phút".
+3. Step 1 explains, using a staff engraved like the songs, with Mi, Fa and Sol each tappable to hear it.
+4. Step 2, Chọn đáp án: she taps "Fa" and gets a green ✓.
+5. Step 3, Thổi thử: she's in the office, so she taps "Bỏ qua" (skip) and gets a Chọn đáp án question instead.
+6. That evening she finishes. The last step hides the note names.
+7. **Climax:** she reads Mi, Fa and Sol from the bare staff and plays them; each turns green. "Xong bài. Giờ bạn đọc được 3 nốt trên khuông." (Lesson done. You can now read 3 notes on the staff.) The summary links to "Luyện bài có nốt này: Trống cơm" (practise a song with these notes), and on that song she turns note names off in the Hiển thị tab.
+
+Failure: in a noisy room the mic hears nothing. After 8s, Thổi thử offers "Chọn đáp án thay thế" (answer by choice instead).
 
 ## Nhạc lý — MVP Lesson Slice
 
-`[ASSUMPTION]` About 10 lessons in 4 chapters. Titles are proposals; the content needs review by someone who teaches sáo trúc.
+Unchanged. `[ASSUMPTION]` About 10 lessons in 4 chapters. The titles are proposals, and the content needs review by someone who teaches sáo trúc.
 
 | Chapter | Lessons (MVP) | Main exercise types |
 |---|---|---|
 | **Đọc khuông nhạc** (reading the staff) | 1. Khuông nhạc & khóa Sol (the staff and treble clef) · 2. Mi, Fa, Sol · 3. Đô Rê Mi ↔ C D E & quãng tám (note names and octaves) | Chọn đáp án, Thổi thử |
-| **Trường độ & nhịp** (rhythm and time) | 1. Nốt đen & nốt trắng (quarter and half notes) · 2. Đếm phách, nhịp 2/4 – 3/4 – 4/4 (counting beats, time signatures) · 3. Nốt móc đơn & dấu lặng (eighth notes and rests) | Gõ nhịp, Nghe & nhận |
+| **Trường độ & nhịp** (rhythm and time) | 1. Nốt đen & nốt trắng (quarter and half notes) · 2. Đếm phách, nhịp 2/4 – 3/4 – 4/4 (counting beats) · 3. Nốt móc đơn & dấu lặng (eighth notes and rests) | Gõ nhịp, Nghe & nhận |
 | **Giọng & tông sáo** (keys and flute tông) | 1. Dấu thăng, dấu giáng (sharps and flats) · 2. Tông sáo là gì? Sáo Rê vs sáo Đô (what a flute's tông is) | Chọn đáp án, Thổi thử |
-| **Kỹ thuật sáo** (flute technique) | 1. Bảng bấm & bịt nửa lỗ (fingering chart and half-holing) · 2. Láy, luyến, vuốt, rung — nghe & nhận (ornaments, listen and identify) | Thổi thử, Nghe & nhận (ornaments are not graded by mic; ornament detection is post-MVP) |
+| **Kỹ thuật sáo** (flute technique) | 1. Bảng bấm & bịt nửa lỗ (fingering chart and half-holing) · 2. Láy, luyến, vuốt, rung — nghe & nhận (ornaments, listen and identify) | Thổi thử, Nghe & nhận (ornaments are not graded by mic) |
 
-Lessons use the user's flute profile (tông, 6 or 10 holes), so fingering and "Thổi thử" targets always match the flute in their hands.
+Lessons use the learner's flute profile, so fingering and Thổi thử targets always match the flute in their hands.
+
+## Public-release Additions (2026-12-06)
+
+The user approved these four additions for the public release (see `.memlog.md`). They are the only new behaviour in this pass; everything else is a redesign of existing behaviour. Copy in the mocks is draft `[ASSUMPTION]` until it is reviewed in each story.
+
+| Addition | Behaviour | Mock |
+|---|---|---|
+| **Welcome + skip** | First visit opens Welcome (step 0 of `#/setup`) with "Bắt đầu" and "Xem bài nhạc trước". The skip, and "Bỏ qua thiết lập" on any setup step, creates the default profile "Sáo Rê · 6 lỗ" and goes to Library. Setup can be run again from Settings. | `mockups/key-welcome-setup.html` |
+| **Offline indicator** | When the browser goes offline, a "Ngoại tuyến" chip appears in the top bar and a toast explains that saved songs still work. Both clear when the connection returns. Nothing else blocks, except the case in the Offline row of State Patterns. | `mockups/key-states-errors.html` |
+| **Settings → Dữ liệu & giới thiệu** | Shows storage used (bar + MB), the persistent-storage state (with a button to ask for it when it is off), "Báo lỗi" (opens a prefilled issue or email link, sends nothing automatically `[ASSUMPTION]`), the app version and a "Quyền riêng tư" note saying that audio never leaves the device. No analytics are added. | `mockups/key-settings.html` |
+| **Multi-part MusicXML picker** | A MusicXML file with more than one part (or voice) gets the same "Chọn bè giai điệu" step as MIDI before the preview. Each part is listed with its name, range and note count, and the one that fits the flute best is preselected `[ASSUMPTION]`. A file with one part skips the step. | `mockups/key-import.html` |
 
 ## Post-MVP Hooks
 
-These are not designed here. They are reserved slots, so the MVP IA doesn't block them later (brainstorm order):
+Unchanged. These are not designed here; they are reserved slots so the IA doesn't block them later.
 1. **First-Sound coach**: grows from the Tuner's "only air" state and Flow 1 steps 3–5.
-2. **Know-your-flute onboarding**: extends First-run setup (auto key detection, fingering-name mode).
-3. **Truyền khẩu echo mode**: a 4th mode on the Song mode switch.
-4. **Folk-song skill path**: Library gains a "Lộ trình" (learning path) tab. It should interleave Nhạc lý lessons with songs, so the theory content is reused rather than duplicated.
-5. **Ornament detection**: new feedback glyphs for láy / luyến / vuốt / rung.
+2. **Know-your-flute onboarding**: extends Welcome and Setup.
+3. **Truyền khẩu echo mode**: a 4th segment on the dock's mode control.
+4. **Folk-song skill path**: a "Lộ trình" (learning path) section in Library that interleaves Nhạc lý lessons with songs.
+5. **Ornament detection**: new feedback marks for láy / luyến / vuốt / rung.
 
 ## Open Questions
 
-- Final fingering chart from Hong Quan. Until it arrives, fingering diagrams in the mocks use a placeholder chart.
-- `[ASSUMPTION]` That a starter song library ships. It needs confirmation and a list of songs that are truly public domain.
-- Who writes and reviews the Nhạc lý lesson content (needs a sáo trúc teacher's eye).
-- Whether the "Chậm rãi" preference and large-text mode should be a single "Chế độ người lớn tuổi" (senior mode) toggle.
+**Carried over from 2026-11-17:**
+- The final fingering chart from Hong Quan. Diagrams use the placeholder chart until it arrives, and the UI must not label it "tạm thời" (temporary).
+- `[ASSUMPTION]` That a starter library ships, and which songs are truly public domain.
+- Who writes and reviews the Nhạc lý lesson content.
+- Whether "Chậm rãi" and large-text mode should become a single "Chế độ người lớn tuổi" (senior mode) toggle.
 
-Visual references: [key screens mockup](mockups/key-screens.html) · [interactive prototype](mockups/prototype.html). If a mockup and this document disagree, this document wins.
+**New on 2026-12-06:**
+- **The phone and tablet pass is deferred.** These audit findings stay unresolved until it happens: S1 (the phone sheet is clipped), S2 (the sheet slides sideways during phone playback), S6 (wasted width on phone engraving), L7 (drag instructions inside the phone import dialog), P7 (unlabelled icons in the phone "⋯" dialog) and the phone half of L2 (the sticky hover pill on the bottom bar; the rule "hover only on hover-capable devices" already covers it).
+- Should Song hide the top-bar tabs while a practice run is active, for an even fuller focus? Direction C keeps them visible.
+- 10-hole flutes: the drawn diagram covers 6 holes only. The 10-hole option stays hidden until the chart and the diagram exist (audit F3).
+- A visitor who doesn't know their flute's tông (audit F1's second point). Welcome's skip path avoids the form, but Setup has no "Mình chưa biết" (I don't know) option. Adding one would be a feature, so it is out of scope for this pass.
+- Whether OSMD can meet the engraving standard (SMuFL font, label and fingering rows, cursor limited to the staff band, justified systems), or whether parts of the sheet need a custom SVG layer. To be resolved by the architecture and story work.
+- Imported songs are titled from the file name (audit O1, low). Editing the title would be a feature; deferred.
+- The Đêm palette is derived, not designed. It needs a visual review before release.
