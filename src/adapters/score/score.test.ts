@@ -97,6 +97,31 @@ describe('adapters/score mxl-unzip', () => {
     expect(!r.ok && r.error.code).toBe('import.badFile');
     expect(!r.ok && r.error.detail).toContain('inflates past');
   });
+
+  it('an archive that under-declares its size inflates at most the declared bytes and is import.badFile', async () => {
+    const big = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0">${' '.repeat(25 * 1024 * 1024)}</score-partwise>`;
+    expect(big.length).toBeGreaterThan(MAX_INFLATED_BYTES);
+    const zip = zipSync({ 'song.xml': strToU8(big) }, { level: 9 });
+    expect(zip.length).toBeLessThan(MAX_FILE_BYTES);
+    // Patch the central-directory "uncompressed size" (offset 24 of the PK\1\2 header) to 100.
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    let cd = -1;
+    for (let i = zip.length - 46; i >= 0; i--) {
+      if (view.getUint32(i, true) === 0x02014b50) {
+        cd = i;
+        break;
+      }
+    }
+    expect(cd).toBeGreaterThan(0);
+    expect(view.getUint32(cd + 24, true)).toBe(big.length);
+    view.setUint32(cd + 24, 100, true);
+
+    const r = unzipMxl(zip);
+    // Silent truncation or an error are both fine; never more than the declared bytes.
+    if (r.ok) expect(r.value.length).toBeLessThanOrEqual(100);
+    const read = await readScoreFile(fakeFile('song.mxl', zip).file);
+    expect(!read.ok && read.error.code).toBe('import.badFile');
+  });
 });
 
 describe('adapters/score read-file', () => {

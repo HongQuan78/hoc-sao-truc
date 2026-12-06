@@ -193,6 +193,39 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
     expect(rows.every((n) => n.transpose === -1 && n.parserVersion === PARSER_VERSION)).toBe(true);
   });
 
+  it('a failed cache write on save still saves the score; expectedNotes rebuilds and caches later', async () => {
+    const draft = await prepareDraft(fileOf('a.musicxml', FIXTURES['pickup.musicxml']));
+    if (!draft.ok) throw new Error('prepare failed');
+    const spy = vi.spyOn(db().ExpectedNote, 'bulkPut').mockRejectedValueOnce(new Error('disk full'));
+    const saved = await useLibraryStore.getState().saveImport(draft.value, 0);
+    spy.mockRestore();
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(await db().Score.get(saved.value.id)).toBeDefined();
+    expect(useLibraryStore.getState().scores.some((s) => s.id === saved.value.id)).toBe(true);
+    expect(await db().ExpectedNote.where('scoreId').equals(saved.value.id).count()).toBe(0);
+    expect(recentErrorCodes()).toEqual(['storage.write']);
+
+    const notes = await useLibraryStore.getState().expectedNotes(saved.value.id);
+    expect(notes.ok && notes.value.map((n) => n.midi)).toEqual([74, 79, 79, 81, 83]);
+    expect(await db().ExpectedNote.where('scoreId').equals(saved.value.id).count()).toBe(5);
+  });
+
+  it('a failed cache write on rebuild still returns the rebuilt notes and records the error', async () => {
+    const draft = await prepareDraft(fileOf('a.musicxml', FIXTURES['pickup.musicxml']));
+    if (!draft.ok) throw new Error('prepare failed');
+    const saved = await useLibraryStore.getState().saveImport(draft.value, 0);
+    if (!saved.ok) throw new Error('save failed');
+    await db().Score.update(saved.value.id, { transpose: -1 });
+    const spy = vi.spyOn(db().ExpectedNote, 'bulkPut').mockRejectedValueOnce(new Error('disk full'));
+    const notes = await useLibraryStore.getState().expectedNotes(saved.value.id);
+    spy.mockRestore();
+    expect(notes.ok && notes.value.map((n) => n.midi)).toEqual([73, 78, 78, 80, 82]);
+    expect(recentErrorCodes()).toEqual(['storage.write']);
+    const rows = await db().ExpectedNote.where('scoreId').equals(saved.value.id).toArray();
+    expect(rows.some((n) => n.transpose === -1)).toBe(false);
+  });
+
   it('delete removes an import and its notes; starter songs cannot be deleted', async () => {
     const draft = await prepareDraft(fileOf('a.musicxml', FIXTURES['chords.musicxml']));
     if (!draft.ok) throw new Error('prepare failed');
