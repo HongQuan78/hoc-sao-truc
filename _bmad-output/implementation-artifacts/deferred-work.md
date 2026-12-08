@@ -98,3 +98,11 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/26-welcome-and-first-run-setup-redesign.md`
   summary: Announce the setup step 3 success to screen readers by keeping one polite live region mounted across the listening and success states and putting the success sentence in it.
   evidence: medium (review pass 1, #12, #24). Pre-existing: both before and after story 26 the `role=status` region unmounts when the result arrives and the success markup is not live, so a screen-reader user hears nothing when the first note is recognised.
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/27-library-and-import-redesign-with-multi-part-musicxml-picker.md`
+  summary: Library "Bắt đầu ở đây" badge on the easiest starter plus the strip linking to Máy đo nốt and Nhạc lý · Bài 1, shown until the first saved practice run (EXPERIENCE.md).
+  evidence: Not in story 27's stories.yaml description; the human chose to defer it at the story 27 spec checkpoint.
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/27-library-and-import-redesign-with-multi-part-musicxml-picker.md`
+  summary: Multi-part MusicXML import parses every part several times up front (listParts, parseScore per part with a full tempoMap, keepOnlyPart and serialisation per part), roughly quadratic in the part count.
+  evidence: maybe-false, medium if true (unverified). Settle by timing prepareImport on a ~5 MB orchestral file with 15+ parts; if the dialog stalls, reuse listParts' notes and run keepOnlyPart/serialise only for the part being saved.

@@ -1108,14 +1108,10 @@ a {
   color: var(--color-on-surface);
   font: inherit;
 }
-/* Legacy bare `.notice` (ImportDialog warnings) keeps a warn box until story 27. */
+/* The box every notice shares; its tone and variant rules follow. */
 .notice {
-  display: grid;
-  gap: var(--spacing-1);
   padding: 12px 14px;
   border-radius: var(--rounded-lg);
-  background: var(--color-feedback-offpitch-container);
-  color: var(--color-on-surface);
 }
 /* ---- Notice (key-states-errors mock): three tones, inline or a bar under the top bar ---- */
 .notice--inline,
@@ -1406,20 +1402,209 @@ a {
   }
 }
 
-/* ---- Library (DESIGN.md → song-card) ---- */
+/* ---- Library (key-library mock; DESIGN.md → song-card, section-header, empty-state) ---- */
+/* Drag-and-drop hints exist on fine pointers only (EXPERIENCE.md → Voice and Tone). */
+@media not (pointer: fine) {
+  .fine-pointer-only {
+    display: none !important;
+  }
+}
 .library {
   display: grid;
-  gap: var(--spacing-6);
-  max-width: 1120px;
+  gap: var(--spacing-7);
 }
-.library__header {
+.library__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--spacing-4);
 }
+.library__heading {
+  display: grid;
+  gap: var(--spacing-1);
+}
+.library__title {
+  font: var(--type-headline-lg-weight) var(--type-headline-lg-size) / var(--type-headline-lg-line-height)
+    var(--type-headline-lg-family);
+  letter-spacing: var(--type-headline-lg-letter-spacing);
+}
+.library__lead {
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-lg-weight) var(--type-body-lg-size) / var(--type-body-lg-line-height) var(--type-body-lg-family);
+}
+.library__drop-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  color: var(--color-on-surface-variant);
+}
+.library__drop-hint svg {
+  width: 16px;
+  height: 16px;
+}
+/* Also the Nhạc lý chapter sections until story 32. */
 .library__section {
   display: grid;
   gap: var(--spacing-3);
 }
+.library__section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.library__section-title {
+  font: var(--type-section-title-weight) var(--type-section-title-size) / var(--type-section-title-line-height)
+    var(--type-section-title-family);
+}
+.library__section-title:focus:not(:focus-visible) {
+  outline: none;
+}
+.library__count {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--color-surface-container);
+  color: var(--color-on-surface-variant);
+  font: 600 12px / 1.5 var(--type-label-family);
+  font-variant-numeric: tabular-nums;
+}
+.library__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-gutter);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 1279.98px) {
+  .library__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1023.98px) {
+  .library__grid {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
+}
+
+/* Song card: art well + body; the stretched link (ui-card) makes the whole card one target. */
+.song-card {
+  overflow: visible;
+}
+.song-card__art {
+  display: grid;
+  place-items: center;
+  height: 132px;
+  padding: 0 var(--spacing-4);
+  overflow: hidden;
+  border-bottom: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-xl) var(--rounded-xl) 0 0;
+  background: var(--color-surface-stage);
+}
+.song-card__art .mini-staff {
+  max-width: min(100%, 280px);
+  height: auto;
+  overflow: visible;
+}
+.song-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 14px 16px;
+}
+.song-card__title {
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+  letter-spacing: var(--type-title-letter-spacing);
+}
+.song-card__origin {
+  margin-top: 1px;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+}
+.song-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 10px 0 14px;
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.song-card__best {
+  margin-left: auto;
+  color: var(--color-on-surface);
+  font-weight: 600;
+}
+.song-card__warning {
+  margin: -6px 0 12px;
+  color: var(--color-feedback-offpitch-text);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.song-card__actions {
+  display: flex;
+  gap: var(--spacing-2);
+  margin-top: auto;
+}
+.song-card__practice {
+  flex: 1;
+  min-height: 36px;
+}
+/* Hover (or keyboard focus inside) lifts the card and turns "Luyện bài" into the accent button. */
+.song-card:focus-within .song-card__practice {
+  background: var(--color-primary-strong);
+  color: var(--color-on-primary);
+}
+@media (hover: hover) {
+  .song-card:hover .song-card__practice {
+    background: var(--color-primary-strong);
+    color: var(--color-on-primary);
+  }
+}
+/* The card just imported: a 2s jade ring (EXPERIENCE.md → Import dialog). */
+.song-card--highlight {
+  border-color: var(--color-primary);
+  animation: song-card-highlight 2s ease-out;
+}
+@keyframes song-card-highlight {
+  0%,
+  60% {
+    box-shadow: 0 0 0 4px var(--color-primary-container);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .song-card--highlight {
+    animation: none;
+    box-shadow: 0 0 0 4px var(--color-primary-container);
+  }
+}
+/* Difficulty always carries its word (DESIGN.md → difficulty-tag), so it isn't read as feedback amber. */
+.difficulty-tag {
+  padding: 1px 7px;
+  border-radius: var(--rounded-xs);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font-weight: 600;
+}
+.difficulty-tag[data-level='2'],
+.difficulty-tag[data-level='3'] {
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-feedback-offpitch-text);
+}
+/* MIDI imports (CAP-4): a word, never colour alone. */
+.experimental-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: var(--rounded-xs);
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-feedback-offpitch-text);
+  font: 600 11px / 1.5 var(--type-label-family);
+}
+/* Nhạc lý lesson cards (story 32 redesigns them). */
 .song-list {
   list-style: none;
   display: grid;
@@ -1427,15 +1612,6 @@ a {
   gap: var(--spacing-4);
   margin: 0;
   padding: 0;
-}
-.song-card {
-  display: grid;
-  align-content: start;
-  gap: var(--spacing-2);
-  padding: var(--spacing-4);
-  border-radius: var(--rounded-lg);
-  border: 1px solid var(--color-outline-variant);
-  background: var(--color-surface-raised);
 }
 .song-card__link {
   display: inline-flex;
@@ -1448,65 +1624,205 @@ a {
   color: var(--color-primary-strong);
   text-decoration: underline;
 }
-.difficulty {
-  display: inline-flex;
-  gap: var(--spacing-1);
+
+/* "Nhập bài khác": a dashed tile at the end of "Bài của bạn". */
+.library__add-item {
+  display: grid;
 }
-.difficulty__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--rounded-full);
-  border: 1px solid var(--color-primary-strong);
+.library-add {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--spacing-2);
+  min-height: 240px;
+  padding: var(--spacing-5);
+  border: 1.5px dashed var(--color-outline-muted);
+  border-radius: var(--rounded-xl);
+  background: var(--color-surface-sunken);
+  color: var(--color-on-surface-variant);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 120ms ease;
 }
-.difficulty__dot[data-on='true'] {
-  background: var(--color-primary-strong);
+.library-add__icon,
+.empty-state__icon,
+.import-drop__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--rounded-xl);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
 }
-.song-card__best {
-  margin: 0;
-  color: var(--color-primary-strong);
+.library-add__icon svg,
+.empty-state__icon svg,
+.import-drop__icon svg {
+  width: 22px;
+  height: 22px;
 }
-/* MIDI imports (CAP-4): a word, never colour alone. */
-.experimental-chip {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding-inline: var(--spacing-3);
-  border-radius: var(--rounded-full);
-  border: 1px solid var(--color-primary);
-  background: var(--color-cursor-wash);
+.library-add__title {
   color: var(--color-on-surface);
-  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
 }
-.song-card__warning {
-  margin: 0;
+.library-add__hint {
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+@media (hover: hover) {
+  .library-add:hover {
+    border-color: var(--color-on-surface);
+  }
+}
+
+/* Empty-state well (DESIGN.md → empty-state). */
+.empty-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 22px;
+  padding: 26px 28px;
+  border: 1.5px dashed var(--color-outline-muted);
+  border-radius: var(--rounded-2xl);
+  background: var(--color-surface-sunken);
+}
+.empty-state__icon {
+  width: 56px;
+  height: 56px;
+  flex: none;
+}
+.empty-state__text {
+  display: grid;
+  gap: var(--spacing-1);
+  flex: 1;
+  min-width: 260px;
+  max-width: 700px;
+}
+.empty-state__title {
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+}
+.empty-state__body {
   color: var(--color-on-surface-variant);
 }
-.midi-stats {
-  margin: 0;
-  padding-inline-start: var(--spacing-6);
+.empty-state__text .format-chips {
+  margin-top: 6px;
 }
-.midi-field {
+.empty-state__action {
   display: grid;
-  gap: var(--spacing-1);
+  justify-items: end;
+  gap: var(--spacing-2);
+  margin-left: auto;
 }
-/* Hidden starter songs: a disclosure under the starters list. */
-.library__hidden {
-  display: grid;
-  gap: var(--spacing-3);
+.empty-state__tip {
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
 }
-.library__hidden-summary {
+.format-chips {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  min-height: var(--spacing-touch-min);
+  gap: 6px;
+}
+.format-chips__chip {
+  padding: 1px 7px;
+  border-radius: var(--rounded-xs);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-raised);
+  font: 12px / 1.5 ui-monospace, Consolas, monospace;
+}
+.format-chips__tag {
+  padding: 1px 7px;
+  border-radius: var(--rounded-xs);
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-feedback-offpitch-text);
+  font: 600 11px / 1.6 var(--type-label-family);
+}
+.format-chips__limit {
+  margin-left: 4px;
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+
+/* Hidden starters: a link-button at the end of "Bài mẫu" that discloses their rows. */
+.library-hidden {
+  display: grid;
+  gap: var(--spacing-2);
+  justify-items: start;
+}
+.library-hidden__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--spacing-target-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary-strong);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
   cursor: pointer;
 }
-.library__empty {
-  padding: var(--spacing-8) var(--spacing-6);
-  border: 2px dashed var(--color-outline);
-  border-radius: var(--rounded-xl);
+.library-hidden__toggle svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 180ms ease;
+}
+.library-hidden__toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.library-hidden__list {
+  width: min(560px, 100%);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-lg);
+}
+.library-hidden__row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: 10px 14px;
+}
+.library-hidden__row + .library-hidden__row {
+  border-top: 1px solid var(--color-outline-variant);
+}
+.library-hidden__text {
+  flex: 1;
+  min-width: 0;
+}
+.library-hidden__title {
+  font-weight: 600;
+}
+.library-hidden__origin {
   color: var(--color-on-surface-variant);
-  text-align: center;
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+
+/* Card skeletons: the real card geometry (art well 132px, body, the 36px action). */
+.library-skeleton {
+  display: grid;
+  gap: var(--spacing-7);
+}
+.song-card-skeleton {
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-xl);
+  overflow: hidden;
+}
+.song-card-skeleton__art {
+  display: grid;
+  place-items: center;
+  height: 132px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-stage);
+}
+.song-card-skeleton__body {
+  display: grid;
+  gap: 9px;
+  padding: 14px 16px;
+}
+.dialog__text {
+  color: var(--color-on-surface-variant);
 }
 
 /* ---- Dialog (DESIGN.md → dialog; one level only) ---- */
@@ -1717,40 +2033,467 @@ a {
   justify-content: flex-end;
 }
 
-/* ---- Import preview ---- */
-.import-summary {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--spacing-2) var(--spacing-4);
-  margin: 0;
+/* ---- Import dialog (key-import mock) ---- */
+.dialog:has(.import-footer) {
+  width: min(640px, 100%);
 }
-.import-summary dt {
+.dialog__footer:has(.import-footer) {
+  justify-content: stretch;
+}
+.import-footer {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.import-footer__spacer {
+  margin-left: auto;
+}
+.import-footer__note {
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.import-muted {
   color: var(--color-on-surface-variant);
 }
-.import-summary dd {
+.import-note {
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.import-label {
+  font: var(--type-field-label-weight) var(--type-field-label-size) / var(--type-field-label-line-height)
+    var(--type-field-label-family);
+}
+.import-step-title {
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+}
+.import-step-title:focus {
+  outline: none;
+}
+.import-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+}
+.import-drop {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 30px 24px 26px;
+  border: 1.5px dashed var(--color-outline-strong);
+  border-radius: var(--rounded-xl);
+  background: var(--color-surface-sunken);
+  text-align: center;
+}
+.import-drop__icon {
+  width: 56px;
+  height: 56px;
+}
+.import-drop__title {
+  margin-top: 4px;
+  font: var(--type-title-weight) 17px / 1.3 var(--type-title-family);
+}
+.import-drop__or {
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.import-drop .format-chips {
+  justify-content: center;
+}
+.import-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+  padding: 12px 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-lg);
+  background: var(--color-surface-stage);
+}
+.import-tip > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+}
+.import-tip__title {
+  font-weight: 600;
+}
+.import-file {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: 12px 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-lg);
+}
+.import-file__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--rounded-md);
+  background: var(--color-surface-container);
+  color: var(--color-on-surface-variant);
+}
+.import-file__icon svg {
+  width: 16px;
+  height: 16px;
+}
+.import-file__text {
+  min-width: 0;
+}
+.import-file__name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-file__detail {
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.import-file--error {
+  border-color: var(--color-feedback-wrong-container);
+  background: var(--color-feedback-wrong-container);
+}
+.import-file--error .import-file__icon {
+  background: var(--color-surface-raised);
+  color: var(--color-feedback-wrong);
+}
+.import-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.import-error__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--rounded-xl);
+  background: var(--color-feedback-wrong-container);
+  color: var(--color-feedback-wrong);
+}
+.import-error__icon svg {
+  width: 22px;
+  height: 22px;
+}
+.import-error__title {
+  margin: 2px 0 4px;
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+}
+.import-skeleton {
+  display: grid;
+  gap: var(--spacing-3);
+}
+.import-skeleton__fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-2);
+}
+.import-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: var(--color-surface-container);
+  color: var(--color-on-surface-soft);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+  overflow-wrap: anywhere;
+}
+.import-chip svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.import-midi-marker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.import-midi-marker > .notice {
+  flex-basis: 100%;
+}
+.import-staff {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 18px 14px 0;
+  overflow: hidden;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-lg);
+  background: var(--color-surface-stage);
+}
+.import-staff .mini-staff {
+  max-width: min(100%, 430px);
+  height: auto;
+  overflow: visible;
+}
+.import-staff__caption {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  color: var(--color-on-surface-variant);
+  font: var(--type-micro-weight) var(--type-micro-size) / var(--type-micro-line-height) var(--type-micro-family);
+}
+.import-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-lg);
+}
+.import-fields__item {
+  padding: 10px 14px;
+  border-left: 1px solid var(--color-outline-variant);
+  border-top: 1px solid var(--color-outline-variant);
+}
+.import-fields__item:nth-child(2) {
+  border-left: 0;
+}
+.import-fields__item--wide {
+  grid-column: 1 / -1;
+  border: 0;
+}
+.import-fields dt {
+  margin-bottom: 2px;
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.import-fields dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.import-range {
+  display: grid;
+  gap: var(--spacing-1);
+  padding: 12px 14px 10px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-lg);
+}
+.import-range__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+.import-range__title {
+  font: var(--type-field-label-weight) var(--type-field-label-size) / var(--type-field-label-line-height)
+    var(--type-field-label-family);
+}
+.import-range__value {
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.import-range .notice {
+  margin-top: 6px;
 }
 .range-list {
   margin: 0;
-  padding-inline-start: var(--spacing-6);
-  max-height: 160px;
+  padding: 0;
+  list-style: none;
+  max-height: 120px;
   overflow: auto;
+  color: var(--color-on-surface-soft);
+}
+.import-choice {
+  display: grid;
+  gap: 7px;
+}
+.midi-stats {
+  margin: 0;
+  padding-inline-start: var(--spacing-6);
+}
+.midi-field {
+  display: grid;
+  gap: var(--spacing-1);
 }
 
-/* ---- Global drop zone (DESIGN.md → drop-zone) ---- */
-.drop-zone {
+/* Choice tiles: radio rows (part / track pick) or a 2-up grid (out-of-range choice). */
+.choice-list {
+  display: grid;
+  gap: var(--spacing-2);
+}
+.choice-list--grid {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.choice-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+  padding: 12px 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-lg);
+  background: var(--color-surface-raised);
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+.choice-tile[aria-checked='true'] {
+  padding: 11px 13px;
+  border: 2px solid var(--color-on-surface);
+}
+.choice-tile__radio {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1.5px solid var(--color-outline-strong);
+  border-radius: var(--rounded-full);
+  background: var(--color-surface-raised);
+}
+.choice-tile[aria-checked='true'] .choice-tile__radio {
+  border: 5.5px solid var(--color-on-surface);
+}
+.choice-tile__text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.choice-tile__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.choice-tile__title {
+  font-weight: 600;
+}
+.choice-tile__tag {
+  padding: 1px 6px;
+  border-radius: var(--rounded-xs);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font: 600 11px / 1.5 var(--type-label-family);
+}
+.choice-tile__line {
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.choice-tile__line[data-tone='warn'] {
+  color: var(--color-feedback-offpitch-text);
+}
+.choice-tile__aside {
+  flex: none;
+  width: 200px;
+  overflow: hidden;
+}
+.choice-tile__aside .mini-staff {
+  max-width: 100%;
+  height: auto;
+}
+@media (hover: hover) {
+  .choice-tile:hover {
+    border-color: var(--color-on-surface);
+  }
+}
+
+/* ---- Range strip (ui/RangeStrip) ---- */
+.range-strip {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--type-label-family);
+}
+.range-strip__tick {
+  stroke: var(--color-outline-strong);
+}
+.range-strip__tick-label {
+  fill: var(--color-on-surface-variant);
+  font-size: 10.5px;
+}
+.range-strip__range {
+  fill: var(--color-primary-container);
+  stroke: var(--color-primary-outline);
+}
+.range-strip__range-label {
+  fill: var(--color-on-primary-container);
+  font-size: 11px;
+  font-weight: 600;
+}
+.range-strip__song {
+  fill: var(--color-inverse-surface);
+}
+.range-strip__song-label {
+  fill: var(--color-on-inverse-surface);
+  font-size: 11px;
+  font-weight: 600;
+}
+.range-strip__label {
+  fill: var(--color-on-surface);
+  font-size: 11px;
+  font-weight: 600;
+}
+.range-strip__outside {
+  fill: none;
+  stroke: var(--color-feedback-wrong);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+
+/* ---- Global drop overlay (key-import mock): above the top bar, fine pointers only ---- */
+.drop-overlay {
   position: fixed;
-  inset: var(--spacing-margin-mobile);
+  inset: 0;
   z-index: 60;
   display: grid;
   place-items: center;
-  padding: var(--spacing-6);
-  border: 2px dashed var(--color-primary);
-  border-radius: var(--rounded-xl);
-  background: var(--color-primary-container);
-  color: var(--color-on-primary-container);
-  text-align: center;
+  background: color-mix(in srgb, var(--color-surface-stage) 92%, transparent);
   pointer-events: none;
+  animation: fade-in 120ms ease-out;
+}
+.drop-overlay__box {
+  position: absolute;
+  inset: 16px;
+  border: 2px dashed var(--color-primary);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+}
+.drop-overlay__content {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.drop-overlay__icon {
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+  border-radius: 22px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: 0 18px 40px -14px var(--color-primary);
+}
+.drop-overlay__icon svg {
+  width: 34px;
+  height: 34px;
+}
+.drop-overlay__title {
+  margin-top: 8px;
+  font: var(--type-headline-md-weight) 28px / 1.2 var(--type-headline-md-family);
+  letter-spacing: -0.03em;
+}
+.drop-overlay__hint {
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-lg-weight) var(--type-body-lg-size) / var(--type-body-lg-line-height) var(--type-body-lg-family);
+}
+@media (prefers-reduced-motion: reduce) {
+  .drop-overlay {
+    animation: none;
+  }
 }
 
 /* ---- Song (DESIGN.md → sheet-canvas) ---- */

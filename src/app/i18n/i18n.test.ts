@@ -49,9 +49,9 @@ describe('t()', () => {
   });
 
   it('fills {address} from settings', () => {
-    expect(t('library.blurb')).toContain('bạn');
+    expect(t('library.mine')).toBe('Bài của bạn');
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, address: 'bac' } });
-    expect(t('library.blurb')).toContain('bác');
+    expect(t('library.mine')).toBe('Bài của bác');
   });
 
   it('fills a capitalised {Address} at the start of a sentence', () => {

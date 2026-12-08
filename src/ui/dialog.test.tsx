@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Dialog } from './Dialog';
 import { DropZone } from './DropZone';
 
@@ -160,7 +160,7 @@ const drag = (type: string, files: File[] = [], relatedTarget: EventTarget | nul
 describe('ui/DropZone', () => {
   it('shows a full-window overlay while a file is dragged, hides on leave, hands over a dropped file', () => {
     const onFile = vi.fn();
-    render(<DropZone label="Thả file vào đây" onFile={onFile} />);
+    render(<DropZone title="Thả file vào đây" hint="MusicXML hoặc MIDI" onFile={onFile} />);
     expect(screen.queryByTestId('drop-zone')).toBeNull();
 
     act(() => {
@@ -189,7 +189,7 @@ describe('ui/DropZone', () => {
   });
 
   it('stays shown while the drag depth is above zero, whatever relatedTarget says', () => {
-    render(<DropZone label="Thả file vào đây" onFile={vi.fn()} />);
+    render(<DropZone title="Thả file vào đây" hint="MusicXML hoặc MIDI" onFile={vi.fn()} />);
     act(() => {
       window.dispatchEvent(drag('dragenter'));
       window.dispatchEvent(drag('dragenter'));
@@ -202,8 +202,35 @@ describe('ui/DropZone', () => {
     expect(screen.queryByTestId('drop-zone')).toBeNull();
   });
 
+  describe('on a coarse pointer', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('shows no overlay on dragenter, but a drop still hands over the file', () => {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn((query: string) => ({ matches: query !== '(pointer: fine)', media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+      );
+      const onFile = vi.fn();
+      render(<DropZone title="Thả file vào đây" hint="MusicXML hoặc MIDI" onFile={onFile} />);
+      act(() => {
+        window.dispatchEvent(drag('dragenter'));
+      });
+      expect(screen.queryByTestId('drop-zone')).toBeNull();
+      const file = new File(['x'], 'a.musicxml');
+      const drop = drag('drop', [file]);
+      act(() => {
+        window.dispatchEvent(drop);
+      });
+      expect(drop.defaultPrevented).toBe(true);
+      expect(onFile).toHaveBeenCalledWith(file);
+      expect(screen.queryByTestId('drop-zone')).toBeNull();
+    });
+  });
+
   it('ignores drags that carry no files', () => {
-    render(<DropZone label="Thả file vào đây" onFile={vi.fn()} />);
+    render(<DropZone title="Thả file vào đây" hint="MusicXML hoặc MIDI" onFile={vi.fn()} />);
     const e = new Event('dragenter', { bubbles: true }) as DragEvent;
     Object.defineProperty(e, 'dataTransfer', { value: { types: ['text/plain'], files: [] } });
     act(() => {

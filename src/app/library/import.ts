@@ -24,7 +24,16 @@ import {
   type MidiSong,
 } from '../../core/midi';
 import { checkRange, rangeOf, suggestTranspose, type MidiRange, type RangeCheck } from '../../core/music';
-import { MAX_UNROLLED_MEASURES, parseScore, type ParsedNote, type ScoreMeta } from '../../core/musicxml';
+import {
+  keepOnlyPart,
+  listParts,
+  MAX_UNROLLED_MEASURES,
+  parseScore,
+  serializeXml,
+  type ParsedNote,
+  type ScoreMeta,
+  type XmlNode,
+} from '../../core/musicxml';
 import { err, ok, type Result } from '../../core/result';
 import type { InstrumentProfile, TimeSignature } from '../../core/schemas';
 import { recordErrorCode } from '../error-boundary/diagnostics';
@@ -58,7 +67,27 @@ export type MidiImport = {
   preferredTrack: number;
 };
 
-export type ImportStart = { kind: 'draft'; draft: ImportDraft } | { kind: 'midi'; midi: MidiImport };
+/** One usable part of a multi-part MusicXML file, as the draft that saving it would store. */
+export type PartDraft = {
+  /** The `<part>` id. */
+  id: string;
+  /** Its `<part-name>`, '' when the file gives none. */
+  name: string;
+  /** Its own summary and notes; `musicXml` keeps only this part. */
+  draft: ImportDraft;
+};
+
+/** A MusicXML file with two or more parts that have notes: the learner picks the melody first. */
+export type PartsImport = {
+  fileName: string;
+  /** In part-list order; at least two. */
+  parts: PartDraft[];
+};
+
+export type ImportStart =
+  | { kind: 'draft'; draft: ImportDraft }
+  | { kind: 'midi'; midi: MidiImport }
+  | { kind: 'parts'; parts: PartsImport };
 
 export type MidiChoice = { trackIndex: number; grid: Grid; keyFifths: number; time: TimeSignature };
 
@@ -86,12 +115,48 @@ export async function prepareImport(file: ScoreFileLike): Promise<Result<ImportS
     const title = song.name.trim() || stripExtension(fileName.split(/[\\/]/).pop() ?? fileName);
     return ok({ kind: 'midi', midi: { fileName, title, song, candidates, preferredTrack: preferred.trackIndex } });
   }
-  const parsed = parseScore(read.value.root, read.value.fileName);
-  if (!parsed.ok) return fail(parsed.error);
-  return ok({
-    kind: 'draft',
-    draft: { fileName: read.value.fileName, musicXml: read.value.musicXml, source: 'musicxml', ...parsed.value },
-  });
+  const { root, fileName, musicXml } = read.value;
+  const parts = listParts(root);
+  if (parts.length < 2) {
+    // One usable part (or none): straight to the preview, the file stored as it came when part 1 is the melody.
+    const parsed = parseScore(root, fileName);
+    if (parsed.ok) return ok({ kind: 'draft', draft: { fileName, musicXml, source: 'musicxml', ...parsed.value } });
+    if (parts.length === 0) return fail(parsed.error);
+  }
+  const drafts: PartDraft[] = [];
+  for (const part of parts) {
+    const draft = partDraft(root, fileName, part.id);
+    if (!draft.ok) return fail(draft.error);
+    drafts.push({ ...part, draft: draft.value });
+  }
+  if (drafts.length === 1) return ok({ kind: 'draft', draft: drafts[0].draft });
+  return ok({ kind: 'parts', parts: { fileName, parts: drafts } });
+}
+
+/** A draft of one part: its own summary, and MusicXML that keeps only that part (what gets stored). */
+function partDraft(root: XmlNode, fileName: string, partId: string): Result<ImportDraft, AppError> {
+  const parsed = parseScore(root, fileName, partId);
+  if (!parsed.ok) return parsed;
+  const kept = keepOnlyPart(root, partId);
+  if (!kept.ok) return kept;
+  return ok({ fileName, musicXml: serializeXml(kept.value), source: 'musicxml', ...parsed.value });
+}
+
+/**
+ * The part preselected at the part step: the fewest notes outside the flute's
+ * range (any part when the range is unknown), then the highest average pitch,
+ * then the first in the file.
+ */
+export function preferredPart<T extends { draft: Pick<ImportDraft, 'notes'> }>(parts: readonly T[], range: MidiRange | null): T | null {
+  let best: { part: T; outside: number; average: number } | null = null;
+  for (const part of parts) {
+    const { notes } = part.draft;
+    if (notes.length === 0) continue;
+    const outside = range ? checkRange(notes, range).outOfRange.length : 0;
+    const average = notes.reduce((sum, n) => sum + n.midi, 0) / notes.length;
+    if (!best || outside < best.outside || (outside === best.outside && average > best.average)) best = { part, outside, average };
+  }
+  return best?.part ?? null;
 }
 
 /** The quantise-step preview for a track and grid (live stats, off-grid warning). */

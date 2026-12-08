@@ -170,7 +170,7 @@ export function App() {
       >
         {showSkeleton ? <PageSkeleton /> : Screen && !holdForSetup ? <Screen params={route.params} /> : null}
       </AppShell>
-      <DropZone label={t('import.drop')} onFile={onDrop} />
+      <DropZone title={t('import.drop')} hint={t('import.dropHint')} onFile={onDrop} />
       {importOpen && (
         <Suspense fallback={null}>
           <ImportDialog />

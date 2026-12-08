@@ -15,7 +15,7 @@ import { useSettingsStore } from '../stores/settings-store';
 import { useStorageStore } from '../stores/storage-store';
 import { ok } from '../../core/result';
 import type { ScoreFileLike } from '../../adapters/score/read-file';
-import { activeRange, prepareImport, rangeReport } from './import';
+import { activeRange, preferredPart, prepareImport, rangeReport, type ImportDraft } from './import';
 import { upsertStarter } from './starters';
 
 let counter = 0;
@@ -240,5 +240,69 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
     const refused = await useLibraryStore.getState().remove(starterId);
     expect(refused.ok).toBe(false);
     expect(await db().Score.get(starterId)).toBeDefined();
+  });
+});
+
+describe('multi-part MusicXML import (story 27)', () => {
+  /** A part with the given quarter notes (4/4, one bar per four notes). */
+  const part = (id: string, steps: string[]) =>
+    `<part id="${id}">${[0, 1]
+      .map(
+        (bar) =>
+          `<measure number="${bar + 1}">${bar === 0 ? '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' : ''}${steps
+            .slice(bar * 4, bar * 4 + 4)
+            .map((s) => `<note><pitch><step>${s[0]}</step><octave>${s[1]}</octave></pitch><duration>1</duration></note>`)
+            .join('')}</measure>`,
+      )
+      .join('')}</part>`;
+  const multi = (...parts: [string, string, string[]][]) =>
+    `<score-partwise><work><work-title>Nhiều bè</work-title></work><part-list>${parts
+      .map(([id, name]) => `<score-part id="${id}"><part-name>${name}</part-name></score-part>`)
+      .join('')}</part-list>${parts.map(([id, , steps]) => part(id, steps)).join('')}</score-partwise>`;
+
+  it('2+ parts with notes stop at the part pick, one draft per part keeping only that part', async () => {
+    const r = await prepareImport(fileOf('hai-be.musicxml', FIXTURES['two-voices.musicxml']));
+    if (!r.ok || r.value.kind !== 'parts') throw new Error('expected parts');
+    const { parts, fileName } = r.value.parts;
+    expect(fileName).toBe('hai-be.musicxml');
+    expect(parts.map((p) => [p.id, p.name, p.draft.meta.noteCount])).toEqual([
+      ['P1', 'Flute', 3],
+      ['P2', 'Bass', 1],
+    ]);
+    for (const p of parts) {
+      expect(p.draft.source).toBe('musicxml');
+      expect(p.draft.musicXml.match(/<part /g)).toHaveLength(1);
+      expect(p.draft.musicXml).toContain(`<part id="${p.id}"`);
+    }
+    expect(preferredPart(parts, activeRange({ tong: 'D', holes: 6 }))?.id).toBe('P1');
+  });
+
+  it('one usable part goes straight to the preview: as stored when it is part 1, else only that part', async () => {
+    const asIs = multi(['P1', 'Sáo', ['D5', 'E5', 'F5', 'G5']], ['P2', 'Trống', []]);
+    const first = await prepareImport(fileOf('a.musicxml', asIs));
+    expect(first.ok && first.value.kind === 'draft' && first.value.draft.musicXml).toBe(asIs);
+    const second = await prepareImport(fileOf('b.musicxml', multi(['P1', 'Trống', []], ['P2', 'Sáo', ['D5', 'E5', 'F5', 'G5']])));
+    if (!second.ok || second.value.kind !== 'draft') throw new Error('expected a draft');
+    expect(second.value.draft.notes.map((n) => n.midi)).toEqual([74, 76, 77, 79]);
+    expect(second.value.draft.musicXml).not.toContain('Trống');
+  });
+
+  it('no part with notes is import.noMelody', async () => {
+    const r = await prepareImport(fileOf('c.musicxml', multi(['P1', 'A', []], ['P2', 'B', []])));
+    expect(!r.ok && r.error.code).toBe('import.noMelody');
+  });
+
+  it('preferredPart: fewest notes outside the range, then the highest average pitch, then file order', () => {
+    const p = (id: string, midis: number[]) => ({ id, draft: { notes: midis.map((midi) => ({ midi })) as ImportDraft['notes'] } });
+    const range = { low: 74, high: 98 };
+    // The piano part is higher on average but has notes the flute can't play.
+    expect(preferredPart([p('piano', [60, 100, 100]), p('sao', [74, 76])], range)?.id).toBe('sao');
+    // Both fit: the higher one.
+    expect(preferredPart([p('low', [74, 76]), p('high', [86, 88])], range)?.id).toBe('high');
+    // A tie: the first.
+    expect(preferredPart([p('a', [80]), p('b', [80])], range)?.id).toBe('a');
+    // No known range: the highest average pitch.
+    expect(preferredPart([p('bass', [48]), p('flute', [76])], null)?.id).toBe('flute');
+    expect(preferredPart([], range)).toBeNull();
   });
 });

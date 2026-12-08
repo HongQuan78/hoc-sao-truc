@@ -1,4 +1,4 @@
-# KEY MAPPING: stories are defined in _bmad-output/specs/spec-flutepractice/stories.yaml (no epics file).
+﻿# KEY MAPPING: stories are defined in _bmad-output/specs/spec-flutepractice/stories.yaml (no epics file).
 # Key {epic}-{id}-slug uses the stories.yaml id as the story number: epic 1 = MVP stories 1-23, epic 2 = UX redesign stories 24-35.
 
 # STATUS DEFINITIONS:
@@ -68,7 +68,7 @@ development_status:
   2-24-gio-truc-rebrand-and-direction-c-design-tokens: review
   2-25-app-shell-desktop-grid-and-shared-ui-primitives: review
   2-26-welcome-and-first-run-setup-redesign: review
-  2-27-library-and-import-redesign-with-multi-part-musicxml-picker: backlog
+  2-27-library-and-import-redesign-with-multi-part-musicxml-picker: review
   2-28-sheet-engraving-to-musescore-grade: backlog
   2-29-song-practice-screen-layout-dock-and-listening-states: backlog
   2-30-results-sheet-and-vi-sao-redesign: backlog

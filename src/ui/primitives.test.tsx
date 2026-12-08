@@ -15,6 +15,7 @@ import { TopBarSlot } from './TopBarSlot';
 import { Switch } from './Switch';
 import { Toast, ToastViewport } from './Toast';
 import { useDelayedVisibility } from './use-delayed-visibility';
+import { RangeStrip } from './RangeStrip';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -409,5 +410,50 @@ describe('LevelMeter and ListeningPill', () => {
     expect(pill.querySelector('svg')).toBeTruthy();
     rerender(<ListeningPill label="Đã tạm dừng" paused />);
     expect(screen.getByTestId('listening-pill').dataset.state).toBe('paused');
+  });
+});
+
+describe('RangeStrip', () => {
+  const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const name = (m: number) => `${NAMES[m % 12]}${Math.floor(m / 12) - 1}`;
+  const strip = (song: { low: number; high: number }, range = { low: 74, high: 98 }) =>
+    render(<RangeStrip range={range} song={song} rangeLabel="Sáo · D5 – D7" songLabel="Bài · C5 – A5" tickLabel={name} label="Bài C5 – A5, 1 nốt ngoài tầm" />);
+
+  it('is one labelled image with both bars, white-key ticks and the out-of-range span outlined', () => {
+    const { container } = strip({ low: 72, high: 81 });
+    const img = screen.getByRole('img', { name: 'Bài C5 – A5, 1 nốt ngoài tầm' });
+    expect(img.querySelector('.range-strip__range')).toBeTruthy();
+    expect(img.querySelector('.range-strip__song')).toBeTruthy();
+    expect(screen.getByText('Sáo · D5 – D7')).toBeTruthy();
+    expect(screen.getByText('Bài · C5 – A5')).toBeTruthy();
+    // Ticks on white keys only, from below the lowest note to above the highest.
+    const ticks = [...container.querySelectorAll('.range-strip__tick-label')].map((t) => t.textContent);
+    expect(ticks.every((t) => !t!.includes('#'))).toBe(true);
+    expect(ticks[0]).toBe('B4');
+    expect(ticks[ticks.length - 1]).toBe('E7');
+    expect(container.querySelectorAll('.range-strip__outside')).toHaveLength(1);
+    // The outline covers the song bar's low end only.
+    const out = container.querySelector('.range-strip__outside')!;
+    const song = container.querySelector('.range-strip__song')!;
+    expect(Number(out.getAttribute('x'))).toBeLessThan(Number(song.getAttribute('x')));
+    expect(Number(out.getAttribute('x')) + Number(out.getAttribute('width'))).toBeLessThan(
+      Number(song.getAttribute('x')) + Number(song.getAttribute('width')),
+    );
+  });
+
+  it('no outline when the song fits; one at each end when it overflows both', () => {
+    const fits = strip({ low: 76, high: 88 });
+    expect(fits.container.querySelectorAll('.range-strip__outside')).toHaveLength(0);
+    fits.unmount();
+    const both = strip({ low: 60, high: 100 });
+    expect(both.container.querySelectorAll('.range-strip__outside')).toHaveLength(2);
+  });
+
+  it('a wide span names only the C ticks so labels never collide', () => {
+    const { container } = strip({ low: 36, high: 100 });
+    const ticks = [...container.querySelectorAll('.range-strip__tick-label')].map((t) => t.textContent);
+    expect(ticks.length).toBeGreaterThan(0);
+    expect(ticks.every((t) => t!.startsWith('C'))).toBe(true);
+    expect(container.querySelectorAll('.range-strip__tick').length).toBeGreaterThan(ticks.length);
   });
 });
