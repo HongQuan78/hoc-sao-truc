@@ -1,5 +1,5 @@
 {
-  "app.name": "FlutePractice",
+  "app.name": "Gió Trúc",
   "app.update.ready": "Đã có phiên bản mới. Tải lại khi {address} sẵn sàng.",
   "app.update.reload": "Tải lại",
   "app.update.later": "Để sau",
@@ -333,8 +333,8 @@
   "devPitch.bench.value.pct": "{pct} %",
   "devPitch.bench.verdict.ok": "OK",
   "devPitch.bench.verdict.risk": "Có nguy cơ giật tiếng",
-  "error.storage.blocked.title": "Một tab FlutePractice khác đang dùng dữ liệu",
-  "error.storage.blocked.next": "Đóng các tab FlutePractice khác rồi tải lại trang này nhé.",
+  "error.storage.blocked.title": "Một tab Gió Trúc khác đang dùng dữ liệu",
+  "error.storage.blocked.next": "Đóng các tab Gió Trúc khác rồi tải lại trang này nhé.",
   "error.storage.version.title": "Dữ liệu đã được cập nhật ở tab khác",
   "error.storage.version.next": "Tải lại trang để dùng phiên bản mới nhé.",
   "error.content.schema.title": "Nội dung không đọc được",

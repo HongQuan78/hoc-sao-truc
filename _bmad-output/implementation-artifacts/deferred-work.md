@@ -92,3 +92,6 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/22-sheet-zoom-drag-to-loop-and-phone-diagram-overlap.md`
   summary: Check the touch paths on a real Android phone and the iPad: long-press-then-drag loop, pinch zoom (page zoom must not trigger), handle drag, and whether a long-press release still taps.
   evidence: medium (review pass 1, #11, #25). Unit tests fake PointerEvents with MouseEvents and the e2e covers mouse only, so `touch-action`, browser scroll takeover and click-after-long-press are unverified.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/24-gio-truc-rebrand-and-direction-c-design-tokens.md`
+  summary: Add a test that `scripts/gen-icons.mjs` reproduces the committed `public/icons/*.png` bytes, and that the maskable motif stays inside the 80% safe circle.
+  evidence: low. No test ties the PNGs to their generator; editing the script without running `npm run icons` would go unnoticed. The fix needs `gen-icons.mjs` to export its render function.

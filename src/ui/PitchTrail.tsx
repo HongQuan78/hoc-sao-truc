@@ -31,16 +31,16 @@ export function PitchTrail({ canvasRef, label, hint }: PitchTrailProps) {
 
 type TrailColors = Record<TuneZone, string> & { inBand: string; nearBand: string };
 
-/** Zone colours come from the CSS tokens, so the trail follows the theme (in = correct, near = offpitch-fill, far = wrong). */
+/** Zone colours come from the CSS tokens, so the trail follows the theme (in = correct, near = offpitch, far = wrong). */
 function readColors(el: Element): TrailColors {
   const cs = getComputedStyle(el);
   const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
   return {
-    in: v('--color-feedback-correct', '#237A4B'),
-    near: v('--color-feedback-offpitch-fill', '#E5A23A'),
-    far: v('--color-feedback-wrong', '#B83227'),
-    inBand: v('--color-feedback-correct-container', '#DCF2E4'),
-    nearBand: v('--color-feedback-offpitch-container', '#FCEBCB'),
+    in: v('--color-feedback-correct', '#0E8A5C'),
+    near: v('--color-feedback-offpitch', '#B45F06'),
+    far: v('--color-feedback-wrong', '#D1342A'),
+    inBand: v('--color-feedback-correct-container', '#E7F6EF'),
+    nearBand: v('--color-feedback-offpitch-container', '#FEF3E2'),
   };
 }
 

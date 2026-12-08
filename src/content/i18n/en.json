@@ -1,5 +1,5 @@
 {
-  "app.name": "FlutePractice",
+  "app.name": "Gió Trúc",
   "app.update.ready": "A new version is ready. Reload when {address} are ready.",
   "app.update.reload": "Reload",
   "app.update.later": "Later",
@@ -334,7 +334,7 @@
   "devPitch.bench.verdict.ok": "OK",
   "devPitch.bench.verdict.risk": "Risk of audio glitches",
   "error.storage.blocked.title": "Another tab is using the app's data",
-  "error.storage.blocked.next": "Close other FlutePractice tabs, then reload this page.",
+  "error.storage.blocked.next": "Close other Gió Trúc tabs, then reload this page.",
   "error.storage.version.title": "The data was updated in another tab",
   "error.storage.version.next": "Reload the page to use the newest version.",
   "error.content.schema.title": "Some content could not be read",

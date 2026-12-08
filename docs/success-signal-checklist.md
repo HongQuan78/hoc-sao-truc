@@ -23,7 +23,7 @@ Device / OS: ____________________  Chrome version: __________  Date: __________ 
 | 7 | Choose **Chờ**, tap play (**Bắt đầu nghe**), and play the song. Miss at least one note on purpose. | The cursor waits on each note; notes turn green ✓, a missed note shows its glyph and colour. | | |
 | 8 | Finish the song. | The **Kết quả** sheet: % notes right, mean cents, "—" for on time, the most-missed bars. | | |
 | 9 | Tap **Luyện lại ô nhịp N**, then play. | The A–B button reads "Lặp ô N–N"; the cursor loops on that bar. | | |
-| 10 | Install: click the install icon in the address bar (or ⋮ → Cast, save and share → Install page as app). | FlutePractice opens in its own window. | | |
+| 10 | Install: click the install icon in the address bar (or ⋮ → Cast, save and share → Install page as app). | Gió Trúc opens in its own window. | | |
 | 11 | In the installed app window, open DevTools (Ctrl+Shift+I) → Application → Service workers, and wait until it shows "activated and is running". Then reload once while still online (Ctrl+R), so the service worker controls the page. | The Library loads. | | |
 | 12 | In the installed app, open Trống cơm and tap play in **Chờ** once. | The mic permission prompt is allowed (or the mic is already granted); the app is listening. | | |
 | 13 | Go offline: in the DevTools of the installed app window (from step 11), Network → **Offline**; or turn Wi-Fi off. Reload (Ctrl+R). | The Library loads. No "offline" error. | | |
@@ -47,7 +47,7 @@ Phone model / Android version: ____________________  Chrome version: __________ 
 | 7 | Tap **Chờ**, tap play, and play the song with the phone propped up. Miss at least one note on purpose. | The cursor waits; notes colour live with glyphs. | | |
 | 8 | Finish the song. | The **Kết quả** sheet. | | |
 | 9 | Tap **Luyện lại ô nhịp N**, then play. | "⋯" → the A–B button reads "Lặp ô N–N"; the cursor loops on that bar. | | |
-| 10 | Install: Chrome ⋮ → **Install app** (or **Add to Home screen → Install**). | A FlutePractice icon on the home screen; it opens full screen, without the address bar. | | |
+| 10 | Install: Chrome ⋮ → **Install app** (or **Add to Home screen → Install**). | A Gió Trúc icon on the home screen; it opens full screen, without the address bar. | | |
 | 11 | Open the installed app once while online and wait about 10 s (the service worker installs). | — | | |
 | 11a | In the installed app, open Trống cơm and tap play in **Chờ** once. | The mic permission prompt is allowed (or the mic is already granted); the app is listening. | | |
 | 12 | Turn on **airplane mode** (Wi-Fi and mobile data off). | — | | |

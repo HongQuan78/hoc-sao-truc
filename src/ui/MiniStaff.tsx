@@ -5,7 +5,7 @@ export type MiniStaffNote = {
   midi: number;
   /** Name under the note, already rendered; omitted when names are hidden. */
   name?: string;
-  /** The note being asked for (bamboo-gold "now" state). */
+  /** The note being asked for (jade primary "now" state). */
   current?: boolean;
   /** Feedback tone once answered (colour always pairs with a glyph or word elsewhere). */
   tone?: 'correct' | 'wrong';
@@ -68,7 +68,7 @@ function ledgers(pos: number): number[] {
 /**
  * A small SVG treble staff for lessons (no OSMD): whole notes with optional
  * names underneath, tappable when `onNoteClick` is set. Ink follows the
- * theme's staff colour; the current note is bamboo gold (DESIGN.md).
+ * theme's staff colour; the current note is the jade primary accent (DESIGN.md).
  */
 export function MiniStaff({ notes, label, onNoteClick, noteLabel }: MiniStaffProps) {
   const width = CLEF_W + Math.max(1, notes.length) * NOTE_W + 8;
