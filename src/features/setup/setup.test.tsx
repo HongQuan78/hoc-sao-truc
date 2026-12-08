@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootStorage } from '../../app/storage/boot';
 import { useProfileStore } from '../../app/stores/profile-store';
@@ -41,22 +41,40 @@ vi.mock('../../app/content/fingering', async (importOriginal) => {
 });
 
 import { detectBrowser } from '../../app/mic';
+import { AppTopBar } from '../../ui';
 import { SetupScreen } from './SetupScreen';
 
 let counter = 0;
+let rafQueue: FrameRequestCallback[] = [];
+let rafTs = 0;
+const flushRaf = () => {
+  rafTs += 16;
+  const q = rafQueue;
+  rafQueue = [];
+  for (const cb of q) cb(rafTs);
+};
 
 beforeEach(async () => {
   h.badChart = false;
   h.engine.config.a4Hz = 440;
+  h.engine.state = 'idle';
+  h.engine.subscribeState.mockImplementation(() => () => {});
+  rafQueue = [];
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => rafQueue.push(cb));
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  window.history.replaceState(null, '', '#/setup');
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
   useProfileStore.setState({ profiles: [], loaded: false });
   await bootStorage(`setup-test-${++counter}`);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   h.listeners.clear();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  useStorageStore.setState({ db: null, issue: null });
 });
 
 const HOP = 0.0107;
@@ -70,8 +88,24 @@ const hold = (midi: number, ms: number) => {
   for (let i = 0; i <= Math.ceil(ms / 1000 / HOP); i++) emit(voiced(midi));
 };
 
+/** SetupScreen under the lockup top bar it portals its step progress into, as in the app shell. */
+function renderSetup() {
+  return render(
+    <>
+      <AppTopBar variant="lockup" brandName="Gió Trúc" homeHref="#/library" nav={{ label: 'nav', items: [] }} />
+      <SetupScreen />
+    </>,
+  );
+}
+
+const step = () => screen.getByTestId('setup').getAttribute('data-step');
+const banner = () => screen.getByRole('banner');
+
+/** Welcome (first visit) → "Bắt đầu" → pick a tông → Tiếp. */
 async function pickFlute(tong = 'D') {
-  render(<SetupScreen />);
+  renderSetup();
+  const start = screen.queryByTestId('welcome-start');
+  if (start) fireEvent.click(start);
   fireEvent.click(document.querySelector(`[data-tong="${tong}"]`)!);
   await act(async () => fireEvent.click(screen.getByTestId('setup-next')));
   // Dexie (fake-indexeddb) settles on macrotasks, so wait for the save to finish.
@@ -83,26 +117,161 @@ async function toTestNote() {
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Bật micro' })));
 }
 
-describe('SetupScreen (CAP-1, Flow 1)', () => {
-  it('Rê, 6 holes, Tiếp → profile created and active at A4 440; "Bỏ qua" appears from step 2', async () => {
-    render(<SetupScreen />);
-    expect(screen.getByText('Bước 1/3')).toBeTruthy();
+describe('SetupScreen (CAP-1, Flow 0–1)', () => {
+  it('a first visit opens on the Welcome: lockup only in the top bar, both CTAs and the decorative preview', () => {
+    renderSetup();
+    expect(step()).toBe('0');
+    expect(screen.getByRole('heading', { level: 1, name: 'Học thổi sáo trúc, có người nghe cùng bạn.' })).toBeTruthy();
+    expect(within(banner()).queryByRole('list')).toBeNull(); // no step progress on the Welcome
     expect(screen.queryByTestId('setup-skip')).toBeNull();
-    expect(screen.getByRole('button', { name: /10 lỗ/ }).hasAttribute('disabled')).toBe(true);
-    const tongs = [...screen.getByTestId('tong-choices').querySelectorAll('button')].map((b) => b.textContent);
-    expect(tongs).toEqual(['Đô', 'Rê', 'Mi', 'Fa', 'Sol', 'La', 'Si♭']);
+    expect(screen.getByTestId('welcome-start').textContent).toBe('Bắt đầu');
+    expect(screen.getByTestId('welcome-skip').textContent).toBe('Xem bài nhạc trước');
+    expect(screen.getByText('3 bước, khoảng 1 phút')).toBeTruthy();
+    const art = document.querySelector('.welcome__preview-art')!;
+    expect(art.getAttribute('aria-hidden')).toBe('true');
+    expect(within(art as HTMLElement).getByText('Trống cơm')).toBeTruthy();
+    expect([...art.querySelectorAll('[data-testid="mini-staff-name"]')].map((n) => n.textContent)).toEqual(['La', 'Si', 'La', 'Fa♯', 'La', 'Rê', 'Si', 'La']);
+    expect(art.querySelector('.fingering')?.getAttribute('data-holes')).toBe('closed,closed,open,open,open,open');
+    expect(screen.getByText(/^Ví dụ: bản nhạc Trống cơm/).className).toBe('visually-hidden');
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rê' }));
+  it('Bắt đầu → step 1 with the step progress and "Bỏ qua thiết lập" in the top bar; Rê, Tiếp → profile at A4 440', async () => {
+    renderSetup();
+    fireEvent.click(screen.getByTestId('welcome-start'));
+    expect(step()).toBe('1');
+    const progress = within(banner()).getByRole('list', { name: 'Các bước thiết lập' });
+    expect(progress.querySelector('[aria-current="step"]')?.textContent).toBe('1Sáo của bạn');
+    expect(within(banner()).getByTestId('setup-skip').textContent).toBe('Bỏ qua thiết lập');
+    expect(document.body.textContent).not.toMatch(/10 lỗ|sắp có/);
+    const tongs = [...screen.getByTestId('tong-choices').querySelectorAll('[role="radio"]')].map((b) => b.querySelector('.tong-tile__name')!.textContent);
+    expect(tongs).toEqual(['Đô', 'Rê', 'Mi', 'Fa', 'Sol', 'La', 'Si♭']);
+    expect(screen.getByText('Phổ biến').closest('[data-tong]')?.getAttribute('data-tong')).toBe('D');
+    expect(screen.getByText('6 lỗ')).toBeTruthy();
+
+    fireEvent.click(document.querySelector('[data-tong="D"]')!);
     await act(async () => fireEvent.click(screen.getByTestId('setup-next')));
-    await screen.findByText('Bước 2/3');
+    await waitFor(() => expect(step()).toBe('2'));
 
     const [profile] = useProfileStore.getState().profiles;
     expect(profile).toMatchObject({ name: 'Sáo Rê', tong: 'D', holes: 6, a4Hz: 440 });
     expect(useSettingsStore.getState().settings.activeProfileId).toBe(profile.id);
     const stored = await useStorageStore.getState().db!.InstrumentProfile.toArray();
     expect(stored).toHaveLength(1);
-    expect(screen.getByText('Bước 2/3')).toBeTruthy();
-    expect(screen.getByTestId('setup-skip').getAttribute('href')).toBe('#/library');
+    const done = within(banner()).getByRole('list').querySelector('[data-state="done"]')!;
+    expect(done.textContent).toContain('Đã xong');
+    expect(within(banner()).getByRole('list').querySelector('[aria-current="step"]')?.textContent).toBe('2Micro');
+  });
+
+  it('"Tiếp" stays disabled with its visible reason until a tông is picked', () => {
+    renderSetup();
+    fireEvent.click(screen.getByTestId('welcome-start'));
+    const next = screen.getByTestId('setup-next');
+    expect(next.hasAttribute('disabled')).toBe(true);
+    const reason = screen.getByText('Chọn tông sáo để tiếp tục.');
+    expect(next.getAttribute('aria-describedby')).toBe(reason.id);
+    fireEvent.click(document.querySelector('[data-tong="G"]')!);
+    expect(screen.getByTestId('setup-next').hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByText('Chọn tông sáo để tiếp tục.')).toBeNull();
+    expect(screen.getByText('Bạn đổi lại được trong Cài đặt bất cứ lúc nào.')).toBeTruthy();
+  });
+
+  it('the tông tiles are a radio group: arrow keys move the choice and focus, one tab stop', () => {
+    renderSetup();
+    fireEvent.click(screen.getByTestId('welcome-start'));
+    const group = screen.getByRole('radiogroup', { name: 'Tông sáo' });
+    const radios = within(group).getAllByRole('radio');
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+    fireEvent.keyDown(radios[0], { key: 'ArrowRight' });
+    expect(radios[0].getAttribute('aria-checked')).toBe('true');
+    fireEvent.keyDown(radios[0], { key: 'ArrowRight' });
+    expect(radios[1].getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(radios[1]);
+    fireEvent.keyDown(radios[1], { key: 'ArrowLeft' });
+    fireEvent.keyDown(radios[0], { key: 'ArrowLeft' });
+    expect(radios[6].getAttribute('aria-checked')).toBe('true'); // wraps to Si♭
+    expect(radios.map((r) => r.tabIndex)).toEqual([-1, -1, -1, -1, -1, -1, 0]);
+    fireEvent.keyDown(radios[6], { key: 'Home' });
+    expect(radios[0].getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('"Quay lại": step 3 → 2 → 1 → Welcome', async () => {
+    await toTestNote();
+    expect(step()).toBe('3');
+    fireEvent.click(screen.getByTestId('setup-back'));
+    expect(step()).toBe('2');
+    fireEvent.click(screen.getByTestId('setup-back'));
+    expect(step()).toBe('1');
+    expect(document.querySelector('[data-tong="D"]')?.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByTestId('setup-back'));
+    expect(step()).toBe('0');
+  });
+
+  it('"Xem bài nhạc trước" creates and activates Sáo Rê (6 lỗ, A4 440) and opens the Library', async () => {
+    renderSetup();
+    await act(async () => fireEvent.click(screen.getByTestId('welcome-skip')));
+    await waitFor(() => expect(window.location.hash).toBe('#/library'));
+    const [profile] = useProfileStore.getState().profiles;
+    expect(profile).toMatchObject({ name: 'Sáo Rê', tong: 'D', holes: 6, a4Hz: 440 });
+    expect(useSettingsStore.getState().settings.activeProfileId).toBe(profile.id);
+  });
+
+  it('re-running with a flute: starts at step 1 with its tông picked and no "Quay lại"; skip creates nothing', async () => {
+    const r = await useProfileStore.getState().create({ name: 'Sáo Sol', tong: 'G', holes: 6 });
+    if (!r.ok) throw new Error();
+    renderSetup();
+    expect(step()).toBe('1');
+    expect(screen.queryByTestId('welcome')).toBeNull();
+    expect(screen.queryByTestId('setup-back')).toBeNull();
+    expect(document.querySelector('[data-tong="G"]')?.getAttribute('aria-checked')).toBe('true');
+    await act(async () => fireEvent.click(screen.getByTestId('setup-skip')));
+    await waitFor(() => expect(window.location.hash).toBe('#/library'));
+    expect(useProfileStore.getState().profiles).toHaveLength(1);
+    expect(useSettingsStore.getState().settings.activeProfileId).toBe(r.value.id);
+  });
+
+  it('"Bỏ qua thiết lập" on a step with no flute yet creates the default Rê first', async () => {
+    renderSetup();
+    fireEvent.click(screen.getByTestId('welcome-start'));
+    await act(async () => fireEvent.click(screen.getByTestId('setup-skip')));
+    await waitFor(() => expect(window.location.hash).toBe('#/library'));
+    expect(useProfileStore.getState().profiles.map((p) => p.tong)).toEqual(['D']);
+  });
+
+  it('a failed create on "Xem bài nhạc trước" shows the error and stays on the Welcome', async () => {
+    vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('quota'));
+    renderSetup();
+    await act(async () => fireEvent.click(screen.getByTestId('welcome-skip')));
+    await waitFor(() => expect(screen.getByRole('alert').getAttribute('data-code')).toBe('storage.write'));
+    expect(step()).toBe('0');
+    expect(window.location.hash).toBe('#/setup');
+    expect(useProfileStore.getState().profiles).toHaveLength(0);
+  });
+
+  it('a failed "Bỏ qua thiết lập" on step 1 shows the error and stays', async () => {
+    vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('quota'));
+    renderSetup();
+    fireEvent.click(screen.getByTestId('welcome-start'));
+    await act(async () => fireEvent.click(screen.getByTestId('setup-skip')));
+    await waitFor(() => expect(screen.getByRole('alert').getAttribute('data-code')).toBe('storage.write'));
+    expect(step()).toBe('1');
+    expect(window.location.hash).toBe('#/setup');
+  });
+
+  it('with a storage issue active, a failed create still opens the Library', async () => {
+    vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('blocked'));
+    useStorageStore.setState({ issue: { code: 'storage.blocked' } });
+    renderSetup();
+    await act(async () => fireEvent.click(screen.getByTestId('welcome-skip')));
+    await waitFor(() => expect(window.location.hash).toBe('#/library'));
+  });
+
+  it('nothing is chosen until the profiles are loaded', async () => {
+    useProfileStore.setState({ profiles: [], loaded: false });
+    renderSetup();
+    expect(screen.getByTestId('setup').hasAttribute('data-step')).toBe(false);
+    expect(screen.queryByTestId('welcome')).toBeNull();
+    act(() => useProfileStore.setState({ loaded: true }));
+    expect(step()).toBe('0');
   });
 
   it('a repo write failure shows the i18n error and stays on step 1', async () => {
@@ -110,7 +279,7 @@ describe('SetupScreen (CAP-1, Flow 1)', () => {
     await pickFlute();
     expect(screen.getByRole('alert').getAttribute('data-code')).toBe('storage.write');
     expect(screen.getByText('Chưa lưu được')).toBeTruthy();
-    expect(screen.getByText('Bước 1/3')).toBeTruthy();
+    expect(step()).toBe('1');
   });
 
   it('a chart that fails the schema shows content.schema and does not crash', async () => {
@@ -120,10 +289,56 @@ describe('SetupScreen (CAP-1, Flow 1)', () => {
     expect(useProfileStore.getState().profiles).toHaveLength(0);
   });
 
+  it('step 2 explains the mic first; "Để sau, chỉ nghe mẫu" goes to the Library', async () => {
+    await pickFlute();
+    expect(screen.getByRole('heading', { level: 1, name: 'Cho phép micro để mình nghe bạn thổi.' })).toBeTruthy();
+    expect(screen.getByText('Trình duyệt hỏi quyền dùng micro. Bạn chọn «Cho phép».')).toBeTruthy();
+    expect(document.querySelector('.setup-perm__box')?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByText('Riêng tư')).toBeTruthy();
+    const later = screen.getByTestId('setup-mic-later');
+    expect(later.textContent).toBe('Để sau, chỉ nghe mẫu');
+    expect(later.getAttribute('href')).toBe('#/library');
+  });
+
+  it('step 3 shows "Đang nghe", the meter, the ribbon and a fingering before any note is heard', async () => {
+    await toTestNote();
+    expect(screen.getByTestId('listening-pill').textContent).toBe('Đang nghe');
+    expect(screen.getByTestId('level-meter')).toBeTruthy();
+    expect(document.querySelector('.ribbon')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Thế bấm: Bịt kín cả 6 lỗ' })).toBeTruthy(); // the lowest note
+    expect(screen.getByText('Chưa có nốt')).toBeTruthy();
+    expect(screen.getByText('Rê · nốt thấp nhất của sáo')).toBeTruthy();
+    expect(screen.getByTestId('setup-skip-step').getAttribute('href')).toBe('#/library');
+  });
+
+  it('the level meter rises with rms and greys out below the noise gate; the ribbon follows the cents', async () => {
+    await toTestNote();
+    const meter = screen.getByTestId('level-meter');
+    const ribbon = document.querySelector('.ribbon')!;
+    flushRaf();
+    expect(meter.dataset.level).toBe('0');
+    expect(meter.dataset.gated).toBe('true');
+    emit(quiet(0.005, 0.2));
+    flushRaf();
+    expect(Number(meter.dataset.level)).toBeGreaterThan(0);
+    expect(meter.dataset.gated).toBe('true'); // 0.005 < gateRms 0.01
+    const quietLevel = Number(meter.dataset.level);
+    emit(voiced(74.1));
+    flushRaf();
+    expect(Number(meter.dataset.level)).toBeGreaterThan(quietLevel);
+    expect(meter.dataset.gated).toBe('false');
+    expect(ribbon.getAttribute('data-idle')).toBe('false');
+    expect(ribbon.getAttribute('data-zone')).toBe('in');
+    emit({ ...voiced(74.4), rms: 1 });
+    flushRaf();
+    expect(meter.dataset.level).toBe('5');
+    expect(ribbon.getAttribute('data-zone')).toBe('far');
+  });
+
   it('starts the engine from the "Bật micro" tap, then a steady Rê ±20c for 300 ms shows ✓ and the fingering', async () => {
     await toTestNote();
     expect(h.engine.start).toHaveBeenCalledOnce();
-    expect(screen.getByText('Bước 3/3')).toBeTruthy();
+    expect(step()).toBe('3');
 
     hold(74.2, 150);
     const listen = screen.getByTestId('setup-listen');
@@ -134,12 +349,14 @@ describe('SetupScreen (CAP-1, Flow 1)', () => {
     hold(74.2, 320);
     const success = screen.getByTestId('setup-success');
     expect(success.textContent).toContain('✓');
+    expect(success.textContent).toContain('Gần chuẩn · lệch 20 cent'); // +20c is outside ±10c: offpitch
+    expect(screen.queryByTestId('listening-pill')).toBeNull();
     expect(screen.getByText('Đây là nốt Rê. Bạn vừa thổi được nốt đầu tiên.')).toBeTruthy();
     const diagram = screen.getByRole('img', { name: 'Thế bấm: Bịt kín cả 6 lỗ' });
     expect(diagram.getAttribute('data-holes')).toBe('closed,closed,closed,closed,closed,closed');
     expect(screen.getByText('Bảng bấm tạm thời')).toBeTruthy();
     expect(screen.getByTestId('setup-done').getAttribute('href')).toBe('#/library');
-    expect(h.listeners.size).toBe(0); // session ended on the result
+    expect(h.listeners.size).toBe(0); // session and meter loop ended on the result
 
     // A reload finds the saved, active profile, so the first-run redirect no longer fires.
     useStorageStore.getState().db?.close();
@@ -160,7 +377,62 @@ describe('SetupScreen (CAP-1, Flow 1)', () => {
     expect(screen.getByTestId('setup-listen').textContent).toContain('Mình chưa nghe thấy gì');
   });
 
-  it('a denied mic shows browser steps and "Thử lại"; "Bỏ qua" goes to the Library', async () => {
+  it('the live region announces at most once per second', async () => {
+    await toTestNote();
+    // Fake timers only now: Dexie (fake-indexeddb) needs real ones to save the flute.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const live = screen.getByTestId('setup-announce');
+      expect(live.getAttribute('aria-live')).toBe('polite');
+      act(() => vi.advanceTimersByTime(1000));
+      emit(quiet(0.05, 0.4));
+      expect(live.textContent).toBe('Mới có tiếng gió — thử che bớt lỗ thổi bằng môi dưới.');
+      emit(voiced(60)); // "outside your range", within the same second
+      expect(live.textContent).toBe('Mới có tiếng gió — thử che bớt lỗ thổi bằng môi dưới.');
+      act(() => vi.advanceTimersByTime(1000));
+      expect(live.textContent).toBe('Nốt này nằm ngoài tầm sáo của bạn. Thử một nốt khác nhé.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a steady note within ±10c says "Chuẩn"', async () => {
+    await toTestNote();
+    hold(74.05, 320);
+    expect(screen.getByTestId('setup-success').dataset.evaluation).toBe('correct');
+    expect(screen.getByTestId('setup-success').textContent).toContain('Chuẩn · lệch 5 cent');
+    expect(screen.getByTestId('setup-success').textContent).not.toContain('Gần chuẩn');
+  });
+
+  it('a paused engine shows "Đã tạm dừng" and "Nghe tiếp"; the meter stays visible but resets', async () => {
+    let onState: (s: string) => void = () => {};
+    h.engine.subscribeState.mockImplementation((fn: (s: string) => void) => {
+      onState = fn;
+      return () => {};
+    });
+    await toTestNote();
+    const meter = screen.getByTestId('level-meter');
+    const ribbon = document.querySelector('.ribbon')!;
+    emit(voiced(74.1));
+    flushRaf();
+    expect(meter.dataset.gated).toBe('false');
+    expect(ribbon.getAttribute('data-idle')).toBe('false');
+    act(() => {
+      h.engine.state = 'needsGesture';
+      onState('needsGesture');
+    });
+    expect(screen.getByTestId('listening-pill').textContent).toBe('Đã tạm dừng');
+    expect(screen.getByTestId('level-meter')).toBe(meter);
+    expect(meter.dataset.level).toBe('0');
+    expect(meter.dataset.gated).toBe('true');
+    expect(ribbon.getAttribute('data-idle')).toBe('true');
+    expect(ribbon.getAttribute('data-zone')).toBe('');
+    expect((document.querySelector('.ribbon__marker') as HTMLElement).style.left).toBe('50%');
+    fireEvent.click(screen.getByRole('button', { name: 'Nghe tiếp' }));
+    expect(h.engine.resume).toHaveBeenCalled();
+  });
+
+  it('a denied mic shows browser steps, "Thử lại" and "Bỏ qua bước này" (→ Library)', async () => {
     h.engine.start.mockResolvedValueOnce({ ok: false, error: { code: 'mic.denied' } } as never);
     await pickFlute();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Bật micro' })));
@@ -169,11 +441,13 @@ describe('SetupScreen (CAP-1, Flow 1)', () => {
     expect(help.textContent).toContain('Chrome hoặc Edge');
     expect(help.textContent).toContain('Safari');
     expect(help.textContent).toContain('Firefox');
-    expect(screen.getByTestId('setup-skip').getAttribute('href')).toBe('#/library');
+    const skipStep = screen.getByTestId('setup-mic-later');
+    expect(skipStep.textContent).toBe('Bỏ qua bước này');
+    expect(skipStep.getAttribute('href')).toBe('#/library');
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Thử lại' })));
     expect(h.engine.start).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('Bước 3/3')).toBeTruthy();
+    expect(step()).toBe('3');
   });
 
   it('calibration: the lowest note at +20c suggests 445,0 Hz and writes it only on confirm', async () => {

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { BrandLockup } from './BrandLockup';
 import { FluteIcon, UploadIcon } from './icons';
+import { TOP_BAR_SLOT_CLASS } from './TopBarSlot';
 
 export type NavItem = {
   id: string;
@@ -39,6 +40,8 @@ export function AppTopBar({ variant = 'full', brandName, homeHref, nav, flute, i
   return (
     <header className="app-top-bar" data-variant={variant}>
       <BrandLockup name={brandName} href={homeHref} />
+      {/* The lockup bar's end slot: a screen fills it through <TopBarSlot> (Setup's step progress). */}
+      {variant === 'lockup' && <div className={TOP_BAR_SLOT_CLASS} />}
       {variant === 'full' && (
         <>
           <nav className="app-top-bar__nav" aria-label={nav.label}>

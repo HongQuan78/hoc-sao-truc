@@ -12,22 +12,29 @@ export { Menu, type MenuItem, type MenuProps } from './Menu';
 export { Toast, ToastViewport, TOAST_DURATION_MS, type ToastProps } from './Toast';
 export { Notice, noticeClass, type NoticeProps, type NoticeTone } from './Notice';
 export { StepProgress, type StepProgressProps } from './StepProgress';
+export { TopBarSlot, TOP_BAR_SLOT_CLASS } from './TopBarSlot';
+export { LevelMeter, LEVEL_BARS, levelOf, type LevelMeterProps } from './LevelMeter';
+export { ListeningPill, type ListeningPillProps } from './ListeningPill';
 export { PageSkeleton, Skeleton, type SkeletonProps } from './Skeleton';
 export { SKELETON_DELAY_MS, SKELETON_MIN_MS, useDelayedVisibility } from './use-delayed-visibility';
 export { Placeholder } from './Placeholder';
 export {
+  ArrowRightIcon,
   BackIcon,
   CheckIcon,
   ChevronIcon,
   CloseIcon,
   FluteIcon,
+  InfoIcon,
   LibraryIcon,
   LoopIcon,
+  MicIcon,
   MetronomeIcon,
   MoreIcon,
   PauseIcon,
   PlayIcon,
   SettingsIcon,
+  ShieldIcon,
   StopIcon,
   TheoryIcon,
   TunerIcon,

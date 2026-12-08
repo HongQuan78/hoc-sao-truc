@@ -52,12 +52,18 @@ describe('App (composition root)', () => {
     expect(screen.queryAllByRole('navigation')).toHaveLength(0);
     unmount();
 
+    useProfileStore.setState({ profiles: [], loaded: true });
     setHash('#/setup');
     render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Thiết lập' })).toBeTruthy();
+    expect(await screen.findByTestId('welcome', {}, { timeout: 5000 })).toBeTruthy();
     const banner = screen.getByRole('banner');
     expect(within(banner).getAllByRole('link').map((a) => a.textContent)).toEqual(['Gió Trúc']);
     expect(screen.queryAllByRole('navigation')).toHaveLength(0);
+
+    // Steps 1–3 portal the step progress and "Bỏ qua thiết lập" into the shell's top bar.
+    fireEvent.click(screen.getByTestId('welcome-start'));
+    expect(within(banner).getByRole('list', { name: 'Các bước thiết lập' })).toBeTruthy();
+    expect(within(banner).getByTestId('setup-skip')).toBeTruthy();
   });
 
   it('the flute chip shows the active tông and holes and deep-links to Settings → Sáo của bạn; "Nhập bài" opens Import', async () => {
@@ -115,8 +121,10 @@ describe('App (composition root)', () => {
     useProfileStore.setState({ profiles: [], loaded: true });
     setHash('#/library');
     render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Thiết lập' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Học thổi sáo trúc, có người nghe cùng bạn.' }, { timeout: 5000 })).toBeTruthy();
     expect(window.location.hash).toBe('#/setup');
+    expect(screen.getByTestId('setup').getAttribute('data-step')).toBe('0');
+    expect(within(screen.getByRole('banner')).queryByRole('list')).toBeNull(); // lockup only on the Welcome
   });
 
   it('waits for profiles before deciding, and stays on the Library once a profile exists', async () => {
