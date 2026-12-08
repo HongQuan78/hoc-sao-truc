@@ -222,3 +222,34 @@ export function InfoIcon(props: IconProps) {
     </Icon16>
   );
 }
+
+/** A file (import file rows). */
+export function FileIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </Icon16>
+  );
+}
+
+/** A warning triangle (error frames). */
+export function AlertIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M10.3 4.2L2.7 17.5A2 2 0 0 0 4.4 20.5h15.2a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z" />
+      <path d="M12 9.5v4" />
+      <path d="M12 17h.01" />
+    </Icon16>
+  );
+}
+
+/** A plus (the "Nhập bài khác" tile). */
+export function PlusIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </Icon16>
+  );
+}

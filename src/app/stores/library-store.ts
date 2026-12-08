@@ -45,6 +45,8 @@ export type LibraryState = {
   prefs: Record<string, SongPref>;
   loaded: boolean;
   importRequest: ImportRequest;
+  /** The score `saveImport` stored last, until Library has highlighted its card (`clearLastImported`). */
+  lastImportedId: string | null;
   hydrate: (scores: Score[], starters: Record<string, StarterInfo>, prefs?: Record<string, SongPref>) => void;
   /** Saves an import with the chosen transpose and caches its ExpectedNotes (AD-5). */
   saveImport: (input: ImportInput, transpose: number) => Promise<Result<Score, AppError>>;
@@ -58,6 +60,7 @@ export type LibraryState = {
   expectedNotes: (scoreId: string) => Promise<Result<ExpectedNote[], AppError>>;
   openImport: (file?: File | null) => void;
   closeImport: () => void;
+  clearLastImported: () => void;
 };
 
 export const isStarterId = (id: string): boolean => id.startsWith('starter:');
@@ -90,6 +93,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
   prefs: {},
   loaded: false,
   importRequest: { open: false, file: null, nonce: 0 },
+  lastImportedId: null,
   hydrate: (scores, starters, prefs = {}) => set({ scores, starters, prefs, loaded: true }),
 
   saveImport: async ({ musicXml, meta, notes, source = 'musicxml' }, transpose) => {
@@ -114,7 +118,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
     );
     // The score is saved either way; a missing cache is rebuilt on first use.
     if (!cached.ok) recordErrorCode(cached.error.code);
-    set({ scores: [...get().scores, stored.value] });
+    set({ scores: [...get().scores, stored.value], lastImportedId: stored.value.id });
     void requestPersistentStorage();
     return stored;
   },
@@ -160,6 +164,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
   openImport: (file = null) =>
     set((s) => ({ importRequest: { open: true, file, nonce: s.importRequest.nonce + 1 } })),
   closeImport: () => set((s) => ({ importRequest: { ...s.importRequest, open: false, file: null } })),
+  clearLastImported: () => set({ lastImportedId: null }),
 }));
 
 /** Writes one SongPref change through the repository, then mirrors the stored row in `prefs`. */

@@ -2,7 +2,7 @@
  * MusicXML → ExpectedNote derivation (AD-5, AD-13). Pure: it reads an
  * `XmlNode` tree and never touches the DOM.
  *
- * Rules: part 1, voice 1, top note of a chord; ties merged into the first
+ * Rules: part 1 (or a chosen part), voice 1, top note of a chord; ties merged into the first
  * note; grace notes, cue notes and rests skipped; `<backup>` / `<forward>`
  * move the time cursor; `<divisions>` changes are honoured; sounding midi =
  * written + `<transpose>` chromatic + 12·octave-change; repeats and voltas are
@@ -81,6 +81,9 @@ type RawMeasure = {
   endingStops: boolean;
   /** Tempo marks in document order, `at` in quarter beats from the bar start (not yet clamped). */
   tempos: RawTempo[];
+  /** The time cursor (quarter beats) and the divisions in force after the last child. */
+  endCursor: number;
+  endDivisions: number;
 };
 
 type RawTempo = { at: number; bpm: number };
@@ -297,6 +300,8 @@ function readMeasures(part: XmlNode): RawMeasure[] {
       ending: openEnding,
       endingStops,
       tempos,
+      endCursor: cursor,
+      endDivisions: divisions,
     });
     if (endingStops) openEnding = null;
   });
@@ -351,21 +356,26 @@ function unroll(measures: RawMeasure[]): Visit[] | null {
   return order;
 }
 
-/** Part 1 (the first `<score-part>` in the part-list, else the first `<part>`), when it has measures. */
-function melodyPart(root: XmlNode): XmlNode | undefined {
-  const firstPartId = at(root, 'part-list', 'score-part')?.attrs.id;
+/**
+ * The melody part, when it has measures: `partId` when given, else part 1
+ * (the first `<score-part>` in the part-list, else the first `<part>`).
+ */
+function melodyPart(root: XmlNode, partId?: string): XmlNode | undefined {
   const parts = childrenNamed(root, 'part');
-  const part = parts.find((p) => firstPartId !== undefined && p.attrs.id === firstPartId) ?? parts[0];
+  const part =
+    partId !== undefined
+      ? parts.find((p) => p.attrs.id === partId)
+      : (parts.find((p) => p.attrs.id !== undefined && p.attrs.id === at(root, 'part-list', 'score-part')?.attrs.id) ?? parts[0]);
   return part && childrenNamed(part, 'measure').length > 0 ? part : undefined;
 }
 
 type ReadScore = { part: XmlNode; measures: RawMeasure[]; order: Visit[] };
 
-/** Part 1's measures and the order they are played in (shared by the notes and the measure timeline). */
-function readScore(root: XmlNode): Result<ReadScore, AppError> {
+/** The melody part's measures and the order they are played in (shared by the notes and the measure timeline). */
+function readScore(root: XmlNode, partId?: string): Result<ReadScore, AppError> {
   if (root.name !== 'score-partwise') return err(appError('import.badFile', `root <${root.name}> is not score-partwise`));
-  const part = melodyPart(root);
-  if (!part) return err(appError('import.badFile', 'no part with measures'));
+  const part = melodyPart(root, partId);
+  if (!part) return err(appError('import.badFile', partId === undefined ? 'no part with measures' : `no part ${partId} with measures`));
   const measures = readMeasures(part);
   const order = unroll(measures);
   if (!order) return err(appError('import.badFile', 'repeats do not terminate'));
@@ -420,17 +430,18 @@ export type TempoPoint = { beat: number; bpm: number };
 
 /**
  * The tempo map on the unrolled beat axis, built from the same unroll as the
- * notes. Marks come from every part (part 1 first), placed at their bar start
- * + cursor (+ `<offset>`), clamped into the bar, and emitted on every pass.
+ * notes. Marks come from every part (the melody part first: part `partId`,
+ * default part 1), placed at their bar start + cursor (+ `<offset>`), clamped
+ * into the bar, and emitted on every pass.
  * At one beat the later mark wins; points that do not change the tempo are
  * dropped; the first point always sits at beat 0 (a late first mark covers
  * the beats before it). Without marks: one point at `DEFAULT_TEMPO_BPM`.
  */
-export function tempoMap(root: XmlNode): Result<TempoPoint[], AppError> {
-  const read = readScore(root);
+export function tempoMap(root: XmlNode, partId?: string): Result<TempoPoint[], AppError> {
+  const read = readScore(root, partId);
   if (!read.ok) return read;
   const { part, measures, order } = read.value;
-  // Marks per measure index: part 1's, then each other part's (each read with its own divisions).
+  // Marks per measure index: the melody part's, then each other part's (each read with its own divisions).
   const marks: RawTempo[][] = measures.map((m) => [...m.tempos]);
   for (const other of childrenNamed(root, 'part')) {
     if (other === part) continue;
@@ -466,8 +477,11 @@ export function tempoMap(root: XmlNode): Result<TempoPoint[], AppError> {
 }
 
 /** Every ExpectedNote in play order, each with the `<note>` element that starts it (ties merged). */
-function deriveNotes(root: XmlNode): Result<{ part: XmlNode; notes: { note: ParsedNote; node: XmlNode }[] }, AppError> {
-  const read = readScore(root);
+function deriveNotes(
+  root: XmlNode,
+  partId?: string,
+): Result<{ part: XmlNode; notes: { note: ParsedNote; node: XmlNode }[] }, AppError> {
+  const read = readScore(root, partId);
   if (!read.ok) return read;
   const { part, measures, order } = read.value;
 
@@ -524,19 +538,20 @@ export function melodySources(root: XmlNode): Result<MelodySource[], AppError> {
 
 /**
  * Parses a score-partwise tree into its summary and its ExpectedNotes (sounding,
- * untransposed). Fails with `import.badFile` for anything that is not a
- * readable score-partwise, and `import.noMelody` when part 1 voice 1 has no notes.
+ * untransposed), from part `partId` (default part 1). Fails with
+ * `import.badFile` for anything that is not a readable score-partwise (or has
+ * no such part), and `import.noMelody` when that part's voice 1 has no notes.
  */
-export function parseScore(root: XmlNode, fileName: string): Result<ParsedScore, AppError> {
-  const derived = deriveNotes(root);
+export function parseScore(root: XmlNode, fileName: string, partId?: string): Result<ParsedScore, AppError> {
+  const derived = deriveNotes(root, partId);
   if (!derived.ok) return derived;
   const { part } = derived.value;
   const notes = derived.value.notes.map((n) => n.note);
-  if (notes.length === 0) return err(appError('import.noMelody', 'part 1 voice 1 has no notes'));
+  if (notes.length === 0) return err(appError('import.noMelody', `part ${part.attrs.id ?? '1'} voice 1 has no notes`));
 
   const firstAttrs = descendants(part, 'attributes')[0];
   const fifths = Math.round(num(textAt(firstAttrs, 'key', 'fifths'), 0));
-  const tempos = tempoMap(root);
+  const tempos = tempoMap(root, partId);
   if (!tempos.ok) return tempos;
   let lowestMidi = Infinity;
   let highestMidi = -Infinity;
@@ -557,6 +572,83 @@ export function parseScore(root: XmlNode, fileName: string): Result<ParsedScore,
     },
     notes,
   });
+}
+
+/** A part a melody can come from: its id and its `<part-name>` ('' when the file gives none). */
+export type PartInfo = { id: string; name: string };
+
+/**
+ * The parts whose voice 1 has notes (the parts `parseScore` can read a melody
+ * from), in part-list order; parts missing from the part-list follow in
+ * document order. Empty for anything that is not a score-partwise.
+ */
+export function listParts(root: XmlNode): PartInfo[] {
+  if (root.name !== 'score-partwise') return [];
+  const names = new Map<string, string>();
+  for (const sp of childrenNamed(child(root, 'part-list'), 'score-part')) {
+    const id = sp.attrs.id;
+    if (id !== undefined && !names.has(id)) names.set(id, textAt(sp, 'part-name'));
+  }
+  const present = childrenNamed(root, 'part')
+    .map((p) => p.attrs.id)
+    .filter((id): id is string => id !== undefined);
+  const ids = [...[...names.keys()].filter((id) => present.includes(id)), ...present.filter((id) => !names.has(id))];
+  return [...new Set(ids)]
+    .filter((id) => {
+      const d = deriveNotes(root, id);
+      return d.ok && d.value.notes.length > 0;
+    })
+    .map((id) => ({ id, name: names.get(id) ?? '' }));
+}
+
+function cloneNode(node: XmlNode): XmlNode {
+  return { name: node.name, attrs: { ...node.attrs }, children: node.children.map(cloneNode), text: node.text };
+}
+
+/**
+ * A copy of the score with only part `partId` (Score stores one part per
+ * import): the other `<score-part>`, every `<part-group>` and the other
+ * `<part>` elements are removed; the kept ones keep their id and name, so the
+ * parser and the render copy read it as part 1. The other parts' tempo marks
+ * move into the kept part as `<sound tempo>` at the same beat, so the tempo
+ * map stays the same. The input tree is not modified.
+ */
+export function keepOnlyPart(root: XmlNode, partId: string): Result<XmlNode, AppError> {
+  if (root.name !== 'score-partwise') return err(appError('import.badFile', `root <${root.name}> is not score-partwise`));
+  const parts = childrenNamed(root, 'part');
+  const source = parts.find((p) => p.attrs.id === partId);
+  if (!source) return err(appError('import.badFile', `no part ${partId}`));
+  const kept = cloneNode(source);
+  const measures = childrenNamed(kept, 'measure');
+
+  // Carried marks go at the end of each kept measure, after its own marks (as in tempoMap's
+  // order), with an offset back from the measure's final cursor, in the divisions in force there.
+  const ends = readMeasures(kept);
+  for (const other of parts) {
+    if (other === source) continue;
+    readMeasures(other).forEach((m, i) => {
+      if (i >= measures.length) return;
+      const { endCursor, endDivisions } = ends[i];
+      for (const mark of m.tempos) {
+        const offset = roundBeat((mark.at - endCursor) * endDivisions);
+        const children: XmlNode[] = offset !== 0 ? [{ name: 'offset', attrs: {}, children: [], text: String(offset) }] : [];
+        measures[i].children.push({ name: 'sound', attrs: { tempo: String(mark.bpm) }, children, text: '' });
+      }
+    });
+  }
+
+  const children: XmlNode[] = [];
+  for (const c of root.children) {
+    if (c.name === 'part') {
+      if (c === source) children.push(kept);
+    } else if (c.name === 'part-list') {
+      const list = c.children.filter((x) => (x.name === 'score-part' ? x.attrs.id === partId : x.name !== 'part-group'));
+      children.push({ name: c.name, attrs: { ...c.attrs }, children: list.map(cloneNode), text: c.text });
+    } else {
+      children.push(cloneNode(c));
+    }
+  }
+  return ok({ name: root.name, attrs: { ...root.attrs }, children, text: root.text });
 }
 
 /** A transposed copy (AD-5): only `midi` moves; keys and timing stay. */

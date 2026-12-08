@@ -1,20 +1,28 @@
 import { useEffect, useState } from 'react';
+import { UploadIcon } from './icons';
 
 export type DropZoneProps = {
-  /** The invitation shown while a file is dragged over the window, e.g. t('import.drop'). */
-  label: string;
+  /** The heading shown while a file is dragged over the window, e.g. t('import.drop'). */
+  title: string;
+  /** The line under it: the accepted formats and size. */
+  hint: string;
   /** Called with the first dropped file. */
   onFile: (file: File) => void;
 };
 
 const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes('Files');
 
+/** Drag-and-drop is a fine-pointer interaction (EXPERIENCE.md): touch-first devices never see the overlay. */
+const finePointer = (): boolean => typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches;
+
 /**
- * Global drop target (DESIGN.md → drop-zone): dragging a file anywhere over
- * the window shows a full-window overlay; dropping hands the file over;
- * dragging out hides it again. Only file drags react.
+ * Global drop target (key-import mock): dragging a file anywhere over the
+ * window shows a full-window overlay above the top bar (the stage at 92%, an
+ * inset dashed jade box, an icon tile, a heading and the formats); dropping
+ * hands the file over; dragging out hides it again. Only file drags react,
+ * and the overlay shows on fine pointers only (a drop is still accepted).
  */
-export function DropZone({ label, onFile }: DropZoneProps) {
+export function DropZone({ title, hint, onFile }: DropZoneProps) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -24,7 +32,7 @@ export function DropZone({ label, onFile }: DropZoneProps) {
       if (!hasFiles(e)) return;
       e.preventDefault();
       depth++;
-      setVisible(true);
+      if (finePointer()) setVisible(true);
     };
     const onOver = (e: DragEvent) => {
       if (!hasFiles(e)) return;
@@ -59,8 +67,15 @@ export function DropZone({ label, onFile }: DropZoneProps) {
 
   if (!visible) return null;
   return (
-    <div className="drop-zone" data-testid="drop-zone">
-      <p className="type-headline-md drop-zone__label">{label}</p>
+    <div className="drop-overlay" data-testid="drop-zone">
+      <div className="drop-overlay__box" />
+      <div className="drop-overlay__content">
+        <span className="drop-overlay__icon" aria-hidden="true">
+          <UploadIcon />
+        </span>
+        <h2 className="drop-overlay__title">{title}</h2>
+        <p className="drop-overlay__hint">{hint}</p>
+      </div>
     </div>
   );
 }

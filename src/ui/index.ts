@@ -19,11 +19,13 @@ export { PageSkeleton, Skeleton, type SkeletonProps } from './Skeleton';
 export { SKELETON_DELAY_MS, SKELETON_MIN_MS, useDelayedVisibility } from './use-delayed-visibility';
 export { Placeholder } from './Placeholder';
 export {
+  AlertIcon,
   ArrowRightIcon,
   BackIcon,
   CheckIcon,
   ChevronIcon,
   CloseIcon,
+  FileIcon,
   FluteIcon,
   InfoIcon,
   LibraryIcon,
@@ -33,6 +35,7 @@ export {
   MoreIcon,
   PauseIcon,
   PlayIcon,
+  PlusIcon,
   SettingsIcon,
   ShieldIcon,
   StopIcon,
@@ -49,3 +52,4 @@ export { Dialog, type DialogProps } from './Dialog';
 export { DropZone, type DropZoneProps } from './DropZone';
 export { Toolbar, type ToolbarProps } from './Toolbar';
 export { accidentalOf, MiniStaff, staffPosition, type MiniStaffNote, type MiniStaffProps, type StaffSpelling } from './MiniStaff';
+export { RangeStrip, type MidiSpan, type RangeStripProps } from './RangeStrip';

@@ -1,35 +1,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorNotice } from '../../app/error-boundary';
-import { renderToken, useT, type TFunction } from '../../app/i18n';
+import { useT, type TFunction } from '../../app/i18n';
 import {
-  activeRange,
   convertMidi,
   GRIDS,
   isMidiFileName,
   midiLine,
   midiPrefill,
   prepareImport,
-  rangeReport,
   SCORE_FILE_ACCEPT,
   type Grid,
   type ImportDraft,
   type MelodyCandidate,
   type MidiImport,
+  type PartsImport,
 } from '../../app/library/import';
 import { hrefs } from '../../app/router';
 import { useLibraryStore } from '../../app/stores/library-store';
-import { useActiveProfile } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
+import { toast } from '../../app/toast';
 import type { AppError } from '../../core/errors';
-import { naming } from '../../core/music';
-import type { NamingSettings } from '../../core/schemas';
-import { Dialog } from '../../ui';
+import type { Score } from '../../core/schemas';
+import { AlertIcon, Button, Dialog, FileIcon, InfoIcon, Notice, Skeleton, UploadIcon, useDelayedVisibility } from '../../ui';
+import { ChoiceList, FileRow, FooterSlot, FormatChips, formatSize, ImportFooter, keyLabel, noteName } from './import-frame';
+import { ImportPreview } from './ImportPreview';
+import { PartsFlow } from './PartStep';
+
+type FileInfo = { name: string; size: number };
 
 type Phase =
   | { kind: 'choose' }
-  | { kind: 'reading' }
-  | { kind: 'error'; error: AppError; midi: boolean }
+  | { kind: 'reading'; file: FileInfo }
+  | { kind: 'error'; error: AppError; midi: boolean; file: FileInfo }
   | { kind: 'preview'; draft: ImportDraft; ticket: number }
+  | { kind: 'parts'; parts: PartsImport; ticket: number }
   | { kind: 'midi'; midi: MidiImport; ticket: number };
 
 /** MIDI-specific next steps for a melody-less or damaged MIDI file, else the registry's. */
@@ -38,132 +42,6 @@ function midiNextKey(error: AppError, midi: boolean): string | undefined {
   if (error.code === 'import.noMelody') return 'import.midi.noMelodyNext';
   if (error.code === 'import.badFile') return 'import.midi.badFileNext';
   return undefined;
-}
-
-/** "+2" / "−2" for the transpose button. */
-const signed = (k: number): string => (k > 0 ? `+${k}` : `−${Math.abs(k)}`);
-
-function keyLabel(t: TFunction, fifths: number): string {
-  if (fifths > 0) return t('import.keySharps', { n: fifths });
-  if (fifths < 0) return t('import.keyFlats', { n: -fifths });
-  return t('import.keyNone');
-}
-
-const noteName = (t: TFunction, midi: number, settings: NamingSettings): string => renderToken(t, naming(midi, settings, null));
-
-type PreviewProps = { draft: ImportDraft; onSaved: () => void; onChooseAnother: () => void; onBack?: () => void };
-
-function Preview({ draft, onSaved, onChooseAnother, onBack }: PreviewProps) {
-  const t = useT();
-  const namingSettings = useSettingsStore((s) => s.settings.naming);
-  const profile = useActiveProfile();
-  const range = useMemo(() => activeRange(profile), [profile]);
-  const report = useMemo(() => (range ? rangeReport(draft.notes, range) : null), [draft, range]);
-  const [transpose, setTranspose] = useState(0);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<AppError | null>(null);
-  const { meta } = draft;
-  const outside = report?.check.outOfRange ?? [];
-  const suggestion = report?.suggestion ?? null;
-  // Listed by bar (first appearance), each bar's distinct note names once, however many repeat passes.
-  const byBar = new Map<string, Set<string>>();
-  for (const { note } of outside) {
-    const names = byBar.get(note.measureLabel) ?? new Set<string>();
-    names.add(noteName(t, note.midi, namingSettings));
-    byBar.set(note.measureLabel, names);
-  }
-
-  const save = async () => {
-    setSaving(true);
-    setError(null);
-    const r = await useLibraryStore.getState().saveImport(draft, transpose);
-    setSaving(false);
-    if (r.ok) onSaved();
-    else setError(r.error);
-  };
-
-  return (
-    <>
-      {draft.source === 'midi' && (
-        <div className="stack" data-testid="import-midi-marker">
-          <span className="experimental-chip">{t('library.experimental')}</span>
-          <p className="type-body-md">{t('library.midiWarning')}</p>
-          {draft.offGrid && (
-            <p className="notice type-body-md" data-testid="import-offgrid">
-              {t('import.midi.offGrid')}
-            </p>
-          )}
-        </div>
-      )}
-      <dl className="import-summary" data-testid="import-summary">
-        <dt className="type-label">{t('import.summary.title')}</dt>
-        <dd className="type-body-md">{meta.title}</dd>
-        <dt className="type-label">{t('import.summary.key')}</dt>
-        <dd className="type-body-md">{keyLabel(t, meta.keyFifths)}</dd>
-        <dt className="type-label">{t('import.summary.time')}</dt>
-        <dd className="type-body-md">
-          {t('import.timeValue', { beats: meta.timeSignature.beats, beatType: meta.timeSignature.beatType })}
-        </dd>
-        <dt className="type-label">{t('import.summary.tempo')}</dt>
-        <dd className="type-body-md">{t('import.tempoValue', { bpm: Math.round(meta.tempoBpm) })}</dd>
-        <dt className="type-label">{t('import.summary.notes')}</dt>
-        <dd className="type-body-md">{meta.noteCount}</dd>
-        <dt className="type-label">{t('import.summary.range')}</dt>
-        <dd className="type-body-md">
-          {t('import.rangeValue', {
-            low: noteName(t, meta.lowestMidi, namingSettings),
-            high: noteName(t, meta.highestMidi, namingSettings),
-          })}
-        </dd>
-      </dl>
-
-      {report && outside.length === 0 && <p className="type-body-md">{t('import.range.ok')}</p>}
-      {report && outside.length > 0 && (
-        <div className="notice stack" data-testid="import-range">
-          {report.check.low > 0 && <p className="type-body-md">{t('import.range.low', { n: report.check.low })}</p>}
-          {report.check.high > 0 && <p className="type-body-md">{t('import.range.high', { n: report.check.high })}</p>}
-          <p className="type-label">{t('import.range.listLabel')}</p>
-          <ul className="range-list type-body-md">
-            {[...byBar].map(([bar, names]) => (
-              <li key={bar}>{t('import.range.bar', { bar, notes: [...names].join(', ') })}</li>
-            ))}
-          </ul>
-          <div className="choice-group" role="group" aria-label={t('import.range.choice')}>
-            {suggestion !== null && suggestion !== 0 && (
-              <button
-                type="button"
-                className="choice"
-                aria-pressed={transpose === suggestion}
-                onClick={() => setTranspose(suggestion)}
-              >
-                {t('import.transpose', { k: signed(suggestion) })}
-              </button>
-            )}
-            <button type="button" className="choice" aria-pressed={transpose === 0} onClick={() => setTranspose(0)}>
-              {t('import.keep')}
-            </button>
-          </div>
-          {suggestion === null && <p className="type-body-md">{t('import.range.noFit')}</p>}
-          {transpose !== 0 && <p className="type-body-md">{t('import.range.shifted')}</p>}
-        </div>
-      )}
-
-      {error && <ErrorNotice error={error} />}
-      <div className="row">
-        <button type="button" className="button button--primary" disabled={saving} onClick={() => void save()}>
-          {t('import.save')}
-        </button>
-        {onBack && (
-          <button type="button" className="button button--secondary" onClick={onBack}>
-            {t('import.midi.back')}
-          </button>
-        )}
-        <button type="button" className="button button--secondary" onClick={onChooseAnother}>
-          {t('import.chooseAnother')}
-        </button>
-      </div>
-    </>
-  );
 }
 
 const candidateLabel = (t: TFunction, c: MelodyCandidate): string =>
@@ -182,7 +60,7 @@ type MidiStep = 'track' | 'quantise' | 'keyTime' | 'preview';
  * MIDI steps (CAP-4), each only when needed: track pick (several melodic
  * tracks) → quantise with live stats → key/time → the shared preview.
  */
-function MidiFlow({ midi, onSaved, onChooseAnother }: { midi: MidiImport; onSaved: () => void; onChooseAnother: () => void }) {
+function MidiFlow({ midi, onSaved, onChooseAnother }: { midi: MidiImport; onSaved: (score: Score) => void; onChooseAnother: () => void }) {
   const t = useT();
   const namingSettings = useSettingsStore((s) => s.settings.naming);
   const multiTrack = midi.candidates.length > 1;
@@ -216,15 +94,21 @@ function MidiFlow({ midi, onSaved, onChooseAnother }: { midi: MidiImport; onSave
   }, [step]);
 
   const marker = (
-    <div className="row">
+    <div className="import-midi-marker">
       <span className="experimental-chip">{t('library.experimental')}</span>
-      <span className="type-body-md">{t('import.midi.experimental')}</span>
+      <span className="import-muted">{t('import.midi.experimental')}</span>
     </div>
   );
-  const chooseAnother = (
-    <button type="button" className="button button--secondary" onClick={onChooseAnother}>
-      {t('import.chooseAnother')}
-    </button>
+  const chooseAnother = <Button onClick={onChooseAnother}>{t('import.chooseAnother')}</Button>;
+  const footer = (back: (() => void) | null, next: { label: string; run: () => void }) => (
+    <ImportFooter>
+      {chooseAnother}
+      {back && <Button onClick={back}>{t('import.midi.back')}</Button>}
+      <span className="import-footer__spacer" />
+      <Button variant="primary-lg" onClick={next.run}>
+        {next.label}
+      </Button>
+    </ImportFooter>
   );
 
   /** A different track brings its own key guess; the same track keeps the learner's key/time edits. */
@@ -252,41 +136,37 @@ function MidiFlow({ midi, onSaved, onChooseAnother }: { midi: MidiImport; onSave
   };
 
   if (step === 'preview' && draft) {
-    return <Preview draft={draft} onSaved={onSaved} onChooseAnother={onChooseAnother} onBack={() => setStep('keyTime')} />;
+    return <ImportPreview draft={draft} onSaved={onSaved} onChooseAnother={onChooseAnother} onBack={() => setStep('keyTime')} />;
   }
 
   if (step === 'track') {
     return (
       <>
         {marker}
-        <h3 className="type-title" ref={heading} tabIndex={-1}>{t('import.midi.trackTitle')}</h3>
-        <p className="type-body-md">{t('import.midi.trackHint')}</p>
-        <div className="stack" role="group" aria-label={t('import.midi.trackChoice')} data-testid="midi-tracks">
-          {midi.candidates.map((c) => (
-            <button
-              key={c.trackIndex}
-              type="button"
-              className="choice"
-              aria-pressed={trackIndex === c.trackIndex}
-              onClick={() => setTrackIndex(c.trackIndex)}
-            >
-              {t('import.midi.trackOption', {
-                label: candidateLabel(t, c),
-                stats: t('import.midi.trackStats', {
+        <h3 className="import-step-title" ref={heading} tabIndex={-1}>
+          {t('import.midi.trackTitle')}
+        </h3>
+        <p className="import-muted">{t('import.midi.trackHint')}</p>
+        <ChoiceList
+          label={t('import.midi.trackChoice')}
+          testId="midi-tracks"
+          value={trackIndex}
+          onChange={setTrackIndex}
+          options={midi.candidates.map((c) => ({
+            value: c.trackIndex,
+            title: candidateLabel(t, c),
+            lines: [
+              {
+                text: t('import.midi.trackStats', {
                   n: c.noteCount,
                   low: noteName(t, c.lowestMidi, namingSettings),
                   high: noteName(t, c.highestMidi, namingSettings),
                 }),
-              })}
-            </button>
-          ))}
-        </div>
-        <div className="row">
-          <button type="button" className="button button--primary" onClick={leaveTrackStep}>
-            {t('import.midi.next')}
-          </button>
-          {chooseAnother}
-        </div>
+              },
+            ],
+          }))}
+        />
+        {footer(null, { label: t('import.midi.next'), run: leaveTrackStep })}
       </>
     );
   }
@@ -295,8 +175,10 @@ function MidiFlow({ midi, onSaved, onChooseAnother }: { midi: MidiImport; onSave
     return (
       <>
         {marker}
-        <h3 className="type-title" ref={heading} tabIndex={-1}>{t('import.midi.quantiseTitle')}</h3>
-        <p className="type-body-md">{t('import.midi.quantiseHint')}</p>
+        <h3 className="import-step-title" ref={heading} tabIndex={-1}>
+          {t('import.midi.quantiseTitle')}
+        </h3>
+        <p className="import-muted">{t('import.midi.quantiseHint')}</p>
         <div className="choice-group" role="group" aria-label={t('import.midi.grid')}>
           {GRIDS.map((g) => (
             <button key={g} type="button" className="choice" aria-pressed={grid === g} onClick={() => setGrid(g)}>
@@ -304,27 +186,17 @@ function MidiFlow({ midi, onSaved, onChooseAnother }: { midi: MidiImport; onSave
             </button>
           ))}
         </div>
-        <ul className="midi-stats type-body-md" data-testid="midi-stats" aria-live="polite">
+        <ul className="midi-stats" data-testid="midi-stats" aria-live="polite">
           <li>{t('import.midi.stats.moved', { n: line.stats.moved })}</li>
           <li>{t('import.midi.stats.offGrid', { pct: Math.round(line.stats.offGridRatio * 100) })}</li>
           <li>{t('import.midi.stats.notes', { n: line.stats.noteCount })}</li>
         </ul>
         {line.offGrid && (
-          <p className="notice type-body-md" data-testid="import-offgrid">
-            {t('import.midi.offGrid')}
-          </p>
+          <Notice tone="warn" data-testid="import-offgrid">
+            <p>{t('import.midi.offGrid')}</p>
+          </Notice>
         )}
-        <div className="row">
-          <button type="button" className="button button--primary" onClick={() => setStep('keyTime')}>
-            {t('import.midi.next')}
-          </button>
-          {multiTrack && (
-            <button type="button" className="button button--secondary" onClick={() => setStep('track')}>
-              {t('import.midi.back')}
-            </button>
-          )}
-          {chooseAnother}
-        </div>
+        {footer(multiTrack ? () => setStep('track') : null, { label: t('import.midi.next'), run: () => setStep('keyTime') })}
       </>
     );
   }
@@ -332,9 +204,11 @@ function MidiFlow({ midi, onSaved, onChooseAnother }: { midi: MidiImport; onSave
   return (
     <>
       {marker}
-      <h3 className="type-title" ref={heading} tabIndex={-1}>{t('import.midi.keyTimeTitle')}</h3>
+      <h3 className="import-step-title" ref={heading} tabIndex={-1}>
+        {t('import.midi.keyTimeTitle')}
+      </h3>
       <label className="midi-field">
-        <span className="type-label">{t('import.midi.key')}</span>
+        <span className="import-label">{t('import.midi.key')}</span>
         <select className="select" value={keyFifths} onChange={(e) => setKeyFifths(Number(e.target.value))}>
           {FIFTHS.map((f) => (
             <option key={f} value={f}>
@@ -343,10 +217,10 @@ function MidiFlow({ midi, onSaved, onChooseAnother }: { midi: MidiImport; onSave
           ))}
         </select>
       </label>
-      <p className="type-caption muted">{t(prefill.keyFromFile ? 'import.midi.keyFromFile' : 'import.midi.keyGuessed')}</p>
-      <div className="row">
+      <p className="import-muted">{t(prefill.keyFromFile ? 'import.midi.keyFromFile' : 'import.midi.keyGuessed')}</p>
+      <div className="import-row">
         <label className="midi-field">
-          <span className="type-label">{t('import.midi.beats')}</span>
+          <span className="import-label">{t('import.midi.beats')}</span>
           <select className="select" value={beats} onChange={(e) => setBeats(Number(e.target.value))}>
             {withValue(BEATS, beats).map((b) => (
               <option key={b} value={b}>
@@ -356,7 +230,7 @@ function MidiFlow({ midi, onSaved, onChooseAnother }: { midi: MidiImport; onSave
           </select>
         </label>
         <label className="midi-field">
-          <span className="type-label">{t('import.midi.beatType')}</span>
+          <span className="import-label">{t('import.midi.beatType')}</span>
           <select className="select" value={beatType} onChange={(e) => setBeatType(Number(e.target.value))}>
             {withValue(BEAT_TYPES, beatType).map((b) => (
               <option key={b} value={b}>
@@ -366,40 +240,130 @@ function MidiFlow({ midi, onSaved, onChooseAnother }: { midi: MidiImport; onSave
           </select>
         </label>
       </div>
-      <p className="type-caption muted">{t(prefill.timeFromFile ? 'import.midi.timeFromFile' : 'import.midi.timeDefault')}</p>
+      <p className="import-muted">{t(prefill.timeFromFile ? 'import.midi.timeFromFile' : 'import.midi.timeDefault')}</p>
       {error && <ErrorNotice error={error} nextKey={midiNextKey(error, true)} />}
-      <div className="row">
-        <button type="button" className="button button--primary" onClick={preview}>
-          {t('import.midi.preview')}
-        </button>
-        <button type="button" className="button button--secondary" onClick={() => setStep('quantise')}>
-          {t('import.midi.back')}
-        </button>
-        {chooseAnother}
+      {footer(() => setStep('quantise'), { label: t('import.midi.preview'), run: preview })}
+    </>
+  );
+}
+
+/** Parsing: the preview's geometry as a skeleton (after 150ms) under the file row and the status line. */
+function Reading({ file, onCancel }: { file: FileInfo; onCancel: () => void }) {
+  const t = useT();
+  const lang = useSettingsStore((s) => s.settings.language);
+  const showSkeleton = useDelayedVisibility(true);
+  return (
+    <>
+      <FileRow name={file.name} detail={formatSize(t, file.size, lang)} />
+      <p className="import-muted" role="status">
+        {t('import.reading')}
+      </p>
+      {showSkeleton && (
+        <div className="import-skeleton" aria-hidden="true" data-testid="import-skeleton">
+          <Skeleton height="96px" radius="var(--rounded-lg)" />
+          <div className="import-skeleton__fields">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} height="44px" radius="var(--rounded-md)" />
+            ))}
+          </div>
+          <Skeleton height="88px" radius="var(--rounded-lg)" />
+        </div>
+      )}
+      <ImportFooter>
+        <span className="import-footer__spacer" />
+        <Button onClick={onCancel}>{t('import.cancel')}</Button>
+      </ImportFooter>
+    </>
+  );
+}
+
+/** A file that could not be imported: the reason, what to try, the file row; never a dead end. */
+function ImportError({ phase, onChoose, onClose }: { phase: Extract<Phase, { kind: 'error' }>; onChoose: () => void; onClose: () => void }) {
+  const t = useT();
+  const lang = useSettingsStore((s) => s.settings.language);
+  const { error, file } = phase;
+  return (
+    <>
+      <div className="import-error" role="alert" data-code={error.code} data-testid="import-error">
+        <span className="import-error__icon" aria-hidden="true">
+          <AlertIcon />
+        </span>
+        <div className="import-error__text">
+          <h3 className="import-error__title">{t(`error.${error.code}.title`)}</h3>
+          <p className="import-muted">{t(midiNextKey(error, phase.midi) ?? `error.${error.code}.next`)}</p>
+        </div>
       </div>
+      <FileRow name={file.name} detail={t('import.fileError', { size: formatSize(t, file.size, lang) })} error />
+      <ImportFooter>
+        <Button variant="ghost" onClick={onClose}>
+          {t('import.close')}
+        </Button>
+        <span className="import-footer__spacer" />
+        <Button variant="primary-lg" icon={<UploadIcon />} onClick={onChoose}>
+          {t('import.chooseAnother')}
+        </Button>
+      </ImportFooter>
+    </>
+  );
+}
+
+/** The empty step: the dashed drop box with "Chọn file", formats, the MuseScore tip. */
+function ChooseFile({ onChoose, onClose }: { onChoose: () => void; onClose: () => void }) {
+  const t = useT();
+  return (
+    <>
+      <p className="import-muted">{t('import.blurb')}</p>
+      <div className="import-drop">
+        <span className="import-drop__icon" aria-hidden="true">
+          <UploadIcon />
+        </span>
+        <h3 className="import-drop__title fine-pointer-only">{t('import.dropHere')}</h3>
+        <span className="import-drop__or fine-pointer-only">{t('import.or')}</span>
+        <Button variant="primary-lg" icon={<FileIcon />} onClick={onChoose}>
+          {t('import.choose')}
+        </Button>
+        <FormatChips t={t} full />
+      </div>
+      <div className="import-tip">
+        <InfoIcon aria-hidden="true" />
+        <div>
+          <p className="import-tip__title">{t('import.tip.title')}</p>
+          <p className="import-muted">{t('import.tip.body')}</p>
+        </div>
+      </div>
+      <ImportFooter>
+        <span className="import-footer__note">{t('import.localOnly')}</span>
+        <span className="import-footer__spacer" />
+        <Button onClick={onClose}>{t('import.close')}</Button>
+      </ImportFooter>
     </>
   );
 }
 
 /**
- * Import dialog (CAP-3, CAP-4, CAP-5): choose or drop a MusicXML or MIDI file
- * → (MIDI steps) → text summary preview with the range check → save. Every
- * error keeps "Chọn file khác".
+ * Import dialog (CAP-3, CAP-4, CAP-5; key-import mock): choose or drop a
+ * MusicXML or MIDI file → (pick the melody part, or the MIDI steps) → preview
+ * with the range check → "Lưu bài". Saving closes the dialog, opens Library
+ * (which scrolls to and highlights the new card) and shows the "Mở bài" toast.
+ * Every error keeps "Chọn file khác".
  */
 export function ImportDialog() {
   const t = useT();
   const request = useLibraryStore((s) => s.importRequest);
   const [phase, setPhase] = useState<Phase>({ kind: 'choose' });
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const latest = useRef(0);
 
   const read = useCallback(async (file: File) => {
     const ticket = ++latest.current;
-    setPhase({ kind: 'reading' });
+    const info = { name: file.name, size: file.size };
+    setPhase({ kind: 'reading', file: info });
     const r = await prepareImport(file);
-    if (ticket !== latest.current) return; // a newer file replaced this one
-    if (!r.ok) setPhase({ kind: 'error', error: r.error, midi: isMidiFileName(file.name) });
+    if (ticket !== latest.current) return; // a newer file (or "Huỷ") replaced this one
+    if (!r.ok) setPhase({ kind: 'error', error: r.error, midi: isMidiFileName(file.name), file: info });
     else if (r.value.kind === 'midi') setPhase({ kind: 'midi', midi: r.value.midi, ticket });
+    else if (r.value.kind === 'parts') setPhase({ kind: 'parts', parts: r.value.parts, ticket });
     else setPhase({ kind: 'preview', draft: r.value.draft, ticket });
   }, []);
 
@@ -409,57 +373,55 @@ export function ImportDialog() {
 
   const close = () => useLibraryStore.getState().closeImport();
   const choose = () => input.current?.click();
+  const cancel = () => {
+    latest.current++;
+    setPhase({ kind: 'choose' });
+  };
 
-  const saved = () => {
+  const saved = (score: Score) => {
     close();
     if (window.location.hash !== hrefs.library()) window.location.hash = hrefs.library();
+    toast.show({
+      message: t('library.added', { title: score.title }),
+      action: {
+        label: t('library.openSong'),
+        run: () => {
+          window.location.hash = hrefs.song(score.id);
+        },
+      },
+    });
   };
 
   return (
-    <Dialog title={t('import.title')} closeLabel={t('import.close')} onClose={close}>
-      <input
-        ref={input}
-        type="file"
-        accept={SCORE_FILE_ACCEPT}
-        className="visually-hidden"
-        tabIndex={-1}
-        aria-hidden="true"
-        data-testid="import-file-input"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (file) void read(file);
-        }}
-      />
-      {phase.kind === 'choose' && (
-        <>
-          <p className="type-body-md">{t('import.blurb')}</p>
-          <div className="row">
-            <button type="button" className="button button--primary" onClick={choose}>
-              {t('import.choose')}
-            </button>
-          </div>
-        </>
-      )}
-      {phase.kind === 'reading' && (
-        <p className="type-body-md" role="status">
-          {t('import.reading')}
-        </p>
-      )}
-      {phase.kind === 'error' && (
-        <>
-          <ErrorNotice error={phase.error} nextKey={midiNextKey(phase.error, phase.midi)} />
-          <div className="row">
-            <button type="button" className="button button--primary" onClick={choose}>
-              {t('import.chooseAnother')}
-            </button>
-          </div>
-        </>
-      )}
-      {phase.kind === 'midi' && <MidiFlow key={phase.ticket} midi={phase.midi} onSaved={saved} onChooseAnother={choose} />}
-      {phase.kind === 'preview' && (
-        <Preview key={phase.ticket} draft={phase.draft} onSaved={saved} onChooseAnother={choose} />
-      )}
+    <Dialog
+      title={t('import.title')}
+      closeLabel={t('import.close')}
+      onClose={close}
+      testId="import-dialog"
+      footer={<div ref={setFooter} className="import-footer" />}
+    >
+      <FooterSlot.Provider value={footer}>
+        <input
+          ref={input}
+          type="file"
+          accept={SCORE_FILE_ACCEPT}
+          className="visually-hidden"
+          tabIndex={-1}
+          aria-hidden="true"
+          data-testid="import-file-input"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void read(file);
+          }}
+        />
+        {phase.kind === 'choose' && <ChooseFile onChoose={choose} onClose={close} />}
+        {phase.kind === 'reading' && <Reading file={phase.file} onCancel={cancel} />}
+        {phase.kind === 'error' && <ImportError phase={phase} onChoose={choose} onClose={close} />}
+        {phase.kind === 'midi' && <MidiFlow key={phase.ticket} midi={phase.midi} onSaved={saved} onChooseAnother={choose} />}
+        {phase.kind === 'parts' && <PartsFlow key={phase.ticket} parts={phase.parts} onSaved={saved} onChooseAnother={choose} />}
+        {phase.kind === 'preview' && <ImportPreview key={phase.ticket} draft={phase.draft} onSaved={saved} onChooseAnother={choose} />}
+      </FooterSlot.Provider>
     </Dialog>
   );
 }

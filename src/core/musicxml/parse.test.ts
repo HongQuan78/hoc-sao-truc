@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { FIXTURES, GOLDEN, xmlToNode } from '../../test-fixtures/musicxml/golden';
 import { checkRange, suggestTranspose } from '../music';
 import { validateExpectedNote } from '../schemas';
-import { measureTimeline, noteKeyOf, parseScore, PARSER_VERSION, tempoMap, toExpectedNotes, transposeNotes } from './parse';
+import {
+  keepOnlyPart,
+  listParts,
+  measureTimeline,
+  noteKeyOf,
+  parseScore,
+  PARSER_VERSION,
+  tempoMap,
+  toExpectedNotes,
+  transposeNotes,
+} from './parse';
+import { serializeXml } from './render-copy';
 import { el } from './xml-node';
 
 const parse = (text: string, fileName = 'x.musicxml') => parseScore(xmlToNode(text), fileName);
@@ -373,5 +384,102 @@ describe('core/musicxml tempo map (story 21)', () => {
   it('a non-score root fails like parseScore', () => {
     const r = tempoMap(xmlToNode('<score-timewise/>'));
     expect(!r.ok && r.error.code).toBe('import.badFile');
+  });
+});
+
+describe('core/musicxml parts (story 27)', () => {
+  const two = () => xmlToNode(FIXTURES['two-voices.musicxml']);
+  const midis = (r: ReturnType<typeof parseScore>) => (r.ok ? r.value.notes.map((n) => n.midi) : r.error.code);
+
+  /** Three parts: P1 (named, rests only), P2 (named, notes, tempo 80 in bar 1), P3 (no name, notes). */
+  const THREE = `<score-partwise><work><work-title>Ba bè</work-title></work><part-list>
+    <part-group type="start" number="1"/>
+    <score-part id="P1"><part-name>Piano</part-name></score-part>
+    <score-part id="P2"><part-name>Sáo</part-name></score-part>
+    <part-group type="stop" number="1"/>
+    <score-part id="P3"/>
+  </part-list>
+  <part id="P1"><measure number="1"><attributes><divisions>2</divisions></attributes><direction><sound tempo="72"/></direction><note><rest/><duration>4</duration></note>
+    <direction><offset sound="yes">0</offset><sound tempo="120"/></direction><note><rest/><duration>4</duration></note></measure>
+    <measure number="2"><note><rest/><duration>8</duration></note></measure></part>
+  <part id="P2"><measure number="1">${ATTR.replace('<beats>2</beats>', '<beats>4</beats>')}${q('D')}${q('E')}${q('F')}${q('G')}</measure>
+    <measure number="2">${q('A')}${q('B')}<note><pitch><step>C</step><octave>6</octave></pitch><duration>2</duration><voice>1</voice></note></measure></part>
+  <part id="P3"><measure number="1"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration></note></measure></part>
+</score-partwise>`;
+
+  it('listParts: the parts with voice-1 notes, in part-list order, with their names', () => {
+    expect(listParts(two())).toEqual([
+      { id: 'P1', name: 'Flute' },
+      { id: 'P2', name: 'Bass' },
+    ]);
+    expect(listParts(xmlToNode(THREE))).toEqual([
+      { id: 'P2', name: 'Sáo' },
+      { id: 'P3', name: '' },
+    ]);
+    expect(listParts(xmlToNode(score(ATTR + q('C'))))).toEqual([{ id: 'P1', name: '' }]);
+    expect(listParts(xmlToNode('<score-timewise/>'))).toEqual([]);
+  });
+
+  it('parseScore with a partId reads that part (voice 1, top of a chord); the default stays part 1', () => {
+    expect(midis(parseScore(two(), 'x'))).toEqual([76, 74, 79]);
+    expect(midis(parseScore(two(), 'x', 'P1'))).toEqual([76, 74, 79]);
+    expect(midis(parseScore(two(), 'x', 'P2'))).toEqual([48]);
+    const three = xmlToNode(THREE);
+    expect(midis(parseScore(three, 'x'))).toBe('import.noMelody');
+    expect(midis(parseScore(three, 'x', 'P2'))).toEqual([74, 76, 77, 79, 81, 83, 84]);
+    expect(midis(parseScore(three, 'x', 'P9'))).toBe('import.badFile');
+    // Tempo marks still come from every part (the chosen one first).
+    const p2 = parseScore(three, 'x', 'P2');
+    expect(p2.ok && p2.value.meta.tempoBpm).toBe(72);
+    expect(tempoMap(three, 'P2')).toEqual({ ok: true, value: [{ beat: 0, bpm: 72 }, { beat: 2, bpm: 120 }] });
+  });
+
+  it('keepOnlyPart: one part left, same id and name, re-parses to the same notes and tempo map', () => {
+    for (const [text, id] of [
+      [FIXTURES['two-voices.musicxml'], 'P1'],
+      [FIXTURES['two-voices.musicxml'], 'P2'],
+      [THREE, 'P2'],
+      [THREE, 'P3'],
+    ] as const) {
+      const root = xmlToNode(text);
+      const kept = keepOnlyPart(root, id);
+      expect(kept.ok).toBe(true);
+      if (!kept.ok) continue;
+      // Through the serializer and back, as it is stored.
+      const stored = xmlToNode(serializeXml(kept.value));
+      const parts = stored.children.filter((c) => c.name === 'part');
+      expect(parts.map((p) => p.attrs.id)).toEqual([id]);
+      const list = stored.children.find((c) => c.name === 'part-list')!;
+      expect(list.children.map((c) => c.name)).toEqual(['score-part']);
+      expect(list.children[0].attrs.id).toBe(id);
+      expect(listParts(stored).map((p) => p.id)).toEqual([id]);
+      const before = parseScore(root, 'x', id);
+      const after = parseScore(stored, 'x');
+      expect(after).toEqual(before);
+      expect(tempoMap(stored)).toEqual(tempoMap(root, id));
+    }
+    // The input is not modified.
+    const root = two();
+    const copy = JSON.stringify(root);
+    keepOnlyPart(root, 'P2');
+    expect(JSON.stringify(root)).toBe(copy);
+  });
+
+  it('keepOnlyPart keeps the melody part\'s own mark winning order at the same beat as tempoMap', () => {
+    const sound = (bpm: number) => `<direction><sound tempo="${bpm}"/></direction>`;
+    const text = `<score-partwise><part-list><score-part id="P1"/><score-part id="P2"/></part-list>
+      <part id="P1"><measure number="1"><attributes><divisions>4</divisions></attributes>${sound(70)}<note><rest/><duration>16</duration></note></measure></part>
+      <part id="P2"><measure number="1">${ATTR}${sound(90)}${q('D')}${q('E')}</measure></part></score-partwise>`;
+    const root = xmlToNode(text);
+    const kept = keepOnlyPart(root, 'P2');
+    expect(kept.ok && tempoMap(xmlToNode(serializeXml(kept.value)))).toEqual(tempoMap(root, 'P2'));
+    expect(tempoMap(root, 'P2')).toEqual({ ok: true, value: [{ beat: 0, bpm: 70 }] });
+  });
+
+  it('keepOnlyPart: a missing part or a non-score root is import.badFile', () => {
+    const missing = keepOnlyPart(two(), 'P9');
+    expect(!missing.ok && missing.error.code).toBe('import.badFile');
+    const timewise = keepOnlyPart(xmlToNode('<score-timewise/>'), 'P1');
+    expect(!timewise.ok && timewise.error.code).toBe('import.badFile');
   });
 });
