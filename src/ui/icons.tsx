@@ -135,3 +135,48 @@ export function MoreIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** Direction C icons: 16px, stroke 1.75 (DESIGN.md → icon). */
+function Icon16(props: IconProps) {
+  return <Icon width="16" height="16" strokeWidth="1.75" {...props} />;
+}
+
+/** The flute chip: a bamboo flute with holes. */
+export function FluteIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M3.5 17.5l13-13a2.1 2.1 0 0 1 3 3l-13 13a2.1 2.1 0 0 1-3-3z" />
+      <circle cx="9" cy="15" r="0.9" fill="currentColor" />
+      <circle cx="12" cy="12" r="0.9" fill="currentColor" />
+      <circle cx="15" cy="9" r="0.9" fill="currentColor" />
+    </Icon16>
+  );
+}
+
+/** Nhập bài: an arrow into a tray. */
+export function UploadIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M12 15V4" />
+      <path d="M7.5 8.5L12 4l4.5 4.5" />
+      <path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" />
+    </Icon16>
+  );
+}
+
+/** A downward chevron (menus, disclosure). Rotate with CSS for other directions. */
+export function ChevronIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M6 9l6 6 6-6" />
+    </Icon16>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </Icon16>
+  );
+}

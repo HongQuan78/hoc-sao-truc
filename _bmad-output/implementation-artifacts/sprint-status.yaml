@@ -32,7 +32,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-06-2026 22:40
-last_updated: 12-06-2026 23:40
+last_updated: 2026-12-08
 project: FlutePractice
 project_key: NOKEY
 tracking_system: file-system
@@ -66,7 +66,7 @@ development_status:
 
   epic-2: in-progress
   2-24-gio-truc-rebrand-and-direction-c-design-tokens: review
-  2-25-app-shell-desktop-grid-and-shared-ui-primitives: backlog
+  2-25-app-shell-desktop-grid-and-shared-ui-primitives: review
   2-26-welcome-and-first-run-setup-redesign: backlog
   2-27-library-and-import-redesign-with-multi-part-musicxml-picker: backlog
   2-28-sheet-engraving-to-musescore-grade: backlog

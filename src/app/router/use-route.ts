@@ -16,6 +16,16 @@ export function useRoute(): RouteMatch | null {
   return resolution.kind === 'match' ? resolution.route : null;
 }
 
+/**
+ * One query parameter of the current hash route (`#/settings?section=flute` → `flute`).
+ * Routes ignore the query, so it never changes which screen shows.
+ */
+export function useRouteQuery(name: string): string | null {
+  const [location] = useHashLocation();
+  const q = location.indexOf('?');
+  return q < 0 ? null : new URLSearchParams(location.slice(q + 1)).get(name);
+}
+
 const SHORTCUTS: Record<string, string> = {
   t: ROUTES.tuner,
   b: ROUTES.library,

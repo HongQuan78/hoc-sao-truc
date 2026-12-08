@@ -169,8 +169,8 @@ export function FluteProfiles() {
   };
 
   return (
-    <section className="stack" aria-labelledby="flute-profiles-title" data-testid="flute-profiles">
-      <h2 id="flute-profiles-title" className="type-headline-md">
+    <section id="flute-profiles" className="stack" aria-labelledby="flute-profiles-title" data-testid="flute-profiles">
+      <h2 id="flute-profiles-title" className="type-headline-md" tabIndex={-1}>
         {t('settings.flute.title')}
       </h2>
       <ul className="profile-list">

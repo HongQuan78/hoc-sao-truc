@@ -6,7 +6,7 @@ import { useRoute, useShellShortcuts } from './use-route';
 function Probe() {
   useShellShortcuts();
   const route = useRoute();
-  return <output data-testid="route">{route ? `${route.name}|${JSON.stringify(route.params)}|${route.hideNav}` : 'none'}</output>;
+  return <output data-testid="route">{route ? `${route.name}|${JSON.stringify(route.params)}|${route.layout}` : 'none'}</output>;
 }
 
 const setHash = (hash: string) => {
@@ -28,19 +28,30 @@ describe('resolveRoute', () => {
   });
 
   it('resolves the hidden #/dev/pitch readout with the nav shown', () => {
-    expect(resolveRoute('/dev/pitch')).toEqual({ kind: 'match', route: { name: 'devPitch', params: {}, hideNav: false } });
+    expect(resolveRoute('/dev/pitch')).toEqual({ kind: 'match', route: { name: 'devPitch', params: {}, layout: 'page' } });
     expect(hrefs.devPitch()).toBe('#/dev/pitch');
   });
 
-  it('a deep link to a song carries the id and hides the nav', () => {
+  it('a deep link to a song carries the id; each route names its shell layout', () => {
     expect(resolveRoute('/song/abc')).toEqual({
       kind: 'match',
-      route: { name: 'song', params: { id: 'abc' }, hideNav: true },
+      route: { name: 'song', params: { id: 'abc' }, layout: 'workspace' },
     });
-    const lesson = resolveRoute('/lesson/x');
-    expect(lesson.kind === 'match' && lesson.route.hideNav).toBe(true);
-    const tuner = resolveRoute('/tuner');
-    expect(tuner.kind === 'match' && tuner.route.hideNav).toBe(false);
+    const layout = (path: string) => {
+      const r = resolveRoute(path);
+      return r.kind === 'match' ? r.route.layout : null;
+    };
+    expect(layout('/lesson/x')).toBe('focus');
+    expect(layout('/setup')).toBe('setup');
+    for (const path of ['/library', '/tuner', '/theory', '/settings']) expect(layout(path), path).toBe('page');
+  });
+
+  it('a query never changes the route (#/settings?section=flute)', () => {
+    expect(hrefs.settingsSection('flute')).toBe('#/settings?section=flute');
+    expect(resolveRoute('/settings?section=flute')).toEqual({
+      kind: 'match',
+      route: { name: 'settings', params: {}, layout: 'page' },
+    });
   });
 
   it('round-trips encoded ids', () => {
@@ -56,14 +67,14 @@ describe('useRoute', () => {
     render(<Probe />);
     await act(async () => {});
     expect(window.location.hash).toBe('#/library');
-    expect(screen.getByTestId('route').textContent).toBe('library|{}|false');
+    expect(screen.getByTestId('route').textContent).toBe('library|{}|page');
   });
 
   it('shows the song id from a deep link', async () => {
     setHash('#/song/abc');
     render(<Probe />);
     await act(async () => {});
-    expect(screen.getByTestId('route').textContent).toBe('song|{"id":"abc"}|true');
+    expect(screen.getByTestId('route').textContent).toBe('song|{"id":"abc"}|workspace');
   });
 
   it('T / B / N shortcuts navigate', async () => {

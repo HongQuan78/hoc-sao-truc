@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { AppShell } from './AppShell';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { AppShell, type AppShellProps } from './AppShell';
+import type { NavItem } from './AppTopBar';
 import { LibraryIcon, SettingsIcon, TheoryIcon, TunerIcon } from './icons';
-import type { NavItem } from './NavRail';
+import { SubHeader } from './SubHeader';
 
 const items: NavItem[] = [
   { id: 'library', href: '#/library', label: 'Bài nhạc', icon: <LibraryIcon />, active: true },
@@ -11,28 +12,89 @@ const items: NavItem[] = [
   { id: 'settings', href: '#/settings', label: 'Cài đặt', icon: <SettingsIcon />, active: false },
 ];
 
+function renderShell(layout: AppShellProps['layout'], onImport = vi.fn()) {
+  return render(
+    <AppShell
+      layout={layout}
+      skipLinkLabel="Bỏ qua tới nội dung chính"
+      topBar={{
+        brandName: 'Gió Trúc',
+        homeHref: '#/library',
+        nav: { label: 'Điều hướng chính', items },
+        flute: { label: 'Sáo Rê · 6 lỗ', href: '#/settings?section=flute' },
+        importAction: { label: 'Nhập bài', onClick: onImport },
+      }}
+    >
+      <p>content</p>
+    </AppShell>,
+  );
+}
+
 describe('AppShell', () => {
-  it('renders the rail and the bottom bar with the same 4 items', () => {
-    const { container } = render(
-      <AppShell nav={{ label: 'Điều hướng chính', items }}>
-        <p>content</p>
-      </AppShell>,
-    );
-    const rail = container.querySelector('.nav-rail') as HTMLElement;
-    const bar = container.querySelector('.bottom-bar') as HTMLElement;
+  it('a page: banner with lockup, 4 tabs (current one aria-current), flute chip and "Nhập bài"; content in the page container', () => {
+    const onImport = vi.fn();
+    const { container } = renderShell('page', onImport);
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getByRole('link', { name: 'Gió Trúc' }).getAttribute('href')).toBe('#/library');
+    const [topNav] = within(banner).getAllByRole('navigation', { name: 'Điều hướng chính' });
     const names = (el: HTMLElement) => within(el).getAllByRole('link').map((a) => a.textContent);
-    expect(names(rail)).toEqual(['Bài nhạc', 'Máy đo nốt', 'Nhạc lý', 'Cài đặt']);
-    expect(names(bar)).toEqual(names(rail));
-    expect(within(rail).getByRole('link', { current: 'page' }).getAttribute('href')).toBe('#/library');
+    expect(names(topNav)).toEqual(['Bài nhạc', 'Máy đo nốt', 'Nhạc lý', 'Cài đặt']);
+    expect(within(topNav).getByRole('link', { current: 'page' }).getAttribute('href')).toBe('#/library');
+    expect(within(banner).getByRole('link', { name: 'Sáo Rê · 6 lỗ' }).getAttribute('href')).toBe('#/settings?section=flute');
+    fireEvent.click(within(banner).getByRole('button', { name: 'Nhập bài' }));
+    expect(onImport).toHaveBeenCalledOnce();
+
+    const main = screen.getByRole('main');
+    expect(main.id).toBe('main');
+    expect(main.querySelector('.page')?.textContent).toBe('content');
+    // Below 1024px the bottom bar carries the same tabs (CSS shows one per breakpoint).
+    const bar = container.querySelector('.bottom-bar') as HTMLElement;
+    expect(names(bar)).toEqual(names(topNav));
   });
 
-  it('hides all navigation on full-height surfaces', () => {
-    const { container } = render(
-      <AppShell nav={null}>
-        <p>song</p>
-      </AppShell>,
-    );
+  it('the skip link comes first and moves focus to main without touching the hash route', () => {
+    window.location.hash = '#/library';
+    const { container } = renderShell('page');
+    const skip = screen.getByRole('link', { name: 'Bỏ qua tới nội dung chính' });
+    const focusables = container.querySelectorAll('a[href], button');
+    expect(focusables[0]).toBe(skip);
+    fireEvent.click(skip);
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+    expect(window.location.hash).toBe('#/library');
+  });
+
+  it('workspace keeps the top bar, has no page container and no bottom bar', () => {
+    const { container } = renderShell('workspace');
+    expect(screen.getByRole('banner')).toBeTruthy();
+    expect(screen.getAllByRole('navigation')).toHaveLength(1);
+    expect(container.querySelector('.page')).toBeNull();
+    expect(container.querySelector('.app-shell')?.getAttribute('data-layout')).toBe('workspace');
+  });
+
+  it('focus (Lesson) shows no top bar and no navigation', () => {
+    renderShell('focus');
+    expect(screen.queryByRole('banner')).toBeNull();
     expect(screen.queryAllByRole('navigation')).toHaveLength(0);
-    expect(container.querySelector('.app-shell')?.getAttribute('data-nav')).toBe('hidden');
+    expect(screen.getByRole('main').textContent).toBe('content');
+  });
+
+  it('setup shows the lockup only', () => {
+    renderShell('setup');
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getAllByRole('link').map((a) => a.textContent)).toEqual(['Gió Trúc']);
+    expect(within(banner).queryByRole('button')).toBeNull();
+    expect(screen.queryAllByRole('navigation')).toHaveLength(0);
+  });
+});
+
+describe('SubHeader', () => {
+  it('a bordered back link, an h1 title and optional crumbs / tags / actions', () => {
+    render(<SubHeader back={{ href: '#/library', label: 'Quay lại' }} crumbs="Bài nhạc / Bài mẫu" title="Trống cơm" actions={<button type="button">x</button>} />);
+    const back = screen.getByRole('link', { name: 'Quay lại' });
+    expect(back.getAttribute('href')).toBe('#/library');
+    expect(back.className).toContain('icon-button--bordered');
+    expect(screen.getByRole('heading', { level: 1, name: 'Trống cơm' })).toBeTruthy();
+    expect(screen.getByText('Bài nhạc / Bài mẫu')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'x' })).toBeTruthy();
   });
 });

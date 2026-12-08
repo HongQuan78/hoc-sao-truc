@@ -1,6 +1,6 @@
-import type { NavProps } from './NavRail';
+import type { NavProps } from './AppTopBar';
 
-/** Phone bottom bar (<1024px) with the same items as the rail; every target ≥ 44px. */
+/** Phone bottom bar (<1024px) with the same items as the top bar tabs; every target ≥ 44px. */
 export function BottomBar({ label, items }: NavProps) {
   return (
     <nav className="bottom-bar" aria-label={label}>

@@ -19,10 +19,18 @@ export type RouteParams = Record<string, string>;
 
 export const DEFAULT_PATH = ROUTES.library;
 
-/** Song and Lesson hide the nav and show a back arrow / ✕ (EXPERIENCE.md). */
-const FULL_HEIGHT: ReadonlySet<RouteName> = new Set<RouteName>(['song', 'lesson']);
+/**
+ * How the app shell frames each route (DESIGN.md → Layout & Spacing):
+ * - `page`: top bar + centred 1344px container (Library, Tuner, Nhạc lý, Settings).
+ * - `workspace`: top bar + a full-height surface with no page scroll (Song).
+ * - `focus`: no top bar; the screen draws its own bar (Lesson).
+ * - `setup`: the top bar shows the lockup only (Welcome / Setup).
+ */
+export type RouteLayout = 'page' | 'workspace' | 'focus' | 'setup';
 
-export type RouteMatch = { name: RouteName; params: RouteParams; hideNav: boolean };
+const LAYOUTS: Partial<Record<RouteName, RouteLayout>> = { song: 'workspace', lesson: 'focus', setup: 'setup' };
+
+export type RouteMatch = { name: RouteName; params: RouteParams; layout: RouteLayout };
 
 export type Resolution = { kind: 'match'; route: RouteMatch } | { kind: 'redirect'; to: string };
 
@@ -48,7 +56,7 @@ function matchPattern(pattern: string, path: string): RouteParams | null {
 export function matchRoute(path: string): RouteMatch | null {
   for (const [name, pattern] of Object.entries(ROUTES) as [RouteName, string][]) {
     const params = matchPattern(pattern, path);
-    if (params) return { name, params, hideNav: FULL_HEIGHT.has(name) };
+    if (params) return { name, params, layout: LAYOUTS[name] ?? 'page' };
   }
   return null;
 }
@@ -67,6 +75,8 @@ export const hrefs = {
   theory: () => `#${ROUTES.theory}`,
   lesson: (slug: string) => `#/lesson/${encodeURIComponent(slug)}`,
   settings: () => `#${ROUTES.settings}`,
+  /** Settings scrolled to one section (`flute` → "Sáo của bạn"); the query never changes the route. */
+  settingsSection: (section: string) => `#${ROUTES.settings}?section=${encodeURIComponent(section)}`,
   setup: () => `#${ROUTES.setup}`,
   devPitch: () => `#${ROUTES.devPitch}`,
 };
