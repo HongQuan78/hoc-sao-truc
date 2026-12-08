@@ -180,3 +180,45 @@ export function CheckIcon(props: IconProps) {
     </Icon16>
   );
 }
+
+/** The mic (listening pill, mic step). */
+export function MicIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 13 0" />
+      <path d="M12 17.5V21" />
+    </Icon16>
+  );
+}
+
+/** Privacy: a shield. */
+export function ShieldIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M12 3l7 3v5.5c0 4.4-3 8-7 9.5-4-1.5-7-5.1-7-9.5V6z" />
+      <path d="M9 12l2 2 4-4" />
+    </Icon16>
+  );
+}
+
+/** A forward arrow (trailing on "Bắt đầu", "Tiếp"). */
+export function ArrowRightIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
+    </Icon16>
+  );
+}
+
+/** An information mark (hint cards). */
+export function InfoIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5" />
+      <path d="M12 7.5h.01" />
+    </Icon16>
+  );
+}

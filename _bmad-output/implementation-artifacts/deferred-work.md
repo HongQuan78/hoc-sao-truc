@@ -95,3 +95,6 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/24-gio-truc-rebrand-and-direction-c-design-tokens.md`
   summary: Add a test that `scripts/gen-icons.mjs` reproduces the committed `public/icons/*.png` bytes, and that the maskable motif stays inside the 80% safe circle.
   evidence: low. No test ties the PNGs to their generator; editing the script without running `npm run icons` would go unnoticed. The fix needs `gen-icons.mjs` to export its render function.
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/26-welcome-and-first-run-setup-redesign.md`
+  summary: Announce the setup step 3 success to screen readers by keeping one polite live region mounted across the listening and success states and putting the success sentence in it.
+  evidence: medium (review pass 1, #12, #24). Pre-existing: both before and after story 26 the `role=status` region unmounts when the result arrives and the success markup is not live, so a screen-reader user hears nothing when the first note is recognised.

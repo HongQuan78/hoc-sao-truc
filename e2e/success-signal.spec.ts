@@ -113,9 +113,10 @@ test('success signal: setup → Chờ → Results → drill, then the same offli
     await expect(sheet, `run ${run}: the drill loop does not end the song`).toHaveCount(0);
   }
 
-  // 1. First load, empty storage: Setup opens at step 1.
+  // 1. First load, empty storage: Setup opens on the Welcome; "Bắt đầu" goes to step 1.
   await page.goto('/');
   const setup = page.getByTestId('setup');
+  await press(page.getByTestId('welcome-start'));
   await expect(setup, 'setup step 1 opens on first load').toHaveAttribute('data-step', '1', { timeout: 30_000 });
   await press(page.getByTestId('tong-choices').locator('[data-tong="D"]'));
   await press(page.getByTestId('setup-next'));

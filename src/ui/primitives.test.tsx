@@ -8,6 +8,10 @@ import { Notice } from './Notice';
 import { SegmentedControl } from './SegmentedControl';
 import { PageSkeleton, Skeleton } from './Skeleton';
 import { StepProgress } from './StepProgress';
+import { AppTopBar } from './AppTopBar';
+import { LevelMeter, levelOf } from './LevelMeter';
+import { ListeningPill } from './ListeningPill';
+import { TopBarSlot } from './TopBarSlot';
 import { Switch } from './Switch';
 import { Toast, ToastViewport } from './Toast';
 import { useDelayedVisibility } from './use-delayed-visibility';
@@ -347,5 +351,63 @@ describe('Notice', () => {
     expect(notice.className).toBe('notice notice--err notice--inline');
     expect(notice.querySelector('.notice__title')?.textContent).toBe('Chưa lưu được');
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
+  });
+});
+
+describe('TopBarSlot', () => {
+  const bar = (variant: 'full' | 'lockup') => (
+    <AppTopBar variant={variant} brandName="Gió Trúc" homeHref="#/library" nav={{ label: 'Điều hướng chính', items: [] }} />
+  );
+
+  it('portals its children into the lockup bar, inside the one banner landmark', () => {
+    render(
+      <>
+        {bar('lockup')}
+        <main>
+          <TopBarSlot>
+            <button type="button">Bỏ qua thiết lập</button>
+          </TopBarSlot>
+        </main>
+      </>,
+    );
+    const banner = screen.getByRole('banner');
+    expect(banner.querySelector('.app-top-bar__slot')?.textContent).toBe('Bỏ qua thiết lập');
+    expect(screen.getByRole('main').textContent).toBe('');
+    expect(screen.getAllByRole('banner')).toHaveLength(1);
+  });
+
+  it('renders nothing without a slot (the full bar has none)', () => {
+    render(
+      <>
+        {bar('full')}
+        <TopBarSlot>
+          <span>x</span>
+        </TopBarSlot>
+      </>,
+    );
+    expect(document.querySelector('.app-top-bar__slot')).toBeNull();
+    expect(screen.queryByText('x')).toBeNull();
+  });
+});
+
+describe('LevelMeter and ListeningPill', () => {
+  it('the meter has 5 decorative bars and starts empty and gated; levelOf maps rms on a dB scale', () => {
+    render(<LevelMeter />);
+    const meter = screen.getByTestId('level-meter');
+    expect(meter.getAttribute('aria-hidden')).toBe('true');
+    expect(meter.querySelectorAll('.level-meter__bar')).toHaveLength(5);
+    expect(meter.dataset.level).toBe('0');
+    expect(meter.dataset.gated).toBe('true');
+    expect([0, 0.0005, 0.005, 0.05, 0.3, 1].map(levelOf)).toEqual([0, 0, 1, 3, 4, 5]);
+  });
+
+  it('the pill shows the word with a mic icon; paused stops the pulse', () => {
+    const { rerender } = render(<ListeningPill label="Đang nghe" />);
+    const pill = screen.getByTestId('listening-pill');
+    expect(pill.textContent).toBe('Đang nghe');
+    expect(pill.dataset.state).toBe('live');
+    expect(pill.querySelector('svg')).toBeTruthy();
+    rerender(<ListeningPill label="Đã tạm dừng" paused />);
+    expect(screen.getByTestId('listening-pill').dataset.state).toBe('paused');
   });
 });
