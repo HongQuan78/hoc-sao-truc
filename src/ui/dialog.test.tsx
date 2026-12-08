@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Dialog } from './Dialog';
 import { DropZone } from './DropZone';
@@ -93,6 +93,49 @@ describe('ui/Dialog', () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('d-backdrop'));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('a destructive dialog focuses "Huỷ" first (initialFocusRef) and renders its footer actions', () => {
+    function Confirm() {
+      const [open, setOpen] = useState(false);
+      const cancel = useRef<HTMLButtonElement>(null);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            delete
+          </button>
+          {open && (
+            <Dialog
+              title="Xoá bài?"
+              closeLabel="Đóng"
+              onClose={() => setOpen(false)}
+              initialFocusRef={cancel}
+              footer={
+                <>
+                  <button ref={cancel} type="button" onClick={() => setOpen(false)}>
+                    Huỷ
+                  </button>
+                  <button type="button">Xoá</button>
+                </>
+              }
+            >
+              <p>body</p>
+            </Dialog>
+          )}
+        </>
+      );
+    }
+    render(<Confirm />);
+    const opener = screen.getByRole('button', { name: 'delete' });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = screen.getByRole('dialog', { name: 'Xoá bài?' });
+    expect(dialog.querySelector('.dialog__title')?.tagName).toBe('H2');
+    expect(dialog.querySelector('.dialog__footer')?.textContent).toBe('HuỷXoá');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Huỷ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Huỷ' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 
   it('the ✕ button closes it', () => {

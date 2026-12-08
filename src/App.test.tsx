@@ -1,9 +1,12 @@
-import { act, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { useLibraryStore } from './app/stores/library-store';
 import { useProfileStore } from './app/stores/profile-store';
+import { useSettingsStore } from './app/stores/settings-store';
 import { useStorageStore } from './app/stores/storage-store';
+import { toast, useToastStore } from './app/toast';
+import { DEFAULT_SETTINGS } from './core/schemas';
 
 const setHash = (hash: string) => {
   window.location.hash = hash;
@@ -15,22 +18,70 @@ afterEach(() => {
   useProfileStore.setState({ profiles: [], loaded: false });
   useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
   useStorageStore.setState({ db: null, issue: null });
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+  useToastStore.setState({ queue: [], held: false });
+  vi.useRealTimers();
 });
 
 // The cold first import of the lazy Song chunk can outlast findByRole's 1 s under a loaded
 // full-suite run; warm it here so React.lazy resolves from the module cache (story 18).
 beforeAll(async () => {
   await import('./features/song/SongScreen');
+  await import('./features/library/LibraryScreen');
 }, 30_000);
 
 describe('App (composition root)', () => {
-  it('a song deep link hides the nav and opens the Song screen (unknown id: not found)', async () => {
+  it('a song deep link keeps the top bar ("Bài nhạc" current), shows the sub-header and never scrolls the page', async () => {
     useLibraryStore.setState({ scores: [], starters: {}, loaded: true });
     setHash('#/song/x');
-    render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Không tìm thấy bài' }, { timeout: 5000 })).toBeTruthy();
-    expect(screen.queryAllByRole('navigation')).toHaveLength(0);
+    const { container } = render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Không tìm thấy bài' }, { timeout: 5000 })).toBeTruthy();
+    const navs = screen.getAllByRole('navigation');
+    expect(navs).toHaveLength(1); // top bar only: the workspace has no bottom bar
+    expect(navs[0].querySelector('[aria-current="page"]')?.textContent).toBe('Bài nhạc');
     expect(screen.getByRole('link', { name: 'Quay lại' }).getAttribute('href')).toBe('#/library');
+    expect(container.querySelector('.app-shell')?.getAttribute('data-layout')).toBe('workspace');
+    expect(screen.getByRole('link', { name: 'Bỏ qua tới bản nhạc' })).toBeTruthy();
+  });
+
+  it('a lesson shows no top bar; Setup shows the lockup only', async () => {
+    setHash('#/lesson/nope');
+    const { unmount } = render(<App />);
+    expect(await screen.findByRole('link', { name: 'Thoát bài học' }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole('banner')).toBeNull();
+    expect(screen.queryAllByRole('navigation')).toHaveLength(0);
+    unmount();
+
+    setHash('#/setup');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Thiết lập' })).toBeTruthy();
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getAllByRole('link').map((a) => a.textContent)).toEqual(['Gió Trúc']);
+    expect(screen.queryAllByRole('navigation')).toHaveLength(0);
+  });
+
+  it('the flute chip shows the active tông and holes and deep-links to Settings → Sáo của bạn; "Nhập bài" opens Import', async () => {
+    useStorageStore.setState({ issue: { code: 'storage.blocked' } });
+    useProfileStore.setState({
+      profiles: [{ id: 'p', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 440 }],
+      loaded: true,
+    });
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, activeProfileId: 'p' } });
+    setHash('#/tuner');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Máy đo nốt' });
+    const chip = within(screen.getByRole('banner')).getByRole('link', { name: 'Sáo Rê · 6 lỗ' });
+    expect(chip.getAttribute('href')).toBe('#/settings?section=flute');
+
+    await act(async () => fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Nhập bài' })));
+    expect(await screen.findByRole('dialog', { name: 'Nhập bài' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/tuner');
+    await act(async () => useLibraryStore.getState().closeImport());
+
+    await act(async () => setHash('#/settings?section=flute'));
+    const heading = await screen.findByRole('heading', { name: 'Sáo của bạn' });
+    await act(async () => {});
+    expect(document.activeElement).toBe(heading);
   });
 
   it('highlights the Tuner nav item and renders the Tuner screen', async () => {
@@ -38,7 +89,7 @@ describe('App (composition root)', () => {
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Máy đo nốt' })).toBeTruthy();
     const navs = screen.getAllByRole('navigation');
-    expect(navs).toHaveLength(2); // rail + bottom bar; CSS shows one per breakpoint
+    expect(navs).toHaveLength(2); // top bar + bottom bar; CSS shows one per breakpoint
     for (const nav of navs) {
       const current = nav.querySelector('[aria-current="page"]');
       expect(current?.getAttribute('href')).toBe('#/tuner');
@@ -71,7 +122,8 @@ describe('App (composition root)', () => {
   it('waits for profiles before deciding, and stays on the Library once a profile exists', async () => {
     setHash('#/library');
     render(<App />);
-    expect(screen.getByText('Đang tải…')).toBeTruthy();
+    expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByText('Đang tải…')).toBeNull(); // a skeleton, never bare loading text
     await act(async () => {
       useProfileStore.setState({
         profiles: [{ id: 'p', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 440 }],
@@ -131,5 +183,76 @@ describe('App (composition root)', () => {
     expect(screen.getByRole('button', { name: 'Chọn file khác' })).toBeTruthy();
     await act(async () => useLibraryStore.getState().closeImport());
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a screen chunk that fails to load reaches the ErrorBoundary', async () => {
+    vi.resetModules();
+    vi.doMock('./features/dev-pitch/DevPitchScreen', () => {
+      throw new Error('chunk failed');
+    });
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { App: FreshApp } = await import('./App');
+      const { ErrorBoundary } = await import('./app/error-boundary');
+      setHash('#/dev/pitch');
+      render(
+        <ErrorBoundary>
+          <FreshApp />
+        </ErrorBoundary>,
+      );
+      expect(await screen.findByRole('heading', { level: 1, name: 'Có lỗi xảy ra' }, { timeout: 5000 })).toBeTruthy();
+    } finally {
+      spy.mockRestore();
+      vi.doUnmock('./features/dev-pitch/DevPitchScreen');
+      vi.resetModules();
+    }
+  });
+
+  it('the page skeleton appears only after 150ms of loading and stays 300ms once shown', async () => {
+    vi.useFakeTimers();
+    setHash('#/library');
+    render(<App />); // profiles not loaded: the first-run check holds the Library
+    const skeleton = () => screen.queryByTestId('page-skeleton');
+    await act(async () => vi.advanceTimersByTime(149));
+    expect(skeleton()).toBeNull();
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(skeleton()).not.toBeNull();
+    await act(async () => vi.advanceTimersByTime(50));
+    await act(async () => {
+      useProfileStore.setState({
+        profiles: [{ id: 'p', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 440 }],
+        loaded: true,
+      });
+    });
+    await act(async () => vi.advanceTimersByTime(249));
+    expect(skeleton()).not.toBeNull();
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(skeleton()).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Bài nhạc' })).toBeTruthy();
+  });
+
+  it('toasts from the store show one at a time in the polite region; the action runs and dismisses', async () => {
+    useStorageStore.setState({ issue: { code: 'storage.blocked' } });
+    setHash('#/tuner');
+    const { container } = render(<App />);
+    await screen.findByRole('heading', { name: 'Máy đo nốt' });
+    const region = container.ownerDocument.querySelector('.toast-viewport') as HTMLElement;
+    expect(region.getAttribute('aria-live')).toBe('polite');
+
+    vi.useFakeTimers();
+    const run = vi.fn();
+    act(() => {
+      toast.show({ message: 'Đã nhập bài.' });
+      toast.show({ message: 'Có bản mới.', action: { label: 'Tải lại', run } });
+    });
+    expect(region.textContent).toContain('Đã nhập bài.');
+    expect(region.textContent).not.toContain('Có bản mới.');
+    act(() => vi.advanceTimersByTime(5000));
+    expect(region.textContent).not.toContain('Đã nhập bài.');
+    expect(region.textContent).toContain('Có bản mới.');
+    fireEvent.click(within(region).getByRole('button', { name: 'Tải lại' }));
+    expect(run).toHaveBeenCalledOnce();
+    expect(region.textContent).toBe('');
+    await act(async () => {});
   });
 });

@@ -5,7 +5,7 @@ import { hrefs } from '../../app/router';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { transport } from '../../app/transport';
 import type { NoteKey } from '../../core/schemas';
-import { TopBar } from '../../ui';
+import { SubHeader } from '../../ui';
 import { hasHint } from './has-hint';
 import { NamingControls } from './NamingControls';
 import { PracticeHistory } from './PracticeHistory';
@@ -69,9 +69,11 @@ export function SongScreen({ params }: { params: Record<string, string> }) {
   const score = useLibraryStore((s) => s.scores.find((x) => x.id === id) ?? null);
   const [hintKey, openHint, closeHint] = useWhyHint();
 
+  const back = { href: hrefs.library(), label: t('nav.back') };
+
   return (
-    <>
-      <TopBar href={hrefs.library()} label={t('nav.back')} variant="back" />
+    <div className="song-workspace">
+      <SubHeader back={back} title={score ? score.title : loaded ? t('song.notFound.title') : t('song.loading')} />
       <section className="song">
         {!loaded ? (
           <p className="type-body-md" role="status">
@@ -79,7 +81,6 @@ export function SongScreen({ params }: { params: Record<string, string> }) {
           </p>
         ) : !score ? (
           <div className="stack song__missing">
-            <h1 className="type-headline-lg">{t('song.notFound.title')}</h1>
             <p className="type-body-lg muted">{t('song.notFound.blurb')}</p>
             <a className="button button--primary" href={hrefs.library()}>
               {t('song.backToLibrary')}
@@ -88,7 +89,6 @@ export function SongScreen({ params }: { params: Record<string, string> }) {
         ) : (
           <>
             <SongBody key={`body:${score.id}`} scoreId={score.id} onHint={openHint} />
-            <h1 className="type-headline-lg">{score.title}</h1>
             <NamingControls />
             <SheetCanvas key={`sheet:${score.id}`} score={score} onHint={openHint} />
             <WaitPanel />
@@ -100,6 +100,6 @@ export function SongScreen({ params }: { params: Record<string, string> }) {
           </>
         )}
       </section>
-    </>
+    </div>
   );
 }

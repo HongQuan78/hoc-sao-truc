@@ -1,0 +1,351 @@
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Button, ButtonLink, IconButton } from './Button';
+import { Card } from './Card';
+import { Menu } from './Menu';
+import { Notice } from './Notice';
+import { SegmentedControl } from './SegmentedControl';
+import { PageSkeleton, Skeleton } from './Skeleton';
+import { StepProgress } from './StepProgress';
+import { Switch } from './Switch';
+import { Toast, ToastViewport } from './Toast';
+import { useDelayedVisibility } from './use-delayed-visibility';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('Button', () => {
+  it('a disabled button shows its reason as visible text wired by aria-describedby', () => {
+    render(
+      <Button variant="primary" disabled disabledReason="Cần micro để bắt đầu">
+        Bắt đầu
+      </Button>,
+    );
+    const button = screen.getByRole('button', { name: 'Bắt đầu' });
+    expect(button.className).toContain('button--primary');
+    const reason = screen.getByText('Cần micro để bắt đầu');
+    expect(button.getAttribute('aria-describedby')).toBe(reason.id);
+  });
+
+  it('no reason is rendered while enabled; ButtonLink and IconButton render their roles', () => {
+    render(
+      <>
+        <Button disabledReason="x">Lưu</Button>
+        <ButtonLink href="#/library" variant="link">
+          Xem bài
+        </ButtonLink>
+        <IconButton label="Đóng" bordered>
+          <svg />
+        </IconButton>
+      </>,
+    );
+    expect(screen.getByRole('button', { name: 'Lưu' }).getAttribute('aria-describedby')).toBeNull();
+    expect(screen.queryByText('x')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Xem bài' }).className).toContain('button--link');
+    expect(screen.getByRole('button', { name: 'Đóng' }).className).toContain('icon-button--bordered');
+  });
+});
+
+describe('SegmentedControl', () => {
+  function Harness({ onChange = vi.fn() }: { onChange?: (v: string) => void }) {
+    const [value, setValue] = useState('solfege');
+    return (
+      <SegmentedControl
+        label="Tên nốt"
+        value={value}
+        onChange={(v) => {
+          setValue(v);
+          onChange(v);
+        }}
+        options={[
+          { value: 'solfege', label: 'Đô Rê Mi' },
+          { value: 'letter', label: 'C D E' },
+          { value: 'off', label: 'Tắt' },
+        ]}
+      />
+    );
+  }
+
+  it('is a radiogroup with a roving tabindex; arrows move and select, wrapping; Home / End jump', () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    expect(screen.getByRole('radiogroup', { name: 'Tên nốt' })).toBeTruthy();
+    const radios = screen.getAllByRole('radio');
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+    expect(radios[0].getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.keyDown(radios[0], { key: 'ArrowRight' });
+    expect(onChange).toHaveBeenLastCalledWith('letter');
+    expect(document.activeElement).toBe(radios[1]);
+    expect(radios[1].getAttribute('aria-checked')).toBe('true');
+    expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1]);
+
+    fireEvent.keyDown(radios[1], { key: 'End' });
+    expect(onChange).toHaveBeenLastCalledWith('off');
+    fireEvent.keyDown(radios[2], { key: 'ArrowRight' });
+    expect(onChange).toHaveBeenLastCalledWith('solfege');
+    fireEvent.keyDown(radios[0], { key: 'ArrowLeft' });
+    expect(onChange).toHaveBeenLastCalledWith('off');
+    fireEvent.keyDown(radios[2], { key: 'Home' });
+    expect(onChange).toHaveBeenLastCalledWith('solfege');
+    fireEvent.click(radios[1]);
+    expect(onChange).toHaveBeenLastCalledWith('letter');
+  });
+});
+
+describe('Switch', () => {
+  it('is a labelled role=switch that toggles aria-checked', () => {
+    function Harness() {
+      const [on, setOn] = useState(false);
+      return <Switch label="Thế bấm" description="Hiện hình thế bấm dưới mỗi nốt" checked={on} onChange={setOn} />;
+    }
+    render(<Harness />);
+    const sw = screen.getByRole('switch', { name: 'Thế bấm' });
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    expect(sw.getAttribute('aria-describedby')).toBe(screen.getByText('Hiện hình thế bấm dưới mỗi nốt').id);
+    fireEvent.click(sw);
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(sw);
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+describe('Menu', () => {
+  const setup = () => {
+    const rename = vi.fn();
+    const remove = vi.fn();
+    const cardClick = vi.fn();
+    render(
+      // A click handler on an ancestor stands in for the card link.
+      <div onClick={cardClick}>
+        <Card href="#/song/a" linkLabel="Trống cơm">
+          <Menu
+            label="Thêm tuỳ chọn"
+            items={[
+              { id: 'rename', label: 'Đổi tên', onSelect: rename },
+              { id: 'hide', label: 'Ẩn bài', onSelect: vi.fn() },
+              { id: 'delete', label: 'Xoá', onSelect: remove, tone: 'destructive' },
+            ]}
+          />
+        </Card>
+        <button type="button">outside</button>
+      </div>,
+    );
+    return { rename, remove, cardClick, button: screen.getByRole('button', { name: 'Thêm tuỳ chọn' }) };
+  };
+
+  it('Enter / ArrowDown open it and focus the first item; arrows, Home and End move; Esc closes and returns focus', () => {
+    const { button } = setup();
+    expect(button.getAttribute('aria-haspopup')).toBe('menu');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+
+    button.focus();
+    fireEvent.keyDown(button, { key: 'Enter' });
+    expect(screen.getByRole('menu')).toBeTruthy();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    const items = screen.getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+
+    const menu = screen.getByRole('menu');
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(menu, { key: 'End' });
+    expect(document.activeElement).toBe(items[2]);
+    expect(items[2].getAttribute('data-tone')).toBe('destructive');
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items[2]);
+    fireEvent.keyDown(menu, { key: 'Home' });
+    expect(document.activeElement).toBe(items[0]);
+
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(button);
+
+    fireEvent.keyDown(button, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getAllByRole('menuitem')[0]);
+  });
+
+  it('choosing an item runs it and closes; no click reaches the card; an outside click closes it', () => {
+    const { button, remove, cardClick } = setup();
+    fireEvent.click(button);
+    expect(screen.getByRole('menu')).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Xoá' }));
+    expect(remove).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(cardClick).not.toHaveBeenCalled();
+
+    fireEvent.click(button);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'outside' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(cardClick).not.toHaveBeenCalled();
+  });
+
+  it('a linked card exposes one stretched link named by linkLabel', () => {
+    setup();
+    expect(screen.getByRole('link', { name: 'Trống cơm' }).getAttribute('href')).toBe('#/song/a');
+  });
+});
+
+describe('Toast', () => {
+  type Item = { id: number; message: string; action?: { label: string; run: () => void } };
+  /** A local FIFO standing in for app/toast (ui/ may not import app/). */
+  let push: (item: Omit<Item, 'id'>) => void = () => {};
+  let setHeld: (held: boolean) => void = () => {};
+  function Host() {
+    const [queue, setQueue] = useState<Item[]>([]);
+    const [held, hold] = useState(false);
+    push = (item) => setQueue((q) => [...q, { ...item, id: (q.at(-1)?.id ?? 0) + 1 }]);
+    setHeld = hold;
+    const current = held ? null : (queue[0] ?? null);
+    const dismiss = (id: number) => setQueue((q) => q.filter((t) => t.id !== id));
+    return (
+      <ToastViewport>
+        {current && (
+          <Toast
+            key={current.id}
+            message={current.message}
+            action={current.action ? { label: current.action.label, onAction: current.action.run } : null}
+            dismissLabel="Đóng thông báo"
+            onDismiss={() => dismiss(current.id)}
+          />
+        )}
+      </ToastViewport>
+    );
+  }
+
+  it('shows one toast at a time in a polite region and auto-dismisses each after 5s', () => {
+    vi.useFakeTimers();
+    render(<Host />);
+    const region = screen.getByRole('status');
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    act(() => {
+      push({ message: 'Đã nhập bài.' });
+      push({ message: 'Đã xoá bài.' });
+    });
+    expect(screen.getByText('Đã nhập bài.')).toBeTruthy();
+    expect(screen.queryByText('Đã xoá bài.')).toBeNull();
+    act(() => vi.advanceTimersByTime(4999));
+    expect(screen.getByText('Đã nhập bài.')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByText('Đã nhập bài.')).toBeNull();
+    expect(screen.getByText('Đã xoá bài.')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.queryByText('Đã xoá bài.')).toBeNull();
+  });
+
+  it('pauses while hovered or focused and resumes with the time left', () => {
+    vi.useFakeTimers();
+    render(<Host />);
+    act(() => {
+      push({ message: 'Có bản mới.' });
+    });
+    const toast = screen.getByText('Có bản mới.').closest('.toast') as HTMLElement;
+    act(() => vi.advanceTimersByTime(3000));
+    fireEvent.mouseEnter(toast);
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.getByText('Có bản mới.')).toBeTruthy();
+    fireEvent.mouseLeave(toast);
+    fireEvent.focus(screen.getByRole('button', { name: 'Đóng thông báo' }));
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.getByText('Có bản mới.')).toBeTruthy();
+    fireEvent.blur(screen.getByRole('button', { name: 'Đóng thông báo' }));
+    act(() => vi.advanceTimersByTime(1999));
+    expect(screen.getByText('Có bản mới.')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByText('Có bản mới.')).toBeNull();
+  });
+
+  it('carries at most one action, which runs and dismisses; hold(true) defers toasts until released', () => {
+    const run = vi.fn();
+    render(<Host />);
+    act(() => {
+      setHeld(true);
+      push({ message: 'Có bản mới.', action: { label: 'Tải lại', run } });
+    });
+    expect(screen.queryByText('Có bản mới.')).toBeNull();
+    act(() => setHeld(false));
+    expect(screen.getAllByRole('button')).toHaveLength(2); // the action + ✕
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại' }));
+    expect(run).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Có bản mới.')).toBeNull();
+  });
+});
+
+describe('useDelayedVisibility (skeleton timing)', () => {
+  it('a load under 150ms never shows the skeleton', () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(({ active }) => useDelayedVisibility(active), { initialProps: { active: true } });
+    act(() => vi.advanceTimersByTime(149));
+    expect(result.current).toBe(false);
+    rerender({ active: false });
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current).toBe(false);
+  });
+
+  it('a slower load shows it after 150ms and keeps it at least 300ms', () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(({ active }) => useDelayedVisibility(active), { initialProps: { active: true } });
+    act(() => vi.advanceTimersByTime(150));
+    expect(result.current).toBe(true);
+    act(() => vi.advanceTimersByTime(50));
+    rerender({ active: false });
+    act(() => vi.advanceTimersByTime(249));
+    expect(result.current).toBe(true);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current).toBe(false);
+  });
+
+  it('a load that outlasts the minimum hides at once', () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(({ active }) => useDelayedVisibility(active), { initialProps: { active: true } });
+    act(() => vi.advanceTimersByTime(150 + 400));
+    rerender({ active: false });
+    act(() => vi.advanceTimersByTime(0));
+    expect(result.current).toBe(false);
+  });
+
+  it('skeleton blocks are aria-hidden', () => {
+    const { container } = render(
+      <>
+        <Skeleton width="40px" />
+        <PageSkeleton />
+      </>,
+    );
+    expect(container.querySelector('.skeleton')?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByTestId('page-skeleton').getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
+describe('StepProgress', () => {
+  it('numbers the steps; the current one has aria-current="step"; done and upcoming are marked', () => {
+    render(<StepProgress label="Các bước thiết lập" steps={['Chọn sáo', 'Micro', 'Thổi thử']} current={1} doneLabel="Đã xong" />);
+    const list = screen.getByRole('list', { name: 'Các bước thiết lập' });
+    const steps = screen.getAllByRole('listitem');
+    expect(list.tagName).toBe('OL');
+    expect(steps).toHaveLength(3);
+    expect(steps.map((s) => s.getAttribute('data-state'))).toEqual(['done', 'current', 'upcoming']);
+    expect(steps[1].getAttribute('aria-current')).toBe('step');
+    expect(steps[0].getAttribute('aria-current')).toBeNull();
+    expect(steps[0].textContent).toBe('Chọn sáoĐã xong');
+    expect(steps[1].textContent).toBe('2Micro');
+    expect(steps[2].textContent).toBe('3Thổi thử');
+  });
+});
+
+describe('Notice', () => {
+  it('renders tone, title, body and action with the shared notice markup', () => {
+    render(
+      <Notice tone="err" title="Chưa lưu được" role="alert" action={<button type="button">Thử lại</button>}>
+        <p>Hãy thử lại.</p>
+      </Notice>,
+    );
+    const notice = screen.getByRole('alert');
+    expect(notice.className).toBe('notice notice--err notice--inline');
+    expect(notice.querySelector('.notice__title')?.textContent).toBe('Chưa lưu được');
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
+  });
+});

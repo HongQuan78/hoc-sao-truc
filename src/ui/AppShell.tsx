@@ -1,24 +1,54 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { AppTopBar, type AppTopBarProps } from './AppTopBar';
 import { BottomBar } from './BottomBar';
-import { NavRail, type NavProps } from './NavRail';
+
+/**
+ * - `page`: top bar + a centred 1344px container with the 12-column grid.
+ * - `workspace`: top bar + a full-height surface; the document never scrolls (Song).
+ * - `focus`: no top bar; the screen draws its own bar (Lesson).
+ * - `setup`: the top bar shows the lockup only (Welcome / Setup).
+ */
+export type ShellLayout = 'page' | 'workspace' | 'focus' | 'setup';
 
 export type AppShellProps = {
-  /** Null on full-height surfaces (Song, Lesson), which show their own back arrow. */
-  nav: NavProps | null;
-  /** Banners shown above the content (update ready, storage prompt). */
+  layout: ShellLayout;
+  /** "Bỏ qua tới nội dung chính" on pages, "Bỏ qua tới bản nhạc" on the workspace. */
+  skipLinkLabel: string;
+  /** The top bar; its variant follows the layout. */
+  topBar: Omit<AppTopBarProps, 'variant'>;
+  /** Full-width notices under the top bar (update ready, storage prompt). */
   banners?: ReactNode;
+  /** True while the screen is loading (sets `aria-busy` on main). */
+  busy?: boolean;
   children: ReactNode;
 };
 
-export function AppShell({ nav, banners, children }: AppShellProps) {
+/**
+ * Skip link → top bar → banners → `main#main`. Below 1024px page layouts
+ * also show the bottom bar with the same tabs.
+ */
+export function AppShell({ layout, skipLinkLabel, topBar, banners, busy, children }: AppShellProps) {
+  const main = useRef<HTMLElement>(null);
+  const withBottomBar = layout === 'page';
   return (
-    <div className="app-shell" data-nav={nav ? 'shown' : 'hidden'}>
-      {nav && <NavRail {...nav} />}
-      <div className="app-shell__main">
-        {banners && <div className="app-shell__banners">{banners}</div>}
-        <main className="app-shell__content">{children}</main>
-      </div>
-      {nav && <BottomBar {...nav} />}
+    <div className="app-shell" data-layout={layout} data-bottom-bar={withBottomBar ? 'shown' : 'hidden'}>
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          // Hash routing: never let "#main" reach the router.
+          e.preventDefault();
+          main.current?.focus();
+        }}
+      >
+        {skipLinkLabel}
+      </a>
+      {layout !== 'focus' && <AppTopBar {...topBar} variant={layout === 'setup' ? 'lockup' : 'full'} />}
+      {banners}
+      <main ref={main} id="main" className="app-shell__main" tabIndex={-1} aria-busy={busy || undefined}>
+        {layout === 'page' || layout === 'setup' ? <div className="page">{children}</div> : children}
+      </main>
+      {withBottomBar && <BottomBar {...topBar.nav} />}
     </div>
   );
 }

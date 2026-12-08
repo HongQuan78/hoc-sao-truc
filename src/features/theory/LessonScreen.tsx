@@ -12,7 +12,7 @@ import { useTheoryStore } from '../../app/stores/theory-store';
 import { lessonAudio } from '../../app/theory/lesson-audio';
 import type { AppError } from '../../core/errors';
 import type { Lesson } from '../../core/schemas';
-import { TopBar } from '../../ui';
+import { BackLink } from '../../ui';
 import { LessonPlayer } from './LessonPlayer';
 
 type Loaded = { slug: string; lesson: Lesson | null; error: AppError | null };
@@ -95,7 +95,7 @@ export function LessonScreen({ params }: { params: Record<string, string> }) {
 
   return (
     <>
-      <TopBar href={hrefs.theory()} label={t('nav.exitLesson')} variant="close" />
+      <BackLink href={hrefs.theory()} label={t('nav.exitLesson')} variant="close" />
       <section className="lesson-screen">
         {body}
       </section>
