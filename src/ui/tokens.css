@@ -48,6 +48,7 @@
   --color-feedback-wrong-container: #FDECEA;
   --color-feedback-octave: #5B4FC4;
   --color-feedback-octave-container: #E7E4FA;
+  --color-feedback-octave-text: #4A3FAE;
   --color-staff-paper: #FFFFFF;
   --color-staff-ink: #0C0E12;
   --color-staff-line: #5B6271;
@@ -232,6 +233,7 @@
   --color-feedback-wrong-container: #D1342A33;
   --color-feedback-octave: #A89CFF;
   --color-feedback-octave-container: #2B2752;
+  --color-feedback-octave-text: #C2B9FF;
   --color-staff-paper: #14171C;
   --color-staff-ink: #E6E8EC;
   --color-staff-line: #8B93A1;

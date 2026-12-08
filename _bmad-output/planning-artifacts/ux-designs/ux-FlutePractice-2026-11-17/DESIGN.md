@@ -69,6 +69,7 @@ colors:
   feedback-wrong-container: '#FDECEA'
   feedback-octave: '#5B4FC4'
   feedback-octave-container: '#E7E4FA'
+  feedback-octave-text: '#4A3FAE'
   # Engraving
   staff-paper: '#FFFFFF'
   staff-ink: '#0C0E12'
@@ -117,6 +118,7 @@ colors:
   feedback-wrong-container-dark: '#D1342A33'
   feedback-octave-dark: '#A89CFF'
   feedback-octave-container-dark: '#2B2752'
+  feedback-octave-text-dark: '#C2B9FF'
   staff-paper-dark: '#14171C'
   staff-ink-dark: '#E6E8EC'
   staff-line-dark: '#8B93A1'

@@ -38,3 +38,12 @@ export function feedbackStyleOf(kind: FeedbackKind, octaveDir?: 1 | -1): Feedbac
   const style = FEEDBACK_STYLE[kind];
   return kind === 'octave' && octaveDir === -1 ? { ...style, glyph: OCTAVE_DOWN_GLYPH } : style;
 }
+
+/** The mark shape per tone, so feedback is never colour-only (DESIGN.md → feedback-mark). */
+export type FeedbackShape = 'circle' | 'diamond' | 'square' | 'pill';
+export const FEEDBACK_SHAPE: Record<FeedbackTone, FeedbackShape> = {
+  correct: 'circle',
+  offpitch: 'diamond',
+  wrong: 'square',
+  octave: 'pill',
+};

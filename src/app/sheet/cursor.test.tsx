@@ -19,7 +19,10 @@ const bar = (measureIndex: number, startBeat: number): TimelineBar => ({
   beatType: 4,
 });
 
-/** Notes "m:b:0" drawn at x = 100·m + 20·b on line y = 400·⌊m/2⌋; measures 200 wide. */
+/**
+ * Notes "m:b:0" drawn at x = 100·m + 20·b + 10 (10 wide) on line y = 400·⌊m/2⌋; measures 100 wide, 60 tall;
+ * the staff lines of measure m from y = 400·⌊m/2⌋ + 15 to + 55 (1sp = 10px).
+ */
 function fakeRenderer(): SheetRenderer {
   const el = (r: DOMRect) => {
     const d = document.createElement('div');
@@ -37,10 +40,29 @@ function fakeRenderer(): SheetRenderer {
       return m > 5 ? null : el(rect(100 * m + 20 * b + 10, 400 * Math.floor(m / 2) + 20, 10, 10));
     },
     measureElementFor: (m) => (m > 5 ? null : el(rect(100 * m, 400 * Math.floor(m / 2), 100, 60))),
+    staffSpace: () => 10,
+    staffBandFor: (m) => {
+      if (m > 5) return null;
+      const top = 400 * Math.floor(m / 2) + 15;
+      return { left: 100 * m, right: 100 * m + 100, top, bottom: top + 40, labelsBottom: top + 80 };
+    },
+    headFor: (key) => {
+      const [m, b] = key.split(':').map(Number);
+      return m > 5 ? null : el(rect(100 * m + 20 * b + 10, 400 * Math.floor(m / 2) + 20, 10, 10));
+    },
+    labelsFor: (key) => labels(key),
     noteAtPoint: vi.fn((x: number) => (x < 50 ? '0:0:0' : null)),
     dispose: vi.fn(),
   };
 }
+
+/** One name label element per note key (made on first ask). */
+const labelEls = new Map<string, Element>();
+const labels = (key: string): Element[] => {
+  const short = key.split(':').slice(0, 2).join(':');
+  if (!labelEls.has(short)) labelEls.set(short, document.createElementNS('http://www.w3.org/2000/svg', 'text'));
+  return [labelEls.get(short)!];
+};
 
 let keyAtPoint: ((x: number, y: number) => string | null) | null = null;
 
@@ -48,7 +70,7 @@ function Harness({ renderer, drawn = 1 }: { renderer: SheetRenderer | null; draw
   const stage = useRef<HTMLDivElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const wash = useRef<HTMLDivElement>(null);
-  keyAtPoint = useSheetCursor(renderer, drawn, { stage, cursor, wash });
+  keyAtPoint = useSheetCursor(renderer, drawn, { stage, cursor, wash }, { nameLine: 0 });
   return (
     <div ref={stage} data-testid="stage">
       <div ref={wash} data-testid="wash" hidden />
@@ -68,28 +90,57 @@ afterEach(() => {
 });
 
 describe('app/sheet cursor projection (AD-7)', () => {
-  it('places a 3px cursor at the current note and washes the current bar', () => {
+  it('places a 0.22sp bar and a 2.3sp wash at the current note, 1.1sp above to 1.2sp below the staff only', () => {
     const { getByTestId } = render(<Harness renderer={fakeRenderer()} />);
     const cursor = getByTestId('cursor');
     const wash = getByTestId('wash');
     expect(cursor.hidden).toBe(false);
     expect(cursor.dataset.key).toBe('0:0:0');
-    expect(cursor.style.width).toBe('3px');
-    expect([cursor.style.left, cursor.style.top]).toEqual(['6px', '0px']);
-    expect([wash.style.left, wash.style.top]).toEqual(['0px', '0px']);
-    expect(wash.style.width).toBe('100px');
+    expect(cursor.style.width).toBe('2.2px');
+    // Head centre x 15: the wash is centred on it, the bar is its left edge.
+    expect([cursor.style.left, cursor.style.top, cursor.style.height]).toEqual(['3.5px', '4px', '63px']);
+    expect([wash.style.left, wash.style.top, wash.style.width, wash.style.height]).toEqual(['3.5px', '4px', '23px', '63px']);
 
     act(() => useTransportStore.setState({ currentNoteKey: '1:2:0', positionBeat: 6 }));
     expect(cursor.dataset.key).toBe('1:2:0');
-    expect(cursor.style.left).toBe('146px');
+    expect(cursor.style.left).toBe('143.5px');
     expect(wash.dataset.measure).toBe('1');
+  });
+
+  it('never reaches the label row: the bottom stays at the staff bottom + 1.2sp, on every line', () => {
+    const renderer = fakeRenderer();
+    const { getByTestId } = render(<Harness renderer={renderer} />);
+    const cursor = getByTestId('cursor');
+    for (const key of ['0:0:0', '1:1:0', '2:0:0', '3:3:0', '5:1:0']) {
+      act(() => useTransportStore.setState({ currentNoteKey: key }));
+      const band = renderer.staffBandFor(Number(key.split(':')[0]))!;
+      const bottom = parseFloat(cursor.style.top) + parseFloat(cursor.style.height);
+      expect(bottom).toBeLessThanOrEqual(band.bottom + 1.2 * 10 + 0.01);
+      expect(bottom).toBeLessThan(band.labelsBottom - 20);
+    }
+  });
+
+  it('without a staff band, the bar box gives the top and the bottom stops 1.2sp under the notehead', () => {
+    const renderer: SheetRenderer = { ...fakeRenderer(), staffBandFor: () => null };
+    const { getByTestId } = render(<Harness renderer={renderer} />);
+    const cursor = getByTestId('cursor');
+    // Bar box 0–60 (it covers the labels); head 20–30, so the bottom is 30 + 12.
+    expect([cursor.style.top, cursor.style.height]).toEqual(['0px', '42px']);
+  });
+
+  it('marks the current note name (primary-strong) and moves the mark with the cursor', () => {
+    render(<Harness renderer={fakeRenderer()} />);
+    expect(labels('0:0:0')[0].classList.contains('sheet-label--current')).toBe(true);
+    act(() => useTransportStore.setState({ currentNoteKey: '1:2:0', positionBeat: 6 }));
+    expect(labels('0:0:0')[0].classList.contains('sheet-label--current')).toBe(false);
+    expect(labels('1:2:0')[0].classList.contains('sheet-label--current')).toBe(true);
   });
 
   it('the wash names the source measure when the timeline revisits it (repeats)', () => {
     useTransportStore.setState({ bars: [bar(0, 0), bar(1, 4), bar(1, 8)], currentNoteKey: '1:1:1', positionBeat: 9 });
     const { getByTestId } = render(<Harness renderer={fakeRenderer()} />);
     expect(getByTestId('wash').dataset.measure).toBe('1');
-    expect(getByTestId('wash').style.left).toBe('100px');
+    expect(getByTestId('wash').style.left).toBe('123.5px');
   });
 
   it('hides the overlays without a drawing or a drawn note', () => {
@@ -106,13 +157,13 @@ describe('app/sheet cursor projection (AD-7)', () => {
     act(() => useTransportStore.setState({ playing: true, currentNoteKey: '1:0:0', positionBeat: 4 }));
     expect(scrollBy).not.toHaveBeenCalled(); // line 1 is in the top third
     act(() => useTransportStore.setState({ currentNoteKey: '2:0:0', positionBeat: 8 }));
-    expect(scrollBy).toHaveBeenLastCalledWith({ top: 400 - 900 * 0.12, behavior: 'smooth' });
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 404 - 900 * 0.12, behavior: 'smooth' });
     act(() => useTransportStore.setState({ currentNoteKey: '2:1:0', positionBeat: 9 }));
     expect(scrollBy).toHaveBeenCalledTimes(1); // same line: no scroll
 
     (window as { matchMedia?: unknown }).matchMedia = (q: string) => ({ matches: q.includes('reduce') });
     act(() => useTransportStore.setState({ currentNoteKey: '4:0:0', positionBeat: 12 }));
-    expect(scrollBy).toHaveBeenLastCalledWith({ top: 800 - 900 * 0.12, behavior: 'auto' });
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 804 - 900 * 0.12, behavior: 'auto' });
   });
 
   it('a new run brings the cursor back even on the line it was last scrolled to', () => {
@@ -149,9 +200,15 @@ describe('app/sheet cursor projection (AD-7)', () => {
       d.getBoundingClientRect = () => r;
       return d;
     };
-    // The same renderer draws bigger after the zoom: every rect scales.
+    // The same renderer draws bigger after the zoom: every rect scales, and so does the staff space.
     const renderer: SheetRenderer = {
       ...base,
+      staffSpace: () => 10 * scale,
+      headFor: (key) => renderer.elementFor(key),
+      staffBandFor: (m) => {
+        const b = base.staffBandFor(m)!;
+        return { left: b.left * scale, right: b.right * scale, top: b.top * scale, bottom: b.bottom * scale, labelsBottom: b.labelsBottom * scale };
+      },
       elementFor: (key) => {
         const r = base.elementFor(key)!.getBoundingClientRect();
         return el(rect(r.left * scale, r.top * scale, r.width * scale, r.height * scale));
@@ -164,13 +221,13 @@ describe('app/sheet cursor projection (AD-7)', () => {
     act(() => useTransportStore.setState({ playing: true, currentNoteKey: '1:2:0', positionBeat: 6 }));
     const { getByTestId, rerender } = render(<Harness renderer={renderer} drawn={1} />);
     const cursor = getByTestId('cursor');
-    expect(cursor.style.left).toBe('146px');
+    expect(cursor.style.left).toBe('143.5px');
     const playing = useTransportStore.getState();
 
     scale = 2;
     rerender(<Harness renderer={renderer} drawn={2} />);
-    expect(cursor.style.left).toBe(`${150 * 2 - 4}px`);
-    expect(getByTestId('wash').style.width).toBe('200px');
+    expect(cursor.style.left).toBe(`${155 * 2 - 23}px`);
+    expect(getByTestId('wash').style.width).toBe('46px');
     expect(cursor.dataset.key).toBe('1:2:0');
     const after = useTransportStore.getState();
     expect([after.playing, after.positionBeat, after.currentNoteKey]).toEqual([playing.playing, playing.positionBeat, playing.currentNoteKey]);

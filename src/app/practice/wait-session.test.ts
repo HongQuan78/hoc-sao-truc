@@ -228,6 +228,18 @@ describe('Wait session (AD-14)', () => {
     expect(pStore().chips).toEqual([]);
   });
 
+  it('chip outside Chờ (a sheet red-sea chip in Theo nhịp): slows by 20 points and leaves the practice store alone', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('tempo');
+    const writes = vi.fn();
+    const off = usePracticeStore.subscribe(writes);
+    h.practice.slowerFromChip('0:0');
+    expect(tStore().tempoPct).toBe(80);
+    expect(writes).not.toHaveBeenCalled();
+    off();
+  });
+
   it('a loop wraps from B to A and starts a new run that clears the colouring', async () => {
     const h = make();
     await h.transport.load('s');

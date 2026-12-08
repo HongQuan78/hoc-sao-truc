@@ -53,6 +53,10 @@ beforeEach(async () => {
       keyAt: renderer.keyAt,
       elementFor: renderer.elementFor,
       measureElementFor: renderer.measureElementFor,
+      staffSpace: () => 10,
+      staffBandFor: () => null,
+      headFor: () => null,
+      labelsFor: () => [],
       noteAtPoint: renderer.noteAtPoint,
       drawnNotes: renderer.drawnNotes,
       dispose: renderer.dispose,
@@ -93,8 +97,10 @@ describe('Song screen (CAP-6)', () => {
     const lyrics = lyricTexts(lastXml());
     expect(lyrics.length).toBeGreaterThan(0);
     expect(lyrics.filter((l) => l.startsWith('1:')).every((l) => /^1:(Đô|Rê|Mi|Fa|Sol|La|Si)/.test(l))).toBe(true);
-    expect(lyrics.filter((l) => l.startsWith('2:')).every((l) => /^2:([●○◐]{6}|—)$/.test(l))).toBe(true);
-    expect(renderer.render.mock.calls.at(-1)?.[1]).toEqual({ staff: expect.any(String), label: expect.any(String) });
+    // The diagram line is a placeholder slot the overlay draws on: fingering is never typed (●○◐).
+    expect(lyrics.filter((l) => l.startsWith('2:')).every((l) => /^2:(_{6}|—)$/.test(l))).toBe(true);
+    expect(lastXml()).not.toMatch(/[●○◐]/);
+    expect(renderer.render.mock.calls.at(-1)?.[1]).toEqual({ staff: expect.any(String), label: expect.any(String), line: expect.any(String), meta: expect.any(String) });
     await waitFor(() => expect(screen.queryByText('Đang vẽ bản nhạc…')).toBeNull());
     expect(screen.getByRole('button', { name: 'Đô Rê Mi' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'Thế bấm' }).getAttribute('aria-pressed')).toBe('true');
@@ -111,7 +117,7 @@ describe('Song screen (CAP-6)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tắt' }));
     await waitFor(() => expect(useSettingsStore.getState().settings.naming.style).toBe('off'));
-    await waitFor(() => expect(lyricTexts(lastXml()).every((l) => /^1:([●○◐]{6}|—)$/.test(l))).toBe(true));
+    await waitFor(() => expect(lyricTexts(lastXml()).every((l) => /^1:(_{6}|—)$/.test(l))).toBe(true));
     expect(screen.getByRole('button', { name: 'Tắt' }).getAttribute('aria-pressed')).toBe('true');
     expect(renderer.create).toHaveBeenCalledTimes(1);
 
@@ -126,7 +132,7 @@ describe('Song screen (CAP-6)', () => {
     await openSong();
     fireEvent.click(screen.getByRole('button', { name: 'Thế bấm' }));
     await waitFor(() => expect(useSettingsStore.getState().settings.naming.holeDiagram).toBe(false));
-    await waitFor(() => expect(lastXml()).not.toMatch(/[●○◐]/));
+    await waitFor(() => expect(lastXml()).not.toMatch(/_{6}/));
     expect(lyricTexts(lastXml()).every((l) => l.startsWith('1:'))).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Tên thế bấm' }));
@@ -148,15 +154,17 @@ describe('Song screen (CAP-6)', () => {
     const root = document.documentElement;
     await openSong();
     root.style.setProperty('--color-staff-ink', '#D5DEE3');
-    root.style.setProperty('--color-on-surface', '#E6EEF2');
+    root.style.setProperty('--color-staff-label', '#E6EEF2');
+    root.style.setProperty('--color-staff-line', '#8B93A1');
+    root.style.setProperty('--color-staff-meta', '#9AA1AD');
     try {
       await act(async () => {
         root.dataset.theme = 'dark';
       });
-      await waitFor(() => expect(renderer.render.mock.calls.at(-1)?.[1]).toEqual({ staff: '#D5DEE3', label: '#E6EEF2' }));
+      await waitFor(() => expect(renderer.render.mock.calls.at(-1)?.[1]).toEqual({ staff: '#D5DEE3', label: '#E6EEF2', line: '#8B93A1', meta: '#9AA1AD' }));
     } finally {
       root.style.removeProperty('--color-staff-ink');
-      root.style.removeProperty('--color-on-surface');
+      for (const t of ['--color-staff-label', '--color-staff-line', '--color-staff-meta']) root.style.removeProperty(t);
       delete root.dataset.theme;
     }
   });

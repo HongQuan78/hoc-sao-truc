@@ -19,7 +19,10 @@ const bar = (measureIndex: number, startBeat: number): TimelineBar => ({
   beatType: 4,
 });
 
-/** Two bars per line: measure m at x = 100·(m mod 2), y = 400·⌊m/2⌋, 100×60; measure = ⌊x/100⌋ + 2·⌊y/400⌋. */
+/**
+ * Two bars per line: measure m at x = 100·(m mod 2), y = 400·⌊m/2⌋, 100×60; measure = ⌊x/100⌋ + 2·⌊y/400⌋.
+ * Its staff lines run from y + 10 to y + 50 and its label rows end at y + 90 (1sp = 10px).
+ */
 function fakeRenderer(): SheetRenderer {
   const el = (r: DOMRect) => {
     const d = document.createElement('div');
@@ -34,6 +37,14 @@ function fakeRenderer(): SheetRenderer {
     drawnNotes: () => [],
     elementFor: () => null,
     measureElementFor: (m) => (m > 5 ? null : el(rect(100 * (m % 2), 400 * Math.floor(m / 2), 100, 60))),
+    staffSpace: () => 10,
+    staffBandFor: (m) => {
+      if (m > 5) return null;
+      const y = 400 * Math.floor(m / 2);
+      return { left: 100 * (m % 2), right: 100 * (m % 2) + 100, top: y + 10, bottom: y + 50, labelsBottom: y + 90 };
+    },
+    headFor: () => null,
+    labelsFor: () => [],
     noteAtPoint: vi.fn(),
     dispose: vi.fn(),
   };
@@ -95,17 +106,25 @@ describe('app/sheet loop helpers (story 22)', () => {
 });
 
 describe('app/sheet loop band (story 22)', () => {
-  it('draws one rect per line and the A / B handles at the loop edges; no loop hides them', () => {
+  it('draws one region per line from 1.6sp above the staff through the label rows, edges on the loop ends, flags on top', () => {
     const { getByTestId } = render(<Harness onLoop={vi.fn()} />);
     const band = getByTestId('band');
+    const box = (el: Element) => [(el as HTMLElement).style.left, (el as HTMLElement).style.top, (el as HTMLElement).style.width, (el as HTMLElement).style.height];
     const rects = band.querySelectorAll('[data-testid="sheet-loop"]');
     expect(rects).toHaveLength(2);
-    expect([(rects[0] as HTMLElement).style.left, (rects[0] as HTMLElement).style.top, (rects[0] as HTMLElement).style.width]).toEqual(['100px', '0px', '100px']);
-    expect([(rects[1] as HTMLElement).style.left, (rects[1] as HTMLElement).style.top, (rects[1] as HTMLElement).style.width]).toEqual(['0px', '400px', '200px']);
+    // Top: the staff top (10) − 1.6sp; bottom: the label rows (90) + 0.4sp.
+    expect(box(rects[0])).toEqual(['100px', '-6px', '100px', '100px']);
+    expect(box(rects[1])).toEqual(['0px', '394px', '200px', '100px']);
+    // One 0.16sp edge per loop end (A on its first line, B on its last), not at the line break.
+    const edges = band.querySelectorAll('.sheet__loop-edge');
+    expect([...edges].map((e) => e.className)).toEqual(['sheet__loop-edge sheet__loop-edge--a', 'sheet__loop-edge sheet__loop-edge--b']);
+    expect(box(edges[0])).toEqual(['99.2px', '-6px', '1.6px', '100px']);
+    expect(box(edges[1])).toEqual(['199.2px', '394px', '1.6px', '100px']);
+    // The flags' centres: 1.7 × 1.6sp, sitting on the region top, A reaching right of its edge, B left.
     const a = getByTestId('a');
     const b = getByTestId('b');
-    expect([a.hidden, a.style.left, a.style.top, a.dataset.bar]).toEqual([false, '100px', '0px', '1']);
-    expect([b.hidden, b.style.left, b.style.top, b.dataset.bar]).toEqual([false, '200px', '400px', '3']);
+    expect([a.hidden, a.style.left, a.style.top, a.dataset.bar]).toEqual([false, '107.7px', '-14px', '1']);
+    expect([b.hidden, b.style.left, b.style.top, b.dataset.bar]).toEqual([false, '192.3px', '386px', '3']);
 
     act(() => useTransportStore.setState({ loop: null }));
     expect(band.children).toHaveLength(0);

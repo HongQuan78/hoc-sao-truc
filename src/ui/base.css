@@ -1013,6 +1013,33 @@ a {
   font: var(--type-caption-weight) 11px / 1 var(--type-caption-family);
 }
 
+/* The inline sheet size (DESIGN.md → fingering-diagram): body, node divider and holes in the fingering tokens. */
+.fingering--sheet .fingering__body {
+  stroke-width: 1.08;
+}
+.fingering__divider {
+  stroke: var(--color-fingering-body-stroke);
+  stroke-width: 0.95;
+}
+.fingering--sheet .fingering__hole--closed,
+.fingering--sheet .fingering__half {
+  fill: var(--color-fingering-hole-covered);
+}
+.fingering--sheet .fingering__hole--open {
+  fill: var(--color-fingering-hole-open);
+  stroke: var(--color-fingering-hole-covered);
+  stroke-width: 1.01;
+}
+/* The note under the cursor: a 1.9px primary outline and primary covered holes. */
+.fingering--current .fingering__body {
+  stroke: var(--color-primary);
+  stroke-width: 1.9;
+}
+.fingering--current .fingering__hole--closed,
+.fingering--current .fingering__half {
+  fill: var(--color-primary);
+}
+
 /* ---- Feedback chip (DESIGN.md → feedback-chip) ---- */
 .note-badge {
   display: inline-flex;
@@ -2527,17 +2554,24 @@ a {
   align-items: end;
   gap: var(--spacing-4);
 }
+/* ---- Sheet paper (DESIGN.md → sheet-paper, Sheet engraving standard) ---- */
 .sheet {
   display: grid;
   gap: var(--spacing-3);
   width: 100%;
   max-width: var(--spacing-sheet-max-width);
   padding: var(--spacing-4);
-  border-radius: var(--rounded-lg);
-  background: var(--color-surface-raised);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-xl);
+  background: var(--color-staff-paper);
   color: var(--color-staff-ink);
   box-sizing: border-box;
   overflow-x: auto;
+}
+@media (min-width: 1024px) {
+  .sheet {
+    padding: 6px 22px var(--spacing-sheet-dock-clearance);
+  }
 }
 .sheet__status {
   justify-items: start;
@@ -2547,8 +2581,10 @@ a {
   min-height: 120px;
 }
 
-/* ---- Song playback (DESIGN.md → play-cursor, transport-bar) ---- */
+/* ---- Song playback (DESIGN.md → play-cursor): a 0.22sp bar and a 2.3sp wash, staff band only ---- */
 .sheet__stage {
+  /* Px per staff space of the drawing (10 at zoom 1); set from the renderer. */
+  --sheet-sp: 10px;
   position: relative;
   cursor: pointer;
   /* One-finger scroll stays native; a pinch reaches the sheet's own handlers (story 22). */
@@ -2570,22 +2606,37 @@ a {
 }
 .sheet__wash {
   z-index: 0;
-  border-radius: var(--rounded-sm);
+  border-radius: calc(var(--sheet-sp) * 0.35);
   background: var(--color-cursor-wash);
 }
 .sheet__cursor {
   z-index: 2;
-  width: 3px;
   border-radius: var(--rounded-full);
   background: var(--color-primary);
-  box-shadow: 0 0 0 2px var(--color-cursor-wash);
 }
 .sheet__wash[hidden],
 .sheet__cursor[hidden] {
   display: none;
 }
+/* The current note's name label (DESIGN.md: primary-strong, 600). CSS beats OSMD's fill attribute; the doubled class beats the tone rules below (in Chờ the live attempt sits on the current note). */
+.sheet__canvas text.sheet-label--current.sheet-label--current {
+  fill: var(--color-primary-strong);
+  font-weight: 600;
+}
 
-/* ---- A–B loop on the sheet (story 22): band per line + A / B handles ---- */
+/* ---- Fingering diagrams under the labels (DESIGN.md → fingering-diagram, inline) ---- */
+.sheet__diagrams {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.sheet-diagram {
+  position: absolute;
+  line-height: 0;
+}
+
+/* ---- A–B loop (DESIGN.md → loop-region): region per line, jade edges, A / B flags ---- */
 .sheet__loop {
   position: absolute;
   inset: 0;
@@ -2595,9 +2646,14 @@ a {
 .sheet__loop-rect {
   position: absolute;
   box-sizing: border-box;
-  border: 2px dashed var(--color-primary);
-  border-radius: var(--rounded-sm);
+  border-radius: calc(var(--sheet-sp) * 0.5);
+  background: var(--color-loop-region);
 }
+.sheet__loop-edge {
+  position: absolute;
+  background: var(--color-primary);
+}
+/* The flag is the visible handle; the button around it keeps the touch minimum. */
 .sheet__handle {
   position: absolute;
   z-index: 4;
@@ -2608,49 +2664,66 @@ a {
   padding: 0;
   transform: translate(-50%, -50%);
   border: none;
-  border-radius: var(--rounded-full);
+  border-radius: 0;
   background: transparent;
   color: var(--color-on-primary);
-  font: var(--type-label-weight) 13px / 1 var(--type-label-family);
+  font: 700 10.5px / 1 var(--type-label-family);
   cursor: ew-resize;
   /* A handle drag never scrolls the page (touch drags it directly). */
   touch-action: none;
 }
-/* The visible knob; the button around it keeps the touch minimum. */
 .sheet__handle::before {
   content: '';
   position: absolute;
-  inset: 10px;
+  left: 50%;
+  top: 50%;
   z-index: -1;
-  border-radius: var(--rounded-full);
-  background: var(--color-primary-strong);
-  box-shadow: 0 0 0 3px var(--color-cursor-wash);
+  width: calc(var(--sheet-sp) * 1.7);
+  height: calc(var(--sheet-sp) * 1.6);
+  transform: translate(-50%, -50%);
+  background: var(--color-primary);
 }
 .sheet__handle[hidden] {
   display: none;
 }
 
-/* ---- Live note feedback (DESIGN.md → sheet-canvas, feedback quartet) ---- */
-/* CSS beats OSMD's fill/stroke presentation attributes; tokens switch with the theme. */
-.sheet-note--correct,
-.sheet-note--correct * {
+/* ---- Feedback on the staff (DESIGN.md → feedback-mark): shape + colour + word ---- */
+/* The notehead takes the base tone; CSS beats OSMD's fill/stroke presentation attributes. */
+.sheet-note--correct .vf-notehead,
+.sheet-note--correct .vf-notehead * {
   fill: var(--color-feedback-correct);
   stroke: var(--color-feedback-correct);
 }
-.sheet-note--offpitch,
-.sheet-note--offpitch * {
+.sheet-note--offpitch .vf-notehead,
+.sheet-note--offpitch .vf-notehead * {
   fill: var(--color-feedback-offpitch);
   stroke: var(--color-feedback-offpitch);
 }
-.sheet-note--wrong,
-.sheet-note--wrong * {
+.sheet-note--wrong .vf-notehead,
+.sheet-note--wrong .vf-notehead * {
   fill: var(--color-feedback-wrong);
   stroke: var(--color-feedback-wrong);
 }
-.sheet-note--octave,
-.sheet-note--octave * {
+.sheet-note--octave .vf-notehead,
+.sheet-note--octave .vf-notehead * {
   fill: var(--color-feedback-octave);
   stroke: var(--color-feedback-octave);
+}
+/* The scored note's label in the text tone at 600. */
+.sheet__canvas text.sheet-label {
+  font-weight: 600;
+}
+.sheet__canvas text.sheet-label--correct {
+  fill: var(--color-feedback-correct-text);
+}
+.sheet__canvas text.sheet-label--offpitch {
+  fill: var(--color-feedback-offpitch-text);
+}
+.sheet__canvas text.sheet-label--wrong {
+  fill: var(--color-feedback-wrong-text);
+}
+.sheet__canvas text.sheet-label--octave {
+  fill: var(--color-feedback-octave-text);
 }
 .sheet__badges {
   position: absolute;
@@ -2658,34 +2731,96 @@ a {
   z-index: 2;
   pointer-events: none;
 }
-.sheet-badge {
+/* A 17px mark centred on its point; the shape is per tone, the glyph white. */
+.sheet-mark {
   position: absolute;
-  transform: translate(-50%, -100%);
-  padding: 0 var(--spacing-1);
-  border-radius: var(--rounded-full);
-  font: var(--type-label-weight) 13px / 18px var(--type-label-family);
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  transform: translate(-50%, -50%);
+  color: var(--color-on-primary);
+  font: 700 11px / 1 var(--type-label-family);
   white-space: nowrap;
 }
-.sheet-badge--offpitch {
-  background: var(--color-feedback-offpitch-container);
-  color: var(--color-feedback-offpitch);
+.sheet-mark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--sheet-mark-tone);
 }
-.sheet-badge--wrong {
-  background: var(--color-feedback-wrong-container);
-  color: var(--color-feedback-wrong);
+.sheet-mark--correct {
+  --sheet-mark-tone: var(--color-feedback-correct);
 }
-.sheet-badge--octave {
-  background: var(--color-feedback-octave-container);
-  color: var(--color-feedback-octave);
+.sheet-mark--offpitch {
+  --sheet-mark-tone: var(--color-feedback-offpitch);
 }
+.sheet-mark--wrong {
+  --sheet-mark-tone: var(--color-feedback-wrong);
+}
+.sheet-mark--octave {
+  --sheet-mark-tone: var(--color-feedback-octave);
+  width: 22px;
+}
+.sheet-mark[data-shape='circle']::before,
+.sheet-mark[data-shape='pill']::before {
+  border-radius: var(--rounded-full);
+}
+.sheet-mark[data-shape='square']::before {
+  border-radius: 4px;
+}
+.sheet-mark[data-shape='diamond']::before {
+  inset: 2.5px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+.sheet-mark__glyph {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sheet-mark--offpitch .sheet-mark__glyph {
+  stroke-width: 1.8;
+}
+.sheet-caption {
+  position: absolute;
+  transform: translateX(-50%);
+  font: 600 11px / 1.2 var(--type-label-family);
+  white-space: nowrap;
+}
+.sheet-caption--correct {
+  color: var(--color-feedback-correct-text);
+}
+.sheet-caption--offpitch {
+  color: var(--color-feedback-offpitch-text);
+}
+.sheet-caption--wrong {
+  color: var(--color-feedback-wrong-text);
+}
+.sheet-caption--octave {
+  color: var(--color-feedback-octave-text);
+}
+/* "Thử chậm hơn?": one chip over a bar that is more than 40% wrong, in place of its marks. */
 .sheet__chip {
   position: absolute;
   z-index: 3;
-  transform: translateY(-100%);
-  min-height: var(--spacing-touch-min);
+  transform: translate(-50%, -50%);
+  min-height: var(--spacing-target-min);
   background: var(--color-feedback-offpitch-container);
-  color: var(--color-feedback-offpitch);
+  color: var(--color-feedback-offpitch-text);
   border-color: var(--color-feedback-offpitch);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .sheet__chip {
+    min-height: var(--spacing-touch-min);
+  }
 }
 
 /* ---- Mode switch and Wait-mode cards ---- */
