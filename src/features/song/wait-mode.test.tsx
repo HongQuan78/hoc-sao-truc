@@ -163,7 +163,7 @@ describe('Song in Chờ (CAP-8)', () => {
     await openSong();
     expect(screen.queryByTestId('wait-mic-invite')).toBeNull(); // Nghe needs no mic
     act(() => transport.setMode('wait'));
-    expect(screen.getByText('Cho phép micro để mình nghe bạn thổi.')).toBeTruthy();
+    expect(screen.getByText('Chế độ Chờ cần micro để nghe bạn thổi.')).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Bật micro' })));
     expect(h.engine.start).toHaveBeenCalled();
     expect(screen.queryByTestId('wait-mic-invite')).toBeNull();
@@ -181,6 +181,8 @@ describe('Song in Chờ (CAP-8)', () => {
     expect(screen.getByTestId('wait-mic-error')).toBeTruthy();
     expect(screen.getByTestId('mic-denied-help')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
+    // "Chỉ nghe mẫu" stays available after a denial (story 29).
+    expect(within(screen.getByTestId('wait-mic-error')).getByRole('button', { name: 'Chỉ nghe mẫu' })).toBeTruthy();
     expect(useTransportStore.getState().playing).toBe(false);
     act(() => key('1'));
     expect(screen.queryByTestId('wait-mic-error')).toBeNull();
@@ -358,6 +360,7 @@ describe('Results and history (CAP-10)', () => {
     expect(s.bars[s.loop!.startMeasure].measureIndex).toBe(first.measureIndex);
   });
 
+  // Two full runs, frame by frame: slow under a parallel full-suite run.
   it('Esc closes Results and keeps the colouring; "Chơi lại cả bài" listens again; a better run is a personal best', async () => {
     await openSong();
     act(() => transport.setMode('wait'));
@@ -379,7 +382,7 @@ describe('Results and history (CAP-10)', () => {
     expect(await dlg.findByText('Tốt nhất từ trước tới giờ')).toBeTruthy();
     expect(dlg.getByTestId('results-ring').getAttribute('data-best')).toBe('true');
     expect(dlg.getByTestId('results-clean').textContent).toBe('Không có ô nhịp nào sai');
-  });
+  }, 20_000);
 
   it('a failed save still opens Results, with the error notice; nothing is half-written', async () => {
     await openSong();

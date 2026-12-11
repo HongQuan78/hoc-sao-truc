@@ -16,8 +16,9 @@ import {
 import { transport, useTransportStore } from '../../app/transport';
 import type { NoteKey, Score } from '../../core/schemas';
 import type { BarLoop } from '../../core/timing';
-import { FEEDBACK_SHAPE, feedbackStyleOf, FingeringDiagram } from '../../ui';
+import { FEEDBACK_SHAPE, feedbackStyleOf, FingeringDiagram, useDelayedVisibility } from '../../ui';
 import { hasHint } from './has-hint';
+import { SheetSkeleton } from './SheetSkeleton';
 
 /** Glyph, tone, word and shape per note state, from the one mapping (AD-6). */
 const styleOf: FeedbackStyler = (state, octaveDir) => {
@@ -73,6 +74,8 @@ export function SheetCanvas({ score, onHint }: { score: Score; onHint?: (key: No
   const handleA = useRef<HTMLButtonElement>(null);
   const handleB = useRef<HTMLButtonElement>(null);
   const { status, renderer, drawn, labels } = useSheetView(score, host);
+  // EXPERIENCE.md → Loading: shown after 150 ms, then held for at least 300 ms.
+  const skeleton = useDelayedVisibility(status.state === 'loading');
   const nameLine = labels?.nameLine ?? null;
   const keyAtPoint = useSheetCursor(renderer, drawn, { stage, cursor, wash }, { nameLine });
   const diagrams = useSheetDiagrams(renderer, drawn, labels, { stage });
@@ -94,12 +97,15 @@ export function SheetCanvas({ score, onHint }: { score: Score; onHint?: (key: No
   });
 
   return (
-    <div className="sheet" role="group" aria-label={t('song.sheet.aria', { title: score.title })} data-state={status.state}>
-      {status.state === 'loading' && (
-        <p className="type-body-md muted sheet__status" role="status">
-          {t('song.sheet.loading')}
-        </p>
-      )}
+    <div
+      className="sheet"
+      role="group"
+      aria-label={t('song.sheet.aria', { title: score.title })}
+      aria-busy={status.state === 'loading' || undefined}
+      data-state={status.state}
+    >
+      {/* Over the stage, which keeps its width while OSMD lays the sheet out underneath. */}
+      {skeleton && <SheetSkeleton />}
       {status.state === 'error' && (
         <div className="stack sheet__status">
           <ErrorNotice error={status.error} />

@@ -46,7 +46,7 @@ test('playback: play a starter song, the cursor advances, an A–B loop wraps', 
 
   // L: loop the current bar; the cursor stays in that bar and wraps to its start.
   await page.keyboard.press('l');
-  await expect(page.getByTestId('transport-loop')).toHaveText(/^Lặp ô /);
+  await expect(page.getByTestId('transport-loop')).toHaveText(/^Ô /);
   await page.waitForTimeout(2500); // let the loop take hold at the bar end
   const looped = await watchKeys(page, 6000);
   const measures = new Set(looped.map(measureOf));
@@ -82,7 +82,7 @@ test('playback: a drag across two bars sets the loop (band, handles, A–B label
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
   await page.mouse.up();
 
-  await expect(page.getByTestId('transport-loop')).toHaveText('Lặp ô 1–2');
+  await expect(page.getByTestId('transport-loop')).toHaveText('Ô 1–2');
   await expect(page.getByTestId('sheet-cursor')).toHaveAttribute('data-key', '0:0:0'); // a drag never seeks
   await expect(page.getByTestId('sheet-loop').first()).toBeVisible();
   await expect(page.getByTestId('sheet-handle-a')).toHaveAttribute('aria-label', 'Điểm A, ô nhịp 1');
@@ -107,12 +107,12 @@ test('playback: a drag across two bars sets the loop (band, handles, A–B label
   await page.mouse.down();
   await page.mouse.move(bar3.x + bar3.width / 2, bar3.y + bar3.height / 2, { steps: 8 });
   await page.mouse.up();
-  await expect(page.getByTestId('transport-loop')).toHaveText('Lặp ô 1–3');
+  await expect(page.getByTestId('transport-loop')).toHaveText('Ô 1–3');
 
   // → on the focused A handle moves A one bar; the cursor does not step.
   await page.getByTestId('sheet-handle-a').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByTestId('transport-loop')).toHaveText('Lặp ô 2–3');
+  await expect(page.getByTestId('transport-loop')).toHaveText('Ô 2–3');
   expect(await cursorKey(page)).toBe(cursorBefore);
 
   // The A–B button clears the loop: band and handles go.
@@ -149,7 +149,8 @@ test('playback: Ctrl+wheel zooms the sheet (not the page); the cursor stays on i
   await page.keyboard.up('Control');
 
   // 120%: the drawing grows (OSMD keeps the page width, so the sheet gets taller and the bars bigger).
-  await expect.poll(async () => (await svg.boundingBox())!.height, { timeout: 5000 }).toBeGreaterThan(before.height * 1.1);
+  // The drawing is swapped on re-render: briefly no box, read as 0 until the new one lands.
+  await expect.poll(async () => (await svg.boundingBox())?.height ?? 0, { timeout: 5000 }).toBeGreaterThan(before.height * 1.1);
   const bar0After = await barBox(page, 0);
   expect(bar0After.height / bar0.height).toBeGreaterThan(1.1);
   const prevented = await page.evaluate(() => (globalThis as unknown as { __ctrlWheel: boolean[] }).__ctrlWheel);

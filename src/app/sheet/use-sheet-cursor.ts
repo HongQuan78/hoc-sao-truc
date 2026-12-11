@@ -70,6 +70,18 @@ function followSideways(host: HTMLElement, note: DOMRect): void {
   card.scrollBy({ left: note.left - view.left - view.width * SIDE_TARGET, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 }
 
+/**
+ * The nearest ancestor that scrolls vertically (the Song stage, story 29,
+ * where the document itself never scrolls); null when the page scrolls.
+ */
+function scrollParent(host: HTMLElement): HTMLElement | null {
+  for (let el = host.parentElement; el && el !== document.body; el = el.parentElement) {
+    const y = getComputedStyle(el).overflowY;
+    if ((y === 'auto' || y === 'scroll') && el.scrollHeight > el.clientHeight && typeof el.scrollBy === 'function') return el;
+  }
+  return null;
+}
+
 /** The measure whose bar is current: from the position on the unrolled timeline. */
 function currentMeasure(s: TransportState): number | null {
   if (s.bars.length === 0) return s.currentNoteKey ? Number(s.currentNoteKey.split(':')[0]) : null;
@@ -152,9 +164,18 @@ export function useSheetCursor(
       const lineTop = Math.round(top - origin.top);
       if (lineTop === lastLineTop) return;
       lastLineTop = lineTop;
+      const scroller = scrollParent(host);
+      const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+      if (scroller) {
+        const view = scroller.getBoundingClientRect();
+        const rel = top - view.top;
+        if (rel >= 0 && rel <= view.height * TOP_THIRD) return;
+        scroller.scrollBy({ top: rel - view.height * SCROLL_TARGET, behavior });
+        return;
+      }
       const vh = window.innerHeight || document.documentElement.clientHeight;
       if (top >= 0 && top <= vh * TOP_THIRD) return;
-      window.scrollBy({ top: top - vh * SCROLL_TARGET, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      window.scrollBy({ top: top - vh * SCROLL_TARGET, behavior });
     };
 
     update(useTransportStore.getState());

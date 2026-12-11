@@ -7,8 +7,8 @@ export type SubHeaderProps = {
   back: { href: string; label: string };
   /** Optional overline breadcrumb ("Bài nhạc / Bài mẫu"). */
   crumbs?: ReactNode;
-  /** The surface title (headline-md, the page's h1). */
-  title: string;
+  /** The surface title (headline-md, the page's h1); a skeleton while the surface loads. */
+  title: ReactNode;
   /** Optional tag row (origin, key, time, tempo, difficulty). */
   tags?: ReactNode;
   /** Right-aligned slot (shortcut hint, panel toggle). */

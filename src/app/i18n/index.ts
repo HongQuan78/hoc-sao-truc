@@ -51,6 +51,13 @@ export function useT(): TFunction {
 /** Renders a core `{ key, params }` name token (AD-4) through t(). */
 export const renderToken = (tr: TFunction, token: { key: string; params: TParams }): string => tr(token.key, token.params);
 
+/** A key signature as words from its circle-of-fifths position ("2 dấu thăng"); Library import and Song share it. */
+export function keyLabel(tr: TFunction, fifths: number): string {
+  if (fifths > 0) return tr('import.keySharps', { n: fifths });
+  if (fifths < 0) return tr('import.keyFlats', { n: -fifths });
+  return tr('import.keyNone');
+}
+
 /** Hz with one decimal in the UI language's number format (e.g. 445,0 in vi). */
 export const formatHz = (hz: number, lang: string): string =>
   new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(hz);

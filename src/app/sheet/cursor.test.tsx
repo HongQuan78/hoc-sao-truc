@@ -258,4 +258,23 @@ describe('app/sheet cursor projection (AD-7)', () => {
     expect(scrollBy).toHaveBeenLastCalledWith({ left: 510 - 300 * 0.25, behavior: 'auto' });
     card.remove();
   });
+  it('inside a scrolling stage (story 29: the document never scrolls), the stage scrolls the line up, not the window', () => {
+    const winScroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const scroller = document.createElement('div');
+    scroller.style.overflowY = 'auto';
+    Object.defineProperty(scroller, 'scrollHeight', { value: 3000, configurable: true });
+    Object.defineProperty(scroller, 'clientHeight', { value: 600, configurable: true });
+    scroller.getBoundingClientRect = () => rect(0, 0, 800, 600);
+    const scrollBy = vi.fn();
+    scroller.scrollBy = scrollBy as unknown as typeof scroller.scrollBy;
+    document.body.append(scroller);
+    render(<Harness renderer={fakeRenderer()} />, { container: scroller });
+
+    act(() => useTransportStore.setState({ playing: true, currentNoteKey: '1:0:0', positionBeat: 4 }));
+    expect(scrollBy).not.toHaveBeenCalled(); // line 1 (top 4) is in the stage's top third
+    act(() => useTransportStore.setState({ currentNoteKey: '2:0:0', positionBeat: 8 }));
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 404 - 600 * 0.12, behavior: 'smooth' });
+    expect(winScroll).not.toHaveBeenCalled();
+    scroller.remove();
+  });
 });

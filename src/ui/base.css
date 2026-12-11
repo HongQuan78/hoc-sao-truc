@@ -2523,37 +2523,6 @@ a {
   }
 }
 
-/* ---- Song (DESIGN.md → sheet-canvas) ---- */
-.song-workspace {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-/* Until story 29 lays out the stage and panel, the old song column scrolls under the sub-header. */
-.song-workspace > .song {
-  flex: 1;
-  min-height: 0;
-  max-width: none;
-  overflow: auto;
-  padding: var(--spacing-stage-padding-top) var(--spacing-stage-padding-x) var(--spacing-6);
-}
-.song-workspace > .song > * {
-  max-width: var(--spacing-sheet-max-width);
-}
-.song {
-  display: grid;
-  gap: var(--spacing-4);
-  max-width: var(--spacing-sheet-max-width);
-}
-.song__missing {
-  justify-items: start;
-  max-width: 720px;
-}
-.naming-controls__row {
-  align-items: end;
-  gap: var(--spacing-4);
-}
 /* ---- Sheet paper (DESIGN.md → sheet-paper, Sheet engraving standard) ---- */
 .sheet {
   display: grid;
@@ -2570,7 +2539,7 @@ a {
 }
 @media (min-width: 1024px) {
   .sheet {
-    padding: 6px 22px var(--spacing-sheet-dock-clearance);
+    padding: 6px 22px calc(var(--spacing-sheet-dock-clearance) + var(--song-prompt-h, 0px));
   }
 }
 .sheet__status {
@@ -2823,121 +2792,831 @@ a {
   }
 }
 
-/* ---- Mode switch and Wait-mode cards ---- */
-.mode-switch {
-  display: inline-flex;
-  gap: 0;
-  padding: 2px;
-  border-radius: var(--rounded-full);
-  border: 1px solid var(--color-outline-variant);
+/* ---- Song workspace (DESIGN.md → Workspace surfaces; story 29) ---- */
+.song-workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
-.mode-switch .choice {
-  border-color: transparent;
-}
-.song__wait-card {
-  align-items: center;
-}
-.transport {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  display: grid;
-  gap: var(--spacing-2);
-  max-width: var(--spacing-sheet-max-width);
-}
-.transport__notice {
-  align-items: center;
-  justify-content: space-between;
-}
-.transport__bar {
+/* Sub-header extras: tags, the position readout, the shortcut hint, the drawer toggle. */
+.tags {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tag {
+  display: inline-flex;
   align-items: center;
-  gap: var(--spacing-3);
-  min-height: var(--spacing-dock-height);
-  padding: var(--spacing-2) var(--spacing-4);
-  border-top: 1px solid var(--color-outline-variant);
-  border-radius: var(--rounded-lg);
+  gap: var(--spacing-1);
+  min-height: 26px;
+  padding-inline: 9px;
+  border-radius: 7px;
+  background: var(--color-surface-container);
+  color: var(--color-on-surface-soft);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+  white-space: nowrap;
+}
+.tag--level {
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-feedback-offpitch-text);
+  font-weight: 600;
+}
+.tag--level[data-level='1'] {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+.sub-header__tags-skeleton {
+  display: flex;
+  gap: var(--spacing-2);
+}
+.readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding-inline: 10px;
+  border-radius: var(--rounded-sm);
+  background: var(--color-surface-container);
+  color: var(--color-on-surface-soft);
+  font: 600 var(--type-caption-size) / 1 var(--type-label-family);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.readout__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--rounded-full);
+  background: var(--color-primary);
+}
+.kbd-hint {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+  white-space: nowrap;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kbd-hint {
+    display: inline-flex;
+  }
+}
+.kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--color-outline-variant);
+  border-bottom-width: 2px;
+  border-radius: 5px;
   background: var(--color-surface-raised);
-  box-shadow: var(--shadow-soft);
+  color: var(--color-on-surface-soft);
+  font: var(--type-micro-weight) var(--type-micro-size) / var(--type-micro-line-height) var(--type-micro-family);
+}
+.song-panel-toggle {
+  display: none;
+}
+
+/* Body: the stage and the 304px panel side by side. */
+.song-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.song-stage {
+  --song-prompt-h: 0px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-surface-stage);
+}
+.song-stage__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--spacing-stage-padding-top) var(--spacing-stage-padding-x) 0;
+}
+.song-stage__scroll:focus {
+  outline: none;
+}
+.song-stage__scroll > .sheet {
+  margin-inline: auto;
+}
+.song-missing {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--spacing-4);
+  max-width: 720px;
+  padding: var(--spacing-stage-padding-top) var(--spacing-6);
+}
+.song-missing:focus {
+  outline: none;
+}
+
+/* The dock and the prompt slot above it, floating over the stage. */
+.song-dock {
+  position: absolute;
+  left: 50%;
+  bottom: var(--spacing-dock-offset);
+  z-index: 5;
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-2);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--spacing-4));
+  transform: translateX(-50%);
+}
+.song-dock__slot {
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-2);
+}
+.song-dock__slot:empty {
+  display: none;
+}
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--spacing-dock-height);
+  padding: 8px 10px;
+  border-radius: var(--rounded-2xl);
+  background: var(--color-inverse-surface);
+  color: var(--color-on-inverse-surface);
+  box-shadow: var(--shadow-float);
   box-sizing: border-box;
 }
-.transport__play {
+.dock__sep {
+  flex: none;
+  width: 1px;
+  height: 26px;
+  margin-inline: 6px;
+  background: var(--color-inverse-outline);
+}
+.dock button {
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+}
+.dock__icon,
+.dock__toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-on-inverse-surface-variant);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+.dock__toggle {
+  padding-inline: 11px;
+}
+.dock__icon.dock__toggle {
+  padding-inline: 0;
+}
+.dock__icon--sm {
+  min-width: 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--rounded-sm);
+}
+.dock__icon svg,
+.dock__toggle svg {
+  width: 18px;
+  height: 18px;
+}
+.dock__icon--sm svg {
+  width: 14px;
+  height: 14px;
+}
+.dock__toggle[aria-pressed='true'],
+.dock__loop[data-state='on'] {
+  background: var(--color-inverse-primary-container);
+  color: var(--color-inverse-primary);
+}
+.dock__loop[data-state='pending'] {
+  outline: 1px dashed var(--color-inverse-primary);
+  outline-offset: -1px;
+  color: var(--color-inverse-primary);
+}
+.dock__toggle .dock__clear {
+  width: 12px;
+  height: 12px;
+  opacity: 0.8;
+}
+.dock__play {
+  position: relative;
   display: inline-grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  flex: none;
+  width: var(--spacing-touch-min);
+  height: var(--spacing-touch-min);
+  padding: 0;
   border: 0;
-  border-radius: var(--rounded-full);
+  border-radius: var(--rounded-lg);
   background: var(--color-primary);
   color: var(--color-on-primary);
   cursor: pointer;
 }
-.transport__play:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
+.dock__play svg {
+  width: 20px;
+  height: 20px;
 }
-.transport__play[aria-busy='true'] {
+.dock__play[aria-busy='true'] {
   opacity: 0.75;
 }
-.transport__tempo {
+.dock__tempo {
   display: inline-flex;
   align-items: center;
-  gap: var(--spacing-2);
+  gap: 4px;
 }
-.transport__tempo-value {
-  min-width: 4ch;
-  text-align: center;
+.dock__tempo-value {
+  display: grid;
+  justify-items: center;
+  min-width: 52px;
 }
-.transport__toggle,
-.transport__loop {
-  min-height: var(--spacing-touch-min);
+.dock__pct {
+  font: var(--type-numeric-weight) var(--type-numeric-size) / var(--type-numeric-line-height) var(--type-numeric-family);
+  font-variant-numeric: tabular-nums;
 }
-.transport__more {
+.dock__bpm {
+  color: var(--color-on-inverse-surface-faint);
+  font: var(--type-numeric-sm-weight) var(--type-numeric-sm-size) / var(--type-numeric-sm-line-height) var(--type-numeric-sm-family);
+  font-variant-numeric: tabular-nums;
+}
+.dock__modes {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--color-inverse-surface-container);
+}
+.dock__mode {
+  position: relative;
+  height: 32px;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: var(--rounded-sm);
+  background: transparent;
+  color: var(--color-on-inverse-surface-muted);
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
+}
+.dock__mode[aria-pressed='true'] {
+  background: var(--color-on-inverse-surface);
+  color: var(--color-inverse-surface);
+}
+.dock button:disabled {
+  color: var(--color-on-inverse-surface-faint);
+  cursor: not-allowed;
+}
+.dock__play:disabled {
+  background: var(--color-inverse-surface-container);
+}
+@media (hover: hover) {
+  .dock__icon:hover:not(:disabled, [aria-pressed='true']),
+  .dock__toggle:hover:not(:disabled, [aria-pressed='true'], [data-state='on']) {
+    background: var(--color-inverse-surface-container);
+    color: var(--color-on-inverse-surface);
+  }
+  .dock__mode:hover:not(:disabled, [aria-pressed='true']) {
+    color: var(--color-on-inverse-surface);
+  }
+}
+.dock :focus-visible {
+  outline-color: var(--color-inverse-primary);
+}
+.dock__mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding-inline: 10px;
+  border-radius: 10px;
+  background: var(--color-inverse-primary-container);
+  color: var(--color-inverse-primary);
+  font: var(--type-label-weight) var(--type-caption-size) / 1 var(--type-label-family);
+  white-space: nowrap;
+}
+.dock__mic svg {
+  width: 16px;
+  height: 16px;
+}
+.dock-more {
   flex-wrap: wrap;
   gap: var(--spacing-3);
 }
-.transport__status {
-  margin: 0;
-  padding-inline: var(--spacing-4);
+.dock-more .dock__icon,
+.dock-more .dock__toggle {
+  color: var(--color-on-surface);
+  border: 1px solid var(--color-outline-variant);
+  min-height: var(--spacing-touch-min);
 }
-@media (max-width: 767.98px) {
-  .transport__bar {
-    gap: var(--spacing-2);
-    padding-inline: var(--spacing-2);
+.dock-more .dock__toggle[aria-pressed='true'],
+.dock-more .dock__loop[data-state='on'] {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+
+/* Tooltips with the shortcut (EXPERIENCE.md → Tooltips): hover and keyboard focus, never in the accessible name. */
+[data-tip]::after {
+  content: attr(data-tip);
+  content: attr(data-tip) / '';
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  z-index: 10;
+  padding: 4px 8px;
+  border-radius: var(--rounded-sm);
+  background: var(--color-inverse-surface);
+  color: var(--color-on-inverse-surface);
+  box-shadow: var(--shadow-float);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%);
+  transition: opacity 120ms ease 300ms;
+}
+[data-tip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+}
+@media (hover: hover) {
+  [data-tip]:hover::after {
+    opacity: 1;
+    visibility: visible;
   }
 }
 
-/* ---- Practice history ("Lần luyện") ---- */
-.history {
-  max-width: var(--spacing-sheet-max-width);
-  border-radius: var(--rounded-lg);
+/* The mic prompt and playback notices, attached above the dock. */
+.mic-prompt {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+  width: min(560px, calc(100vw - 2 * var(--spacing-6)));
+  padding: 18px 20px;
   border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-xl);
   background: var(--color-surface-raised);
+  color: var(--color-on-surface);
+  box-shadow: var(--shadow-modal);
+  box-sizing: border-box;
+  animation: rise-in 220ms ease both;
 }
-.history__summary {
+.mic-prompt--row {
+  align-items: center;
+  justify-content: space-between;
+}
+.mic-prompt__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--rounded-md);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+.mic-prompt__icon svg {
+  width: 18px;
+  height: 18px;
+}
+.mic-prompt__body {
+  display: grid;
+  flex: 1;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+.mic-prompt__title {
+  margin: 0;
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+}
+.mic-prompt__note,
+.mic-prompt__text {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+}
+.mic-prompt__text {
+  color: var(--color-on-surface);
+}
+.mic-prompt__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-1);
+}
+
+/* Count-in pill (key-song-practice mock): dark, top of the stage; bottom when the cursor is there. */
+.count-in {
+  position: absolute;
+  left: 50%;
+  top: var(--spacing-6);
+  z-index: 6;
   display: flex;
   align-items: center;
-  min-height: var(--spacing-touch-min);
-  padding-inline: var(--spacing-4);
+  gap: var(--spacing-4);
+  padding: 16px 22px;
+  border-radius: 18px;
+  background: var(--color-inverse-surface);
+  color: var(--color-on-inverse-surface);
+  box-shadow: var(--shadow-float);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.count-in[data-place='bottom'] {
+  top: auto;
+  bottom: calc(var(--spacing-dock-offset) + var(--spacing-dock-height) + var(--song-prompt-h) + var(--spacing-4));
+}
+.count-in__text {
+  display: grid;
+  gap: 2px;
+}
+.count-in__title {
+  margin: 0;
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+}
+.count-in__sub {
+  margin: 0;
+  color: var(--color-on-inverse-surface-muted);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+  font-variant-numeric: tabular-nums;
+}
+.count-in__beats {
+  display: flex;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.count-in__beat {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--rounded-full);
+  border: 2px solid var(--color-inverse-outline);
+  box-sizing: border-box;
+}
+.count-in__beat[data-state='done'] {
+  background: var(--color-inverse-outline);
+}
+.count-in__beat[data-state='now'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+/* The right panel (DESIGN.md → right-panel) and its tabs (panel-tabs). */
+.song-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 18px;
+  width: var(--spacing-panel-width);
+  min-height: 0;
+  padding: 14px 18px;
+  border-left: 1px solid var(--color-outline-variant);
+  background: var(--color-surface);
+  box-sizing: border-box;
+  overflow: auto;
+}
+.song-panel:focus {
+  outline: none;
+}
+.song-panel__skeleton {
+  display: flex;
+  gap: var(--spacing-3);
+}
+.tabs {
+  display: grid;
+  gap: var(--spacing-4);
+}
+.tabs__list {
+  display: flex;
+  gap: var(--spacing-1);
+  border-bottom: 1px solid var(--color-outline-variant);
+}
+.tabs__tab {
+  margin-bottom: -1px;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-on-surface-variant);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
   cursor: pointer;
 }
-.history > p {
+.tabs__tab[aria-selected='true'] {
+  border-bottom-color: var(--color-on-surface);
+  color: var(--color-on-surface);
+}
+@media (hover: hover) {
+  .tabs__tab:hover:not([aria-selected='true']) {
+    color: var(--color-on-surface);
+  }
+}
+.tabs__panel:focus {
+  outline: none;
+}
+.panel-fields {
+  display: grid;
+  gap: 18px;
+}
+.panel-field {
+  display: grid;
+  gap: var(--spacing-2);
+}
+.panel-field__label {
   margin: 0;
-  padding: 0 var(--spacing-4) var(--spacing-4);
+  font: var(--type-field-label-weight) var(--type-field-label-size) / var(--type-field-label-line-height)
+    var(--type-field-label-family);
+}
+.panel-field .segmented {
+  justify-self: start;
+}
+.info-list {
+  display: grid;
+  gap: var(--spacing-3);
+  margin: 0;
+}
+.info-list__item {
+  display: grid;
+  gap: 2px;
+}
+.info-list dt {
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.info-list dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-2);
+  margin: 0;
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+}
+.info-list__help {
+  flex-basis: 100%;
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+
+/* The callout slot (DESIGN.md → callout): pushed to the bottom of the panel. */
+.song-panel__callout {
+  margin-top: auto;
+}
+.callout {
+  display: grid;
+  gap: var(--spacing-2);
+  padding: 12px 14px;
+  border-radius: var(--rounded-lg);
+  background: var(--color-primary-container);
+}
+.callout--live {
+  border: 1px solid var(--color-primary-outline);
+  background: var(--color-surface-raised);
+}
+.callout__title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  margin: 0;
+  color: var(--color-on-primary-container);
+  font: var(--type-field-label-weight) var(--type-field-label-size) / var(--type-field-label-line-height)
+    var(--type-field-label-family);
+}
+.callout__title svg {
+  width: 16px;
+  height: 16px;
+}
+.callout__title .level-meter {
+  margin-left: auto;
+}
+.callout__body,
+.callout__key {
+  margin: 0;
+  color: var(--color-on-surface-soft);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.callout__body--hint {
+  color: var(--color-feedback-offpitch-text);
+}
+.callout__target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+.callout__note {
+  margin: 0;
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+}
+
+/* The history tab (CAP-10). */
+.history__skeleton {
+  display: grid;
+  gap: var(--spacing-2);
+}
+.history__empty {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
 }
 .history__list {
   display: grid;
   margin: 0;
-  padding: 0 var(--spacing-4) var(--spacing-4);
+  padding: 0;
   list-style: none;
 }
 .history__item {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-1) var(--spacing-3);
+  gap: 2px var(--spacing-2);
   padding-block: var(--spacing-2);
   border-top: 1px solid var(--color-outline-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+}
+.history__item:first-child {
+  border-top: 0;
+}
+.history__pct {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.history__meta {
+  color: var(--color-on-surface-variant);
+}
+
+/* Sheet skeleton (EXPERIENCE.md → Song loading). */
+.sheet-skeleton {
+  display: grid;
+  gap: var(--spacing-6);
+  padding-block: var(--spacing-4);
+}
+.sheet-skeleton__systems {
+  display: grid;
+  gap: var(--spacing-8);
+}
+.sheet-skeleton__system {
+  display: grid;
+  gap: var(--spacing-3);
+}
+.sheet-skeleton__staff {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.sheet-skeleton__lines {
+  display: grid;
+  flex: 1;
+  gap: 10px;
+}
+.sheet-skeleton__row {
+  display: flex;
+  justify-content: space-around;
+  padding-left: 34px;
+}
+.sheet-skeleton__caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+}
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--rounded-full);
+  border: 2px solid var(--color-outline-variant);
+  border-top-color: var(--color-primary);
+  box-sizing: border-box;
+  animation: setup-spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .mic-prompt {
+    animation: none;
+  }
+  [data-tip]::after {
+    transition: none;
+  }
+}
+
+/* 1024–1279px: the panel is a drawer over the stage, opened from "Bảng". */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  .song-panel-toggle {
+    display: inline-flex;
+  }
+  .song-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 8;
+    display: none;
+    box-shadow: var(--shadow-modal);
+  }
+  .song-panel[data-open] {
+    display: flex;
+  }
+}
+/* Below 1024px is not redesigned: the panel stacks under the sheet, the dock is a bar at the bottom. */
+@media (max-width: 1023.98px) {
+  .song-body {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .song-stage {
+    flex: none;
+  }
+  .song-stage__scroll {
+    overflow: visible;
+    padding: var(--spacing-4) var(--spacing-4) 0;
+  }
+  .song-dock {
+    position: sticky;
+    left: auto;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    padding: var(--spacing-2) var(--spacing-4);
+    transform: none;
+  }
+  .song-dock__slot,
+  .mic-prompt {
+    width: 100%;
+  }
+  .dock {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    border-radius: var(--rounded-lg);
+  }
+  .song-panel {
+    width: auto;
+    border-left: 0;
+    border-top: 1px solid var(--color-outline-variant);
+    overflow: visible;
+  }
+  .count-in {
+    top: var(--spacing-3);
+  }
+}
+@media (max-width: 767.98px) {
+  .sub-header__actions .readout {
+    display: none;
+  }
+}
+
+/* On the dock and in the callout the level meter is small (DESIGN.md → Listening state). */
+.dock .level-meter,
+.callout .level-meter {
+  gap: 2px;
+  height: 16px;
+}
+.dock .level-meter__bar,
+.callout .level-meter__bar {
+  width: 3px;
+  border-radius: 1px;
+}
+.callout .level-meter__bar {
+  background: var(--color-outline-muted);
+}
+.dock .level-meter__bar,
+.dock .level-meter[data-gated='true'] .level-meter__bar {
+  background: var(--color-inverse-outline);
+}
+.dock .level-meter[data-level='1'] .level-meter__bar:nth-child(-n + 1),
+.dock .level-meter[data-level='2'] .level-meter__bar:nth-child(-n + 2),
+.dock .level-meter[data-level='3'] .level-meter__bar:nth-child(-n + 3),
+.dock .level-meter[data-level='4'] .level-meter__bar:nth-child(-n + 4),
+.dock .level-meter[data-level='5'] .level-meter__bar {
+  background: var(--color-inverse-primary);
+}
+.dock .level-meter[data-gated='true'][data-level] .level-meter__bar {
+  background: var(--color-on-inverse-surface-faint);
+}
+.dock .level-meter[data-gated='true'][data-level='0'] .level-meter__bar {
+  background: var(--color-inverse-outline);
 }
 
 /* ---- Nhạc lý (CAP-12): lesson cards, stepper, quiz options, mini staff, rhythm pad ---- */
@@ -3828,4 +4507,11 @@ a {
     padding-right: 0;
     border-right: 0;
   }
+}
+
+.workspace-placeholder {
+  flex: 1;
+}
+.workspace-placeholder:focus {
+  outline: none;
 }

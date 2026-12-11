@@ -168,7 +168,16 @@ export function App() {
         }
         busy={loading}
       >
-        {showSkeleton ? <PageSkeleton /> : Screen && !holdForSetup ? <Screen params={route.params} /> : null}
+        {Screen && !showSkeleton && !holdForSetup ? (
+          <Screen params={route.params} />
+        ) : route.layout === 'workspace' ? (
+          // The workspace shell leaves `main` to the screen: keep one while its chunk loads.
+          <main id="main" tabIndex={-1} className="workspace-placeholder">
+            {showSkeleton && <PageSkeleton />}
+          </main>
+        ) : showSkeleton ? (
+          <PageSkeleton />
+        ) : null}
       </AppShell>
       <DropZone title={t('import.drop')} hint={t('import.dropHint')} onFile={onDrop} />
       {importOpen && (

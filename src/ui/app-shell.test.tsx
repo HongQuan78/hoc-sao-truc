@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppShell, type AppShellProps } from './AppShell';
@@ -12,7 +13,7 @@ const items: NavItem[] = [
   { id: 'settings', href: '#/settings', label: 'Cài đặt', icon: <SettingsIcon />, active: false },
 ];
 
-function renderShell(layout: AppShellProps['layout'], onImport = vi.fn()) {
+function renderShell(layout: AppShellProps['layout'], onImport = vi.fn(), children: ReactNode = <p>content</p>) {
   return render(
     <AppShell
       layout={layout}
@@ -25,7 +26,7 @@ function renderShell(layout: AppShellProps['layout'], onImport = vi.fn()) {
         importAction: { label: 'Nhập bài', onClick: onImport },
       }}
     >
-      <p>content</p>
+      {children}
     </AppShell>,
   );
 }
@@ -69,6 +70,21 @@ describe('AppShell', () => {
     expect(screen.getAllByRole('navigation')).toHaveLength(1);
     expect(container.querySelector('.page')).toBeNull();
     expect(container.querySelector('.app-shell')?.getAttribute('data-layout')).toBe('workspace');
+  });
+
+  it('workspace: the screen owns main — exactly one main landmark, and the skip link focuses it', () => {
+    renderShell(
+      'workspace',
+      vi.fn(),
+      <main id="main" tabIndex={-1}>
+        sheet
+      </main>,
+    );
+    const mains = screen.getAllByRole('main');
+    expect(mains).toHaveLength(1);
+    expect(mains[0].textContent).toBe('sheet');
+    fireEvent.click(screen.getByRole('link', { name: 'Bỏ qua tới nội dung chính' }));
+    expect(document.activeElement).toBe(mains[0]);
   });
 
   it('focus (Lesson) shows no top bar and no navigation', () => {

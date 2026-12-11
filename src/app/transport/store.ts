@@ -41,6 +41,16 @@ export type TransportState = {
   /** Play was pressed; the context / samples are getting ready. */
   preparing: boolean;
   countingIn: boolean;
+  /**
+   * Read-only, for the count-in pill: the count-in beat sounding (1-based; 0
+   * when not counting in), the count-in bar's beats and its tempo (whole BPM
+   * at the current %). Updated once per beat, never per frame.
+   */
+  countInBeat: number;
+  countInBeats: number;
+  countInBpm: number;
+  /** Read-only: the pass through the A–B loop in this run (1 = the first pass; 0 = no loop run). */
+  loopPass: number;
   metronome: boolean;
   /** Flute samples sound in Theo nhịp (off after "Chỉ dùng máy đếm nhịp"); session-only. */
   flute: boolean;
@@ -65,6 +75,10 @@ export const INITIAL_TRANSPORT_STATE: TransportState = {
   paused: false,
   preparing: false,
   countingIn: false,
+  countInBeat: 0,
+  countInBeats: 0,
+  countInBpm: 0,
+  loopPass: 0,
   metronome: false,
   flute: true,
   ended: false,

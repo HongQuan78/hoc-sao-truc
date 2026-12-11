@@ -101,24 +101,24 @@ describe('Song screen (CAP-6)', () => {
     expect(lyrics.filter((l) => l.startsWith('2:')).every((l) => /^2:(_{6}|—)$/.test(l))).toBe(true);
     expect(lastXml()).not.toMatch(/[●○◐]/);
     expect(renderer.render.mock.calls.at(-1)?.[1]).toEqual({ staff: expect.any(String), label: expect.any(String), line: expect.any(String), meta: expect.any(String) });
-    await waitFor(() => expect(screen.queryByText('Đang vẽ bản nhạc…')).toBeNull());
-    expect(screen.getByRole('button', { name: 'Đô Rê Mi' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Thế bấm' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Tên thế bấm' }).getAttribute('aria-pressed')).toBe('false');
+    await waitFor(() => expect(screen.queryByTestId('sheet-skeleton')).toBeNull());
+    expect(screen.getByRole('radio', { name: 'Đô Rê Mi' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('switch', { name: 'Thế bấm' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('switch', { name: 'Tên thế bấm' }).getAttribute('aria-checked')).toBe('false');
   });
 
   it('style Đô Rê Mi → C D E → Tắt re-renders without a reload, and survives a reload', async () => {
     await openSong();
     const calls = renderer.render.mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: 'C D E' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'C D E' }));
     await waitFor(() => expect(renderer.render.mock.calls.length).toBeGreaterThan(calls));
     expect(useSettingsStore.getState().settings.naming.style).toBe('letter');
     expect(lyricTexts(lastXml()).filter((l) => l.startsWith('1:')).every((l) => /^1:[A-G]/.test(l))).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tắt' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Tắt' }));
     await waitFor(() => expect(useSettingsStore.getState().settings.naming.style).toBe('off'));
     await waitFor(() => expect(lyricTexts(lastXml()).every((l) => /^1:(_{6}|—)$/.test(l))).toBe(true));
-    expect(screen.getByRole('button', { name: 'Tắt' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Tắt' }).getAttribute('aria-checked')).toBe('true');
     expect(renderer.create).toHaveBeenCalledTimes(1);
 
     // App reload: a fresh boot reads the stored choice back.
@@ -130,22 +130,22 @@ describe('Song screen (CAP-6)', () => {
 
   it('"Thế bấm" off drops the diagram line; "Tên thế bấm" adds the fingering-name line', async () => {
     await openSong();
-    fireEvent.click(screen.getByRole('button', { name: 'Thế bấm' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Thế bấm' }));
     await waitFor(() => expect(useSettingsStore.getState().settings.naming.holeDiagram).toBe(false));
     await waitFor(() => expect(lastXml()).not.toMatch(/_{6}/));
     expect(lyricTexts(lastXml()).every((l) => l.startsWith('1:'))).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tên thế bấm' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Tên thế bấm' }));
     await waitFor(() => expect(lyricTexts(lastXml()).some((l) => l.startsWith('2:'))).toBe(true));
-    expect(screen.getByRole('button', { name: 'Tên thế bấm' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('switch', { name: 'Tên thế bấm' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('fast taps compose: queued writes each start from the previous result', async () => {
     await openSong();
-    fireEvent.click(screen.getByRole('button', { name: 'Thế bấm' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Thế bấm' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Tên thế bấm' }));
-    fireEvent.click(screen.getByRole('button', { name: 'C D E' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Thế bấm' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Thế bấm' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Tên thế bấm' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'C D E' }));
     await waitFor(() => expect(useSettingsStore.getState().settings.naming.style).toBe('letter'));
     expect(useSettingsStore.getState().settings.naming).toMatchObject({ holeDiagram: true, fingeringNames: true, style: 'letter' });
   });
@@ -184,11 +184,11 @@ describe('Song screen (CAP-6)', () => {
 
   it('a failed settings write keeps the previous render and shows the error', async () => {
     await openSong();
-    await waitFor(() => expect(screen.queryByText('Đang vẽ bản nhạc…')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('sheet-skeleton')).toBeNull());
     const calls = renderer.render.mock.calls.length;
     useStorageStore.getState().db?.close();
     useStorageStore.setState({ db: null });
-    fireEvent.click(screen.getByRole('button', { name: 'C D E' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'C D E' }));
     expect(await screen.findByText('Chưa lưu được')).toBeTruthy();
     expect(useSettingsStore.getState().settings.naming.style).toBe('solfege');
     expect(renderer.render.mock.calls.length).toBe(calls);
@@ -205,7 +205,10 @@ describe('Song screen (CAP-6)', () => {
   it('shows a loading state until the library is loaded', () => {
     useLibraryStore.setState({ loaded: false });
     render(<SongScreen params={{ id: 'starter:trong-com' }} />);
-    expect(screen.getByRole('status').textContent).toBe('Đang mở bài…');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Đang mở bài');
+    expect(screen.getByTestId('song-loading').getAttribute('aria-busy')).toBe('true');
+    // The dock is there but disabled until the song is ready.
+    expect(screen.getByRole('button', { name: 'Phát' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('OSMD failure: the sheet.render error card with "Về thư viện", nothing thrown', async () => {

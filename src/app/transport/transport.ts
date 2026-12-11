@@ -146,6 +146,8 @@ export type Transport = {
   advance(): AdvanceOutcome;
   /** The note at the cursor. */
   currentNote(): ExpectedNote | null;
+  /** Read-only: the cursor note's place in its bar (1-based, that bar pass's notes in order), or null. */
+  currentNoteInBar(): number | null;
   /** The notes a run started now would cover: from the cursor to loop B or the song end. */
   runNotes(): ExpectedNote[];
   /** The notes of one loop pass (A to B), for the passes after a wrap; [] without a loop. */
@@ -186,7 +188,8 @@ type Run = {
 
 export function createTransport(deps: TransportDeps): Transport {
   const get = useTransportStore.getState;
-  const set = (patch: Partial<TransportState>) => useTransportStore.setState(patch);
+  // A count-in that stops (end, pause, stop, seek, failure) clears its beat with it.
+  const set = (patch: Partial<TransportState>) => useTransportStore.setState(patch.countingIn === false ? { countInBeat: 0, ...patch } : patch);
 
   type Song = LoadedSong & { endBeat: number; clicks: { startBeat: number; accent: boolean }[] };
   let song: Song | null = null;
@@ -352,11 +355,20 @@ export function createTransport(deps: TransportDeps): Transport {
     const beat = liveBeat(r, t);
     const s = get();
     const key = noteAt(beat)?.noteKey ?? null;
-    const countingIn = r.countIn.length > 0 && (positionAt(r.anchors, t) ?? 0) < r.countInEnd - EPS;
+    const raw = positionAt(r.anchors, t) ?? 0;
+    const countingIn = r.countIn.length > 0 && raw < r.countInEnd - EPS;
     const patch: Partial<TransportState> = {};
     if (key !== s.currentNoteKey) patch.currentNoteKey = key;
     if (Math.floor(beat + EPS) !== Math.floor(s.positionBeat + EPS) || key !== s.currentNoteKey) patch.positionBeat = beat;
     if (countingIn !== s.countingIn) patch.countingIn = countingIn;
+    if (countingIn) {
+      // The count-in click sounding now (1-based): the clicks at or before the raw beat.
+      const heard = r.countIn.filter((c) => c.beat <= raw + EPS).length;
+      const countInBeat = Math.min(r.countIn.length, Math.max(1, heard));
+      if (countInBeat !== s.countInBeat) patch.countInBeat = countInBeat;
+    }
+    // The live beat jumped back while a loop is set: a new pass through A–B.
+    if (s.loop && !countingIn && beat < s.positionBeat - EPS) patch.loopPass = s.loopPass + 1;
     if (Object.keys(patch).length > 0) set(patch);
   }
 
@@ -395,7 +407,18 @@ export function createTransport(deps: TransportDeps): Transport {
     };
     run.timer = deps.setInterval(tick, TICK_MS);
     run.frameId = deps.requestFrame(frame);
-    set({ playing: true, paused: false, preparing: false, countingIn: clicks.length > 0, interrupted: false, error: null, positionBeat: start });
+    const counting = clicks.length > 0;
+    set({
+      playing: true,
+      paused: false,
+      preparing: false,
+      countingIn: counting,
+      ...(counting ? { countInBeat: 1, countInBeats: clicks.length, countInBpm: Math.round((tempoAt(song.tempos, start) * s.tempoPct) / 100) } : {}),
+      loopPass: s.loop && s.loopPass === 0 ? 1 : s.loopPass,
+      interrupted: false,
+      error: null,
+      positionBeat: start,
+    });
     tick();
   }
 
@@ -423,12 +446,13 @@ export function createTransport(deps: TransportDeps): Transport {
       atEnd = false;
       const range = loopBeats();
       const from = range ? range.startBeat : 0;
-      set({ positionBeat: from, currentNoteKey: noteFrom(from)?.noteKey ?? null });
+      set({ positionBeat: from, currentNoteKey: noteFrom(from)?.noteKey ?? null, loopPass: 0 });
     }
     if (s.mode === 'wait') {
       // Chờ: the clock never runs and nothing sounds (no samples or clicks leak into the mic).
       cancelPending();
-      set({ playing: true, paused: false, preparing: false, countingIn: false, interrupted: false, error: null });
+      const pass = get().loopPass;
+      set({ playing: true, paused: false, preparing: false, countingIn: false, interrupted: false, error: null, loopPass: s.loop && pass === 0 ? 1 : pass });
       return;
     }
     const started = deps.engine.startOutput(); // synchronous create/resume inside the gesture (AD-2)
@@ -471,7 +495,7 @@ export function createTransport(deps: TransportDeps): Transport {
     teardown(true);
     const range = loopBeats();
     const from = range ? range.startBeat : 0;
-    set({ playing: false, paused: false, countingIn: false, ended: false, positionBeat: from, currentNoteKey: noteFrom(from)?.noteKey ?? null });
+    set({ playing: false, paused: false, countingIn: false, ended: false, loopPass: 0, positionBeat: from, currentNoteKey: noteFrom(from)?.noteKey ?? null });
   }
 
   /** Moves to `note`; a target outside the loop clears it. */
@@ -485,6 +509,7 @@ export function createTransport(deps: TransportDeps): Transport {
     if (mode === 'wait' || mode === 'tempo') {
       patch.playing = false;
       patch.paused = false;
+      patch.loopPass = 0;
     }
     if (mode === 'tempo') {
       cancelPending();
@@ -494,6 +519,7 @@ export function createTransport(deps: TransportDeps): Transport {
     if (range && (note.startBeat < range.startBeat - EPS || note.startBeat >= range.endBeat - EPS)) {
       patch.loop = null;
       patch.loopA = null;
+      patch.loopPass = 0;
     }
     set(patch);
     const t = now();
@@ -538,7 +564,7 @@ export function createTransport(deps: TransportDeps): Transport {
   }
 
   function setLoop(loop: BarLoop | null): void {
-    set({ loop, loopA: null });
+    set({ loop, loopA: null, loopPass: loop && get().playing ? 1 : 0 });
     if (run) run.endAt = null;
   }
 
@@ -575,7 +601,7 @@ export function createTransport(deps: TransportDeps): Transport {
     const range = loopBeats();
     if (range && (!next || next.startBeat >= range.endBeat - EPS)) {
       const first = noteFrom(range.startBeat);
-      if (first) set({ positionBeat: first.startBeat, currentNoteKey: first.noteKey });
+      if (first) set({ positionBeat: first.startBeat, currentNoteKey: first.noteKey, loopPass: get().loopPass + 1 });
       return 'wrapped';
     }
     if (!next) {
@@ -585,6 +611,15 @@ export function createTransport(deps: TransportDeps): Transport {
     }
     set({ positionBeat: next.startBeat, currentNoteKey: next.noteKey });
     return 'advanced';
+  }
+
+  function currentNoteInBar(): number | null {
+    const i = indexOfCurrent();
+    if (!song || i < 0) return null;
+    const n = song.notes[i];
+    let place = 1;
+    for (let j = i - 1; j >= 0 && song.notes[j].measureIndex === n.measureIndex && song.notes[j].passIndex === n.passIndex; j--) place++;
+    return place;
   }
 
   function passNotes(): ExpectedNote[] {
@@ -689,6 +724,7 @@ export function createTransport(deps: TransportDeps): Transport {
     setMode,
     advance,
     currentNote: () => (song ? (song.notes[indexOfCurrent()] ?? null) : null),
+    currentNoteInBar,
     runNotes,
     passNotes,
     beatAt,
