@@ -25,11 +25,16 @@ export type AppShellProps = {
 
 /**
  * Skip link → top bar → banners → `main#main`. Below 1024px page layouts
- * also show the bottom bar with the same tabs.
+ * also show the bottom bar with the same tabs. On the workspace the screen
+ * owns the `main` landmark (Song: the sheet, with its sub-header, dock and
+ * panel around it), so the shell's content box is a plain element and the
+ * skip link goes to the screen's `#main`.
  */
 export function AppShell({ layout, skipLinkLabel, topBar, banners, busy, children }: AppShellProps) {
-  const main = useRef<HTMLElement>(null);
+  const main = useRef<HTMLElement | null>(null);
   const withBottomBar = layout === 'page';
+  const workspace = layout === 'workspace';
+  const Content = workspace ? 'div' : 'main';
   return (
     <div className="app-shell" data-layout={layout} data-bottom-bar={withBottomBar ? 'shown' : 'hidden'}>
       <a
@@ -38,16 +43,25 @@ export function AppShell({ layout, skipLinkLabel, topBar, banners, busy, childre
         onClick={(e) => {
           // Hash routing: never let "#main" reach the router.
           e.preventDefault();
-          main.current?.focus();
+          const target = workspace ? (document.getElementById('main') ?? main.current) : main.current;
+          target?.focus();
         }}
       >
         {skipLinkLabel}
       </a>
       {layout !== 'focus' && <AppTopBar {...topBar} variant={layout === 'setup' ? 'lockup' : 'full'} />}
       {banners}
-      <main ref={main} id="main" className="app-shell__main" tabIndex={-1} aria-busy={busy || undefined}>
+      <Content
+        ref={(el: HTMLElement | null) => {
+          main.current = el;
+        }}
+        id={workspace ? undefined : 'main'}
+        className="app-shell__main"
+        tabIndex={-1}
+        aria-busy={busy || undefined}
+      >
         {layout === 'page' || layout === 'setup' ? <div className="page">{children}</div> : children}
-      </main>
+      </Content>
       {withBottomBar && <BottomBar {...topBar.nav} />}
     </div>
   );

@@ -77,6 +77,10 @@ vi.mock('../../adapters/score/osmd-renderer', () => ({
         return h.renderer.elements.get(short)!;
       },
       measureElementFor: () => document.createElementNS('http://www.w3.org/2000/svg', 'g'),
+      staffSpace: () => 10,
+      staffBandFor: () => null,
+      headFor: () => null,
+      labelsFor: () => [],
       noteAtPoint: () => null,
       drawnNotes: () => [],
       dispose: h.renderer.dispose,

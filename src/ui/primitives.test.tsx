@@ -16,6 +16,7 @@ import { Switch } from './Switch';
 import { Toast, ToastViewport } from './Toast';
 import { useDelayedVisibility } from './use-delayed-visibility';
 import { RangeStrip } from './RangeStrip';
+import { Tabs } from './Tabs';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -455,5 +456,56 @@ describe('RangeStrip', () => {
     expect(ticks.length).toBeGreaterThan(0);
     expect(ticks.every((t) => t!.startsWith('C'))).toBe(true);
     expect(container.querySelectorAll('.range-strip__tick').length).toBeGreaterThan(ticks.length);
+  });
+});
+
+describe('Tabs', () => {
+  function Harness() {
+    const [value, setValue] = useState<'a' | 'b' | 'c'>('a');
+    return (
+      <Tabs
+        label="Mục"
+        value={value}
+        onChange={setValue}
+        tabs={[
+          { value: 'a', label: 'Hiển thị', content: <p>A</p> },
+          { value: 'b', label: 'Thông tin', content: <p>B</p> },
+          { value: 'c', label: 'Lần luyện', content: <p>C</p> },
+        ]}
+      />
+    );
+  }
+
+  it('a labelled tablist; the selected tab is aria-selected, the only tab stop, and controls the visible panel', () => {
+    render(<Harness />);
+    expect(screen.getByRole('tablist', { name: 'Mục' })).toBeTruthy();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
+    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+    const panel = screen.getByRole('tabpanel');
+    expect(panel.id).toBe(tabs[0].getAttribute('aria-controls'));
+    expect(panel.getAttribute('aria-labelledby')).toBe(tabs[0].id);
+    expect(panel.textContent).toBe('A');
+    fireEvent.click(tabs[2]);
+    expect(screen.getByRole('tabpanel').textContent).toBe('C');
+    expect(tabs[2].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('arrow keys rove and select, wrapping; Home and End jump', () => {
+    render(<Harness />);
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    tab('Hiển thị').focus();
+    fireEvent.keyDown(tab('Hiển thị'), { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tab('Thông tin'));
+    expect(tab('Thông tin').getAttribute('aria-selected')).toBe('true');
+    expect(tab('Thông tin').tabIndex).toBe(0);
+    fireEvent.keyDown(tab('Thông tin'), { key: 'End' });
+    expect(document.activeElement).toBe(tab('Lần luyện'));
+    fireEvent.keyDown(tab('Lần luyện'), { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tab('Hiển thị'));
+    fireEvent.keyDown(tab('Hiển thị'), { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(tab('Lần luyện'));
+    fireEvent.keyDown(tab('Lần luyện'), { key: 'Home' });
+    expect(tab('Hiển thị').getAttribute('aria-selected')).toBe('true');
   });
 });

@@ -1072,3 +1072,65 @@ describe('transport tempo map (story 21)', () => {
     expect(songOf(FOUR_BARS).tempos).toEqual([{ beat: 0, bpm: 120 }]);
   });
 });
+
+describe('transport read-only state for the Song readout (story 29)', () => {
+  it('count-in: countInBeats is the bar, countInBeat steps 1 → N as clicks pass, countInBpm is the played tempo, 0 after the downbeat', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setTempo(90);
+    h.transport.toggleMetronome();
+    h.transport.play();
+    await flush();
+    expect(h.store()).toMatchObject({ countingIn: true, countInBeats: 4, countInBeat: 1, countInBpm: 108 }); // 90% of 120
+    const seen: number[] = [];
+    for (let i = 0; i < 120 && h.store().countingIn; i++) {
+      h.advance(TICK_MS / 1000);
+      const b = h.store().countInBeat;
+      if (h.store().countingIn && seen.at(-1) !== b) seen.push(b);
+    }
+    expect(seen).toEqual([1, 2, 3, 4]);
+    expect(h.store()).toMatchObject({ countingIn: false, countInBeat: 0 });
+  });
+
+  it('loopPass: 1 on the first pass of a Nghe loop, 2 after the wrap, 0 after stop()', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setLoop({ startMeasure: 1, endMeasure: 2 });
+    h.transport.stop();
+    h.transport.play();
+    await flush();
+    expect(h.store().loopPass).toBe(1);
+    h.advance(5); // 8 beats at 0.5 s = 4 s, plus the start delay
+    expect(h.store().loopPass).toBe(2);
+    h.transport.stop();
+    expect(h.store().loopPass).toBe(0);
+  });
+
+  it('loopPass: +1 when a Chờ advance() wraps', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.setMode('wait');
+    h.transport.setLoop({ startMeasure: 1, endMeasure: 2 });
+    h.transport.stop();
+    h.transport.play();
+    expect(h.store().loopPass).toBe(1);
+    for (let i = 0; i < 5; i++) h.transport.advance();
+    expect(h.transport.advance()).toBe('wrapped');
+    expect(h.store().loopPass).toBe(2);
+  });
+
+  it('currentNoteInBar: 3 on a bar’s third note, 1 on the first note of a repeated pass', async () => {
+    const h = make();
+    await h.transport.load('s');
+    h.transport.seek('0:2:0');
+    expect(h.transport.currentNoteInBar()).toBe(3);
+    h.transport.dispose();
+
+    const v = make({ song: songOf(FIXTURES['repeat-volta.musicxml']) });
+    await v.transport.load('s');
+    v.transport.seek('1:0:1');
+    expect(v.transport.currentNoteInBar()).toBe(1);
+    v.transport.seek('1:1:1');
+    expect(v.transport.currentNoteInBar()).toBe(2);
+  });
+});

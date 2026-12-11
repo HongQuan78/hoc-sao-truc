@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ErrorNotice } from '../../app/error-boundary';
-import { useT } from '../../app/i18n';
+import { keyLabel, useT } from '../../app/i18n';
 import { activeRange, rangeReport, type ImportDraft } from '../../app/library/import';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useActiveProfile } from '../../app/stores/profile-store';
@@ -9,7 +9,7 @@ import type { AppError } from '../../core/errors';
 import { checkRange } from '../../core/music';
 import type { Score } from '../../core/schemas';
 import { Button, FileIcon, MiniStaff, Notice, RangeStrip } from '../../ui';
-import { ChoiceList, ImportFooter, keyLabel, noteName, signed } from './import-frame';
+import { ChoiceList, ImportFooter, noteName, signed } from './import-frame';
 
 /** Notes drawn in the opening preview (story 28 replaces it with the shared engraving). */
 export const PREVIEW_NOTES = 8;

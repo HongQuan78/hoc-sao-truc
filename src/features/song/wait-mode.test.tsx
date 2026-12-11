@@ -54,7 +54,7 @@ const h = vi.hoisted(() => {
     engine.lastError = lastError;
     for (const fn of [...stateListeners]) fn(s);
   }
-  const renderer = { render: vi.fn(), dispose: vi.fn(), elements: new Map<string, Element>() };
+  const renderer = { render: vi.fn(), dispose: vi.fn(), elements: new Map<string, Element>(), labels: new Map<string, Element[]>() };
   return { listeners, engine, setState, renderer };
 });
 
@@ -76,6 +76,16 @@ vi.mock('../../adapters/score/osmd-renderer', () => ({
         return h.renderer.elements.get(short)!;
       },
       measureElementFor: () => document.createElementNS('http://www.w3.org/2000/svg', 'g'),
+      staffSpace: () => 10,
+      staffBandFor: () => null,
+      headFor: () => null,
+      // Line 1 the name, line 2 the diagram slot (the default labels with a profile).
+      labelsFor: (key: string) => {
+        const short = key.split(':').slice(0, 2).join(':');
+        const text = () => document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        if (!h.renderer.labels.has(short)) h.renderer.labels.set(short, [text(), text()]);
+        return h.renderer.labels.get(short)!;
+      },
       noteAtPoint: () => null,
       drawnNotes: () => [],
       dispose: h.renderer.dispose,
@@ -103,6 +113,7 @@ beforeEach(async () => {
   h.engine.deny = false;
   h.setState('idle');
   h.renderer.elements.clear();
+  h.renderer.labels.clear();
   h.renderer.render.mockImplementation(async () => ({ ok: true, value: undefined }));
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
   useProfileStore.setState({ profiles: [], loaded: false });
@@ -152,7 +163,7 @@ describe('Song in Chờ (CAP-8)', () => {
     await openSong();
     expect(screen.queryByTestId('wait-mic-invite')).toBeNull(); // Nghe needs no mic
     act(() => transport.setMode('wait'));
-    expect(screen.getByText('Cho phép micro để mình nghe bạn thổi.')).toBeTruthy();
+    expect(screen.getByText('Chế độ Chờ cần micro để nghe bạn thổi.')).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Bật micro' })));
     expect(h.engine.start).toHaveBeenCalled();
     expect(screen.queryByTestId('wait-mic-invite')).toBeNull();
@@ -170,6 +181,8 @@ describe('Song in Chờ (CAP-8)', () => {
     expect(screen.getByTestId('wait-mic-error')).toBeTruthy();
     expect(screen.getByTestId('mic-denied-help')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
+    // "Chỉ nghe mẫu" stays available after a denial (story 29).
+    expect(within(screen.getByTestId('wait-mic-error')).getByRole('button', { name: 'Chỉ nghe mẫu' })).toBeTruthy();
     expect(useTransportStore.getState().playing).toBe(false);
     act(() => key('1'));
     expect(screen.queryByTestId('wait-mic-error')).toBeNull();
@@ -184,7 +197,9 @@ describe('Song in Chờ (CAP-8)', () => {
     expect(useTransportStore.getState().playing).toBe(true);
     const first = transport.currentNote()!;
     play(first.midi + 12); // overblown
-    expect(screen.getByTestId('sheet-badges').textContent).toBe('↑8');
+    // Shape + glyph + word: the octave pill and its caption.
+    expect(screen.getByTestId('sheet-badges').querySelector('.sheet-mark--octave')?.textContent).toBe('↑8');
+    expect(screen.getByTestId('sheet-badges').querySelector('.sheet-caption--octave')?.textContent).toBe('Quãng tám');
     play(first.midi);
     expect(useTransportStore.getState().currentNoteKey).not.toBe(first.noteKey);
     const firstEl = h.renderer.elements.get(first.noteKey.split(':').slice(0, 2).join(':'))!;
@@ -238,6 +253,33 @@ describe('Song in Chờ (CAP-8)', () => {
     fireEvent.click(chip);
     expect(useTransportStore.getState().tempoPct).toBe(80);
     expect(seek).not.toHaveBeenCalled();
+  });
+
+  it("the current note's inline diagram, and only it, is marked current as the cursor moves", async () => {
+    await openSong();
+    const layer = await screen.findByTestId('sheet-diagrams');
+    await waitFor(() => expect(layer.querySelectorAll('.sheet-diagram').length).toBeGreaterThan(2));
+    expect(layer.getAttribute('aria-hidden')).toBe('true');
+    const keys = [...layer.querySelectorAll<HTMLElement>('.sheet-diagram')].map((d) => d.dataset.key!);
+    for (const k of [keys[1], keys[2]]) {
+      act(() => useTransportStore.setState({ currentNoteKey: `${k}:0` }));
+      const current = [...layer.querySelectorAll<HTMLElement>('.sheet-diagram[data-current]')];
+      expect(current.map((d) => d.dataset.key)).toEqual([k]);
+    }
+  });
+
+  it('a sheet red-sea chip, once tapped, slows the tempo and stays gone for the run; the bar shows its marks again', async () => {
+    await openSong();
+    const wrong = (noteKey: string) => ({ sessionId: 's', noteKey, measureIndex: 0, expectedMidi: 74, measuredMidi: 76, centsFromTarget: null, state: 'wrong' as const, onsetMs: 0 });
+    act(() => usePracticeStore.setState({ runId: 'r1', noteKeys: ['0:0:0', '0:1:0'], results: { '0:0:0': wrong('0:0:0'), '0:1:0': wrong('0:1:0') } }));
+    const chip = await screen.findByRole('button', { name: 'Ô nhịp 1 sai nhiều. Thử chậm hơn: giảm nhịp độ 20%' });
+    expect(screen.getByTestId('sheet-badges').querySelectorAll('.sheet-mark')).toHaveLength(0);
+    fireEvent.click(chip);
+    expect(useTransportStore.getState().tempoPct).toBe(80);
+    expect(screen.queryByTestId('sheet-chip')).toBeNull();
+    expect(screen.getByTestId('sheet-badges').querySelectorAll('.sheet-mark--wrong')).toHaveLength(2);
+    act(() => usePracticeStore.setState({ noteKeys: ['0:0:0', '0:1:0', '0:2:0'], results: { ...usePracticeStore.getState().results, '0:2:0': wrong('0:2:0') } }));
+    expect(screen.queryByTestId('sheet-chip')).toBeNull();
   });
 
   it('the live region announces new bars and the run summary, at most once per second', async () => {
@@ -318,6 +360,7 @@ describe('Results and history (CAP-10)', () => {
     expect(s.bars[s.loop!.startMeasure].measureIndex).toBe(first.measureIndex);
   });
 
+  // Two full runs, frame by frame: slow under a parallel full-suite run.
   it('Esc closes Results and keeps the colouring; "Chơi lại cả bài" listens again; a better run is a personal best', async () => {
     await openSong();
     act(() => transport.setMode('wait'));
@@ -339,7 +382,7 @@ describe('Results and history (CAP-10)', () => {
     expect(await dlg.findByText('Tốt nhất từ trước tới giờ')).toBeTruthy();
     expect(dlg.getByTestId('results-ring').getAttribute('data-best')).toBe('true');
     expect(dlg.getByTestId('results-clean').textContent).toBe('Không có ô nhịp nào sai');
-  });
+  }, 20_000);
 
   it('a failed save still opens Results, with the error notice; nothing is half-written', async () => {
     await openSong();

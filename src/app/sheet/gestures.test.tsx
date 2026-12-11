@@ -55,6 +55,10 @@ function fakeRenderer(): SheetRenderer {
     drawnNotes: () => [],
     elementFor: () => null,
     measureElementFor: () => null,
+    staffSpace: () => 10,
+    staffBandFor: () => null,
+    headFor: () => null,
+    labelsFor: () => [],
     noteAtPoint: vi.fn(),
     dispose: vi.fn(),
   };

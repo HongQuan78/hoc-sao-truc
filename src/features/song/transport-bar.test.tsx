@@ -29,6 +29,10 @@ vi.mock('../../adapters/score/osmd-renderer', () => ({
       keyAt: () => null,
       elementFor: () => null,
       measureElementFor: () => null,
+      staffSpace: () => 10,
+      staffBandFor: () => null,
+      headFor: () => null,
+      labelsFor: () => [],
       noteAtPoint: renderer.noteAtPoint,
       drawnNotes: () => [],
       dispose: renderer.dispose,
@@ -103,23 +107,25 @@ describe('Song transport bar (CAP-7)', () => {
     await openSong();
     const bar = within(toolbar());
     const play = bar.getByRole('button', { name: 'Phát' });
-    const stop = bar.getByRole('button', { name: 'Dừng' });
+    const stop = bar.getByRole('button', { name: 'Về đầu bài' });
     bar.getByRole('button', { name: 'Chậm hơn 5%' });
     bar.getByRole('button', { name: 'Nhanh hơn 5%' });
     bar.getByRole('button', { name: 'Máy đếm nhịp' });
     bar.getByRole('button', { name: 'Đặt điểm A của đoạn lặp ở ô nhịp đang phát' });
     expect(screen.getByTestId('transport-tempo').textContent).toBe('100%');
     const stops = within(toolbar()).getAllByRole('button').filter((b) => b.tabIndex === 0);
-    expect(stops).toEqual([play]);
-    play.focus();
-    fireEvent.keyDown(play, { key: 'ArrowRight' });
-    expect(document.activeElement).not.toBe(play);
+    // Dock order: "Về đầu bài", then play (DESIGN.md → Transport dock).
+    expect(stops).toEqual([stop]);
+    stop.focus();
+    fireEvent.keyDown(stop, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(play);
     fireEvent.keyDown(document.activeElement!, { key: 'End' });
     fireEvent.keyDown(document.activeElement!, { key: 'Home' });
-    expect(document.activeElement).toBe(play);
-    fireEvent.keyDown(play, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(stop);
+    fireEvent.keyDown(stop, { key: 'ArrowLeft' });
     expect(document.activeElement).toBe(within(toolbar()).getAllByRole('button').at(-1));
-    expect(stop).toBeTruthy();
+    // Tooltips carry the shortcut; the accessible name stays the plain label.
+    expect(bar.getByRole('button', { name: 'Máy đếm nhịp' }).getAttribute('data-tip')).toBe('Máy đếm nhịp · M');
   });
 
   it('play starts output-only audio in the gesture (no mic), loads the voices and schedules notes', async () => {
@@ -154,7 +160,7 @@ describe('Song transport bar (CAP-7)', () => {
     expect(moved).not.toBe('0:0:0');
     key('l');
     expect(useTransportStore.getState().loop).not.toBeNull();
-    expect(screen.getByTestId('transport-loop').textContent).toMatch(/^Lặp ô \d+–\d+$/);
+    expect(screen.getByTestId('transport-loop').textContent).toMatch(/^Ô \d+–\d+$/);
     key('L');
     expect(useTransportStore.getState().loop).toBeNull();
     key('Escape');
@@ -308,12 +314,12 @@ describe('Song transport bar (CAP-7)', () => {
     });
     await openSong();
     const bar = within(toolbar());
-    expect(bar.queryByRole('button', { name: 'Dừng' })).toBeNull();
+    expect(bar.queryByRole('button', { name: 'Về đầu bài' })).toBeNull();
     fireEvent.click(bar.getByRole('button', { name: 'Thêm điều khiển' }));
     const dialog = screen.getByRole('dialog', { name: 'Điều khiển phát nhạc' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Máy đếm nhịp' }));
     expect(useTransportStore.getState().metronome).toBe(true);
-    within(dialog).getByRole('button', { name: 'Dừng' });
+    within(dialog).getByRole('button', { name: 'Về đầu bài' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });

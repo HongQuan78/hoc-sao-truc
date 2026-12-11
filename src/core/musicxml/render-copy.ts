@@ -11,6 +11,15 @@ import { err, ok, type Result } from '../result';
 import { melodySources } from './parse';
 import { child, childrenNamed, textAt, type XmlNode } from './xml-node';
 
+/**
+ * The text of the placeholder lyric that reserves the fingering-diagram slot
+ * under a note (app/sheet draws the diagram there; adapters/score hides the
+ * text). The renderer lays it out like any label, so its spacing keeps the
+ * diagrams apart. At the label size (13px) it is a little wider than the
+ * diagram's 5.4sp.
+ */
+export const DIAGRAM_SLOT_TEXT = '_'.repeat(6);
+
 /** Where a label goes: the melody note's pass-0 position and its sounding midi (after `Score.transpose`). */
 export type LabelContext = { measureIndex: number; beatInMeasure: number; midi: number };
 

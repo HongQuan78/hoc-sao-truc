@@ -1,7 +1,9 @@
 /**
- * The A–B loop drawn on the sheet (CAP-7; EXPERIENCE.md → sheet canvas): a
- * jade (primary) band over the looped bars, one rect per system line, and two handles
- * (A at the first bar's left edge, B at the last bar's right edge) that move
+ * The A–B loop drawn on the sheet (CAP-7; EXPERIENCE.md → sheet canvas;
+ * DESIGN.md → loop-region): a `loop-region` tint over the looped bars, one
+ * rect per system line, jade edges at the loop's start and end, and two
+ * flag handles on top of those edges (A at the first bar's left edge, B at
+ * the last bar's right edge) that move
  * the loop by dragging or with ← / → when focused. A read-only projection of
  * `useTransportStore.loop` (AD-7) plus a local preview while a drag is in
  * progress; changes go out through `onLoop` (wired to `transport.setLoop`).
@@ -17,6 +19,13 @@ import { DRAG_THRESHOLD_PX } from './use-sheet-gestures';
 
 /** How far (px) a dragged handle's point is moved into the bar it is anchored to, off the bar edge. */
 export const HANDLE_INWARD_PX = 4;
+
+/**
+ * DESIGN.md → loop-region, in staff spaces: the region starts 1.6sp above
+ * the staff and ends a little under the lowest label row (the diagram row when
+ * it is on); 0.16sp edges; 1.7 × 1.6sp flags.
+ */
+export const LOOP_SP = { above: 1.6, below: 0.4, edge: 0.16, flagWidth: 1.7, flagHeight: 1.6 } as const;
 
 export type LoopEnd = 'a' | 'b';
 
@@ -133,13 +142,28 @@ export function useSheetLoop(renderer: SheetRenderer | null, drawn: number, refs
       const loop = previewed.current ?? s.loop;
       const bars = loop && renderer ? s.bars.slice(loop.startMeasure, loop.endMeasure + 1) : [];
       const origin = host.getBoundingClientRect();
+      const sp = renderer?.staffSpace() || 10;
+      /** A bar's part of the region: 1.6sp above its staff down through its label and diagram rows. */
       const rectOf = (measureIndex: number | undefined): Rect | null => {
         if (measureIndex === undefined || !renderer) return null;
-        const r = renderer.measureElementFor(measureIndex)?.getBoundingClientRect();
+        const band = renderer.staffBandFor(measureIndex);
+        const r = band
+          ? { left: band.left, right: band.right, top: band.top - LOOP_SP.above * sp, bottom: band.labelsBottom + LOOP_SP.below * sp }
+          : renderer.measureElementFor(measureIndex)?.getBoundingClientRect();
         return r ? { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top } : null;
       };
       const rects = [...new Set(bars.map((bar) => bar.measureIndex))].map(rectOf).filter((r): r is Rect => r !== null);
       const boxes = loopBoxes(rects);
+      const first = loop ? rectOf(s.bars[loop.startMeasure]?.measureIndex) : null;
+      const last = loop ? rectOf(s.bars[loop.endMeasure]?.measureIndex) : null;
+      /** The jade edge line on a loop end, as tall as that end's region. */
+      const edge = (which: LoopEnd, x: number, end: Rect) => {
+        const box = boxes.find((bx) => end.top < bx.top + bx.height && end.bottom > bx.top) ?? { top: end.top, height: end.bottom - end.top };
+        const el = document.createElement('div');
+        el.className = `sheet__loop-edge sheet__loop-edge--${which}`;
+        place(el, { left: x - (LOOP_SP.edge * sp) / 2, top: box.top, width: LOOP_SP.edge * sp, height: box.height });
+        return el;
+      };
       layer.replaceChildren(
         ...boxes.map((box) => {
           const el = document.createElement('div');
@@ -148,13 +172,15 @@ export function useSheetLoop(renderer: SheetRenderer | null, drawn: number, refs
           place(el, box);
           return el;
         }),
+        ...(first ? [edge('a', first.left, first)] : []),
+        ...(last ? [edge('b', last.right, last)] : []),
       );
       layer.dataset.loop = loop ? `${loop.startMeasure}-${loop.endMeasure}` : '';
-      const first = loop ? rectOf(s.bars[loop.startMeasure]?.measureIndex) : null;
-      const last = loop ? rectOf(s.bars[loop.endMeasure]?.measureIndex) : null;
-      // Handles straddle the band's top corners; their size comes from CSS (touch minimum).
-      placeAt(a, first ? { left: first.left, top: first.top } : null);
-      placeAt(b, last ? { left: last.right, top: last.top } : null);
+      // The flags (A / B handles) sit on top of each edge: A reaching right, B reaching left. CSS centres
+      // the handle on its anchor, the flag's centre; the button around it keeps the touch minimum.
+      const half = { x: LOOP_SP.flagWidth / 2 - LOOP_SP.edge / 2, y: LOOP_SP.flagHeight / 2 };
+      placeAt(a, first ? { left: first.left + half.x * sp, top: first.top - half.y * sp } : null);
+      placeAt(b, last ? { left: last.right - half.x * sp, top: last.top - half.y * sp } : null);
       a.dataset.bar = loop ? String(loop.startMeasure) : '';
       b.dataset.bar = loop ? String(loop.endMeasure) : '';
     };

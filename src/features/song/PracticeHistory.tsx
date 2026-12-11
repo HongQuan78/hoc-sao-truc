@@ -1,7 +1,8 @@
 /**
- * "Lần luyện" (CAP-10): the song's sessions newest first, in a collapsible
- * section under the sheet at every width. Reloaded after each saved run
- * (`historyVersion`). Past sessions never re-colour the sheet.
+ * "Lần luyện" (CAP-10): the song's sessions newest first, the content of the
+ * panel's "Lần luyện" tab. Reloaded after each saved run (`historyVersion`);
+ * a row skeleton while loading, never bare loading text. Past sessions never
+ * re-colour the sheet.
  */
 import { useEffect, useState } from 'react';
 import { formatDateTime, useT, type TFunction } from '../../app/i18n';
@@ -10,6 +11,7 @@ import { loadSessions, sectionLabels } from '../../app/practice/history';
 import { useSettingsStore } from '../../app/stores/settings-store';
 import { useTransportStore } from '../../app/transport';
 import type { AbSection, PracticeSession } from '../../core/schemas';
+import { Skeleton } from '../../ui';
 
 type Loaded = { scoreId: string; sessions: PracticeSession[] };
 
@@ -42,33 +44,34 @@ export function PracticeHistory({ scoreId }: { scoreId: string }) {
   const sessions = loaded?.scoreId === scoreId ? loaded.sessions : null;
 
   return (
-    <details className="history" data-testid="practice-history">
-      <summary className="history__summary type-title">{t('song.history.title')}</summary>
+    <div className="history" data-testid="practice-history" aria-busy={sessions === null || undefined}>
       {sessions === null ? (
-        <p className="type-body-md muted">{t('song.history.loading')}</p>
+        <div className="history__skeleton" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} height="40px" radius="var(--rounded-sm)" />
+          ))}
+        </div>
       ) : sessions.length === 0 ? (
-        <p className="type-body-md muted" data-testid="history-empty">
+        <p className="history__empty" data-testid="history-empty">
           {t('song.history.empty')}
         </p>
       ) : (
         <ul className="history__list">
           {sessions.map((s) => (
             <li key={s.id} className="history__item" data-testid="history-item">
-              <span className="type-body-md">{formatDateTime(s.at, lang)}</span>
+              <span className="history__meta">{formatDateTime(s.at, lang)}</span>
               <Sep t={t} />
-              <span className="type-body-md muted">{t(`song.history.mode.${s.mode}`)}</span>
+              <span>{t(`song.history.mode.${s.mode}`)}</span>
               <Sep t={t} />
-              <span className="type-body-md" data-testid="history-section">
-                {sectionText(t, s.abSection, bars)}
-              </span>
+              <span data-testid="history-section">{sectionText(t, s.abSection, bars)}</span>
               <Sep t={t} />
-              <span className="type-body-md">{t('song.history.pct', { pct: Math.round(s.pctCorrect) })}</span>
+              <span className="history__pct">{t('song.history.pct', { pct: Math.round(s.pctCorrect) })}</span>
               <Sep t={t} />
-              <span className="type-body-md muted">{s.meanCents === null ? t('song.results.none') : t('song.history.cents', { cents: Math.round(s.meanCents) })}</span>
+              <span className="history__meta">{s.meanCents === null ? t('song.results.none') : t('song.history.cents', { cents: Math.round(s.meanCents) })}</span>
             </li>
           ))}
         </ul>
       )}
-    </details>
+    </div>
   );
 }

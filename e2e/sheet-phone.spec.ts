@@ -72,7 +72,10 @@ for (const song of ['trong-com', 'ly-cay-da']) {
     await page.goto(`/#/song/starter:${song}`);
     await expect(page.locator('.sheet')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
     const boxes = await labelBoxes(page);
-    expect(boxes.some((b) => /^[●○◐]+$/.test(b.text.trim()))).toBe(true); // the diagram line is on
+    // The diagram line is on: a slot under the labels, drawn as bamboo diagrams; fingering is never typed.
+    expect(boxes.some((b) => /^_+$/.test(b.text.trim()))).toBe(true);
+    expect(boxes.some((b) => /[●○◐]/.test(b.text))).toBe(false);
+    expect(await page.getByTestId('sheet-diagrams').locator('svg.fingering--sheet').count()).toBeGreaterThan(0);
     expect(overlaps(boxes)).toEqual([]);
     expect(errors).toEqual([]);
   });

@@ -70,7 +70,7 @@ test('success signal: setup → Chờ → Results → drill, then the same offli
     // One wrong note first: live ✗ on the note, the cursor waits.
     const firstKey = await cursorKey(page);
     await playNote(page, (await target(page))! + 1);
-    await expect(page.locator('.sheet-badge--wrong'), `run ${run}: the wrong note is marked live`).toBeVisible();
+    await expect(page.locator('.sheet-mark--wrong'), `run ${run}: the wrong note is marked live`).toBeVisible();
     expect(await cursorKey(page)).toBe(firstKey);
 
     // Then every note right, to the end (the first note keeps its first-attempt ✗); the next one turns green.

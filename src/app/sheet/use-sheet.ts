@@ -13,7 +13,7 @@ import { recordErrorCode } from '../error-boundary/diagnostics';
 import { useT } from '../i18n';
 import { useActiveProfile } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
-import { sheetXml } from './render-copy';
+import { sheetCopy, type SheetLabels } from './render-copy';
 
 /** Sheet zoom bounds and step (EXPERIENCE.md → sheet canvas: pinch / Ctrl+scroll, 50–200%). */
 export const ZOOM_MIN = 0.5;
@@ -44,16 +44,20 @@ export type SheetView = {
   renderer: SheetRenderer | null;
   /** Bumped after every successful drawing (overlays re-measure then). */
   drawn: number;
+  /** Which label line is which and the fingering diagram per note, for the drawing on screen. */
+  labels: SheetLabels | null;
 };
 
-const TOKEN = { staff: '--color-staff-ink', label: '--color-on-surface' } as const;
+const TOKEN = { staff: '--color-staff-ink', label: '--color-staff-label', line: '--color-staff-line', meta: '--color-staff-meta' } as const;
 
-/** The staff and lyric colours from the theme tokens on <html>. */
+/** The engraving colours from the theme tokens on <html> (DESIGN.md → staff-*; the Đêm twins under data-theme). */
 export function readSheetColors(root: HTMLElement = document.documentElement): SheetColors {
   const style = getComputedStyle(root);
   const read = (name: string) => style.getPropertyValue(name).trim() || 'currentColor';
-  return { staff: read(TOKEN.staff), label: read(TOKEN.label) };
+  return { staff: read(TOKEN.staff), label: read(TOKEN.label), line: read(TOKEN.line), meta: read(TOKEN.meta) };
 }
+
+const sameColors = (a: SheetColors, b: SheetColors) => a.staff === b.staff && a.label === b.label && a.line === b.line && a.meta === b.meta;
 
 /** Theme colours, re-read whenever `<html data-theme>` changes (Ngày ↔ Đêm, or the OS when following it). */
 function useSheetColors(): SheetColors {
@@ -63,7 +67,7 @@ function useSheetColors(): SheetColors {
     const observer = new MutationObserver(() => {
       setColors((prev) => {
         const next = readSheetColors(root);
-        return next.staff === prev.staff && next.label === prev.label ? prev : next;
+        return sameColors(next, prev) ? prev : next;
       });
     });
     observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
@@ -107,7 +111,8 @@ export function useSheetView(score: Score | null, container: RefObject<HTMLEleme
   /** The zoom the renderer draws at (set before its first drawing, then by the zoom effect). */
   const appliedZoom = useRef<number | null>(null);
 
-  const xml = useMemo(() => (score ? sheetXml(score, { naming, chart, t }) : null), [score, naming, chart, t]);
+  const copy = useMemo(() => (score ? sheetCopy(score, { naming, chart, t }) : null), [score, naming, chart, t]);
+  const [labels, setLabels] = useState<SheetLabels | null>(null);
 
   useEffect(() => {
     const host = container.current;
@@ -136,18 +141,19 @@ export function useSheetView(score: Score | null, container: RefObject<HTMLEleme
   }, [container]);
 
   useEffect(() => {
-    if (!xml) return;
-    if (!xml.ok) {
-      recordErrorCode(xml.error.code);
-      setStatus({ state: 'error', error: xml.error });
+    if (!copy) return;
+    if (!copy.ok) {
+      recordErrorCode(copy.error.code);
+      setStatus({ state: 'error', error: copy.error });
       return;
     }
     if (!renderer) return;
     let current = true;
     setStatus((s) => (s.state === 'ready' ? s : { state: 'loading' }));
-    void renderer.render(xml.value, colors).then((r) => {
+    void renderer.render(copy.value.xml, colors).then((r) => {
       if (!current) return;
       if (r.ok) {
+        setLabels(copy.value.labels);
         setStatus({ state: 'ready' });
         setDrawn((n) => n + 1);
       }
@@ -159,7 +165,7 @@ export function useSheetView(score: Score | null, container: RefObject<HTMLEleme
     return () => {
       current = false;
     };
-  }, [renderer, xml, colors]);
+  }, [renderer, copy, colors]);
 
   // A zoom change redraws once per burst; overlays re-measure on the `drawn` bump.
   // A pinch's live CSS scale on the canvas is cleared by the `drawn` bump, or here when no redraw comes.
@@ -190,5 +196,5 @@ export function useSheetView(score: Score | null, container: RefObject<HTMLEleme
     return () => clearTimeout(timer);
   }, [renderer, zoom, container]);
 
-  return { status, renderer: status.state === 'ready' ? renderer : null, drawn };
+  return { status, renderer: status.state === 'ready' ? renderer : null, drawn, labels };
 }

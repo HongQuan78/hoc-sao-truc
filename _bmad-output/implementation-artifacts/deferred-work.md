@@ -106,3 +106,7 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/27-library-and-import-redesign-with-multi-part-musicxml-picker.md`
   summary: Multi-part MusicXML import parses every part several times up front (listParts, parseScore per part with a full tempoMap, keepOnlyPart and serialisation per part), roughly quadratic in the part count.
   evidence: maybe-false, medium if true (unverified). Settle by timing prepareImport on a ~5 MB orchestral file with 15+ parts; if the dialog stalls, reuse listParts' notes and run keepOnlyPart/serialise only for the part being saved.
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/28-sheet-engraving-to-musescore-grade.md`
+  summary: Feedback captions under the labels have no collision handling, so neighbouring captions ("Phô +22c", "Sai · Mi") may overlap on dense bars.
+  evidence: maybe-false, would be medium. Captions are absolutely placed at each notehead centre with no spacing reserved. Settle it by rendering a 16th-note MIDI import in Chờ with several off-pitch/wrong notes in a row at zoom 1.

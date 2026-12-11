@@ -8,6 +8,7 @@ export { Button, ButtonLink, buttonClass, IconButton, type ButtonLinkProps, type
 export { Card, type CardProps } from './Card';
 export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from './SegmentedControl';
 export { Switch, type SwitchProps } from './Switch';
+export { Tabs, type TabItem, type TabsProps } from './Tabs';
 export { Menu, type MenuItem, type MenuProps } from './Menu';
 export { Toast, ToastViewport, TOAST_DURATION_MS, type ToastProps } from './Toast';
 export { Notice, noticeClass, type NoticeProps, type NoticeTone } from './Notice';
@@ -45,7 +46,7 @@ export {
 } from './icons';
 export { FingeringDiagram, type FingeringDiagramProps } from './FingeringDiagram';
 export { NoteBadge, type NoteBadgeProps } from './NoteBadge';
-export { FEEDBACK_STYLE, feedbackStyleOf, OCTAVE_DOWN_GLYPH, type FeedbackKind, type FeedbackStyle, type FeedbackTone } from './feedback-style';
+export { FEEDBACK_SHAPE, FEEDBACK_STYLE, feedbackStyleOf, OCTAVE_DOWN_GLYPH, type FeedbackKind, type FeedbackShape, type FeedbackStyle, type FeedbackTone } from './feedback-style';
 export { BreathRibbon, type BreathRibbonProps } from './BreathRibbon';
 export { drawPitchTrail, PitchTrail, type DrawTrailOptions, type PitchTrailProps } from './PitchTrail';
 export { Dialog, type DialogProps } from './Dialog';

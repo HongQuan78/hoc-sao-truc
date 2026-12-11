@@ -57,7 +57,7 @@ export type WaitPractice = {
   enableMic(): void;
   /** Gesture, the headphone hint: "Chỉ dùng máy đếm nhịp" (samples off, metronome on) or "OK"; then play continues. */
   chooseHeadphone(choice: HeadphoneChoice): void;
-  /** The chip: tempo −20 points, chip dismissed. */
+  /** The chip, in any mode: tempo −20 points; in Chờ the run's chip is dismissed too (other modes have no wait run to touch). */
   slowerFromChip(bar: BarKey): void;
   /** "Luyện lại ô nhịp {n}": loop that bar, cursor on its first note, sheet closed; same mode and tempo. */
   drillBar(bar: Pick<MissedBar, 'measureIndex' | 'passIndex' | 'firstNoteKey'>): void;
@@ -142,7 +142,7 @@ export function createWaitPractice(deps: WaitPracticeDeps): WaitPractice {
     },
     slowerFromChip(bar) {
       transport.setTempo(transportStore.getState().tempoPct - CHIP_TEMPO_STEP);
-      session.dismissChip(bar);
+      if (transportStore.getState().mode === 'wait') session.dismissChip(bar);
     },
     drillBar(bar) {
       const i = transportStore.getState().bars.findIndex((b) => b.measureIndex === bar.measureIndex && b.passIndex === bar.passIndex);

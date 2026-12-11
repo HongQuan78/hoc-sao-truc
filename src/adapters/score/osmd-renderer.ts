@@ -8,14 +8,30 @@
  * timestamp in quarter beats, never from array order. OSMD does not unroll
  * repeats, so every key is the pass-0 key; `elementFor` ignores the pass.
  */
-import type { GraphicalNote, Instrument, Note, OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import type { EngravingRules, GraphicalNote, Instrument, Note, OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { appError, type AppError } from '../../core/errors';
-import { noteKeyOf } from '../../core/musicxml';
+import { DIAGRAM_SLOT_TEXT, noteKeyOf } from '../../core/musicxml';
 import { err, ok, type Result } from '../../core/result';
 import type { NoteKey } from '../../core/schemas';
 
-/** Theme colours read from the tokens by app/sheet (`staff-ink`, `on-surface`). */
-export type SheetColors = { staff: string; label: string };
+/**
+ * Theme colours read from the tokens by app/sheet: `staff-ink` (noteheads,
+ * stems, beams, barlines, clefs), `staff-label` (note labels), and optionally
+ * `staff-line` (the five lines) and `staff-meta` (bar numbers); those two fall
+ * back to the ink.
+ */
+export type SheetColors = { staff: string; label: string; line?: string; meta?: string };
+
+/** A client-px box. */
+export type ClientBox = { left: number; right: number; top: number; bottom: number };
+
+/**
+ * Where one drawn bar's staff sits, in client px: `top` and `bottom` are the
+ * top and bottom staff lines, `left` / `right` the bar's x-range, and
+ * `labelsBottom` the lowest edge of the label rows drawn under it (the
+ * bottom line when the bar has none).
+ */
+export type StaffBand = ClientBox & { labelsBottom: number };
 
 /** What `keyAt` needs from a graphical note (OSMD's `GraphicalNote`). */
 export type GraphicalNoteLike = Pick<GraphicalNote, 'sourceNote'>;
@@ -48,11 +64,158 @@ export type SheetRenderer = {
    * nearest bar on that line. Null before a drawing.
    */
   measureAtPoint: (clientX: number, clientY: number) => number | null;
+  /** One staff space (sp) in client px at the current drawing: 10 × zoom (DESIGN.md → staff). */
+  staffSpace: () => number;
+  /** The staff-line band of part 1's drawn bar `measureIndex` (0-based source measure), or null. */
+  staffBandFor: (measureIndex: number) => StaffBand | null;
+  /** The notehead drawn for `key` (any pass; the note's group when it has no separate head), or null. */
+  headFor: (key: NoteKey) => Element | null;
+  /** The label (lyric) text nodes drawn under the note for `key`, line 1 first; empty when it has none. */
+  labelsFor: (key: NoteKey) => Element[];
   /** Removes OSMD's listeners and its drawing. The renderer can't be used afterwards. */
   dispose: () => void;
 };
 
 const FONT_FAMILY = 'Be Vietnam Pro';
+
+/** One staff space in SVG user units: OSMD's unit, 10px at zoom 1 (DESIGN.md → staff: 1sp = 10px). */
+export const SP = 10;
+
+/**
+ * Engraving rules for the sheet standard (DESIGN.md → Sheet engraving
+ * standard), in staff spaces unless noted. Set before `load`, like the lyric
+ * rules: OSMD reads some of them while it builds the graphic model.
+ * - Lines 0.11sp, stems 0.13sp, ledger lines as the staff lines (VexFlow takes px at zoom 1).
+ * - Eighths are beamed; bar numbers start each system (OSMD never numbers bar 1).
+ * - One label line at the note-label size, its baseline about 3.6sp under the
+ *   bottom line; the next line (the diagram slot) about 1.4sp under it.
+ * - Systems sit at least 18sp apart (top line to top line), with room above
+ *   for the feedback marks and below for the diagram row and its caption.
+ */
+export const ENGRAVING_RULES = {
+  StaffLineWidth: 0.11,
+  StemWidth: 0.13,
+  LedgerLineWidth: 0.11 * SP,
+  AutoBeamNotes: true,
+  RenderMeasureNumbers: true,
+  RenderMeasureNumbersOnlyAtSystemStart: true,
+  MeasureNumberLabelHeight: 1.1,
+  LyricsHeight: 1.3,
+  VerticalBetweenLyricsDistance: 1.3,
+  LyricsYOffsetToStaffHeight: 0.65,
+  MinimumDistanceBetweenSystems: 14,
+  MinSkyBottomDistBetweenSystems: 5,
+  LyricsExtraXShiftForShortLyrics: 0,
+} as const;
+
+/** Barline widths in SVG user units (DESIGN.md: 0.16sp; the final bar is thin + thick). */
+export const BARLINE = { thin: 0.16 * SP, thick: 0.5 * SP, gap: 0.4 * SP } as const;
+/** Bar numbers' baseline above the top staff line, and the tempo mark's size (DESIGN.md → staff). */
+const BAR_NUMBER_RAISE = 1.6 * SP;
+const TEMPO_FONT_PX = 14;
+const LABEL_WEIGHT = '500';
+/** The longest a drawing waits for the label font before it draws with what it has. */
+const FONT_WAIT_MS = 2000;
+
+/**
+ * Waits until the label font (both weights the sheet draws) has loaded, or a
+ * short time has passed. OSMD and the label fit measure text while drawing; a
+ * fallback face measures narrower than Be Vietnam Pro, and labels would then
+ * collide once the real face arrives. A browser without a font API, or a
+ * failed load, simply draws at once.
+ */
+async function labelFontReady(): Promise<void> {
+  const fonts = (globalThis as { document?: { fonts?: { load(font: string, text?: string): Promise<unknown> } } }).document?.fonts;
+  if (typeof fonts?.load !== 'function') return;
+  const loads = Promise.all(['400', LABEL_WEIGHT].map((w) => fonts.load(`${w} 16px "${FONT_FAMILY}"`, 'Lá_'))).catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([loads, new Promise<void>((resolve) => (timer = setTimeout(resolve, FONT_WAIT_MS)))]);
+  clearTimeout(timer);
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) < 0.05;
+const numAttr = (el: Element, name: string) => Number(el.getAttribute(name) ?? NaN);
+const setNum = (el: Element, name: string, v: number) => el.setAttribute(name, String(Math.round(v * 1000) / 1000));
+
+/** The y of the first staff line drawn in a stave group (`M<x> <y>L…`), or null. */
+function topLineY(staveGroup: Element | null | undefined): number | null {
+  const d = staveGroup?.querySelector('path')?.getAttribute('d') ?? '';
+  const m = /^M\s*-?[\d.]+[\s,]+(-?[\d.]+)/.exec(d.trim());
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Rewrites VexFlow's barlines, which no rule reaches (1px and 3px fills):
+ * a plain barline becomes 0.16sp, centred where it was; a final bar (thin
+ * then thick) becomes 0.16sp + 0.5sp with a 0.4sp gap, ending where it ended;
+ * any other thick line (repeats) becomes 0.5sp, centred.
+ */
+function engraveBarlines(root: ParentNode): void {
+  const groups = new Map<Element, Element[]>();
+  for (const rect of root.querySelectorAll('rect.vf-stavebarline, g.vf-stavebarline > rect')) {
+    if (rect.hasAttribute('data-engraved')) continue;
+    const owner = rect.classList.contains('vf-stavebarline') ? rect : (rect.parentElement ?? rect);
+    groups.set(owner, [...(groups.get(owner) ?? []), rect]);
+  }
+  for (const rects of groups.values()) {
+    const widths = rects.map((r) => numAttr(r, 'width'));
+    // A final bar (thin + thick, no repeat dots) is re-spaced; a repeat end keeps VexFlow's spacing, so its dots stay clear.
+    const owner = rects[0].parentElement;
+    const dotted = Boolean(owner?.classList.contains('vf-stavebarline') && owner.querySelector('path'));
+    if (!dotted && rects.length === 2 && near(widths[0], 1) && near(widths[1], 3) && numAttr(rects[0], 'x') < numAttr(rects[1], 'x')) {
+      const end = numAttr(rects[1], 'x') + 3;
+      setNum(rects[1], 'x', end - BARLINE.thick);
+      setNum(rects[1], 'width', BARLINE.thick);
+      setNum(rects[0], 'x', end - BARLINE.thick - BARLINE.gap - BARLINE.thin);
+      setNum(rects[0], 'width', BARLINE.thin);
+    } else {
+      rects.forEach((r, i) => {
+        const w = widths[i];
+        const next = near(w, 1) ? BARLINE.thin : near(w, 3) ? BARLINE.thick : w;
+        setNum(r, 'x', numAttr(r, 'x') + w / 2 - next / 2);
+        setNum(r, 'width', next);
+      });
+    }
+    for (const r of rects) r.setAttribute('data-engraved', '');
+  }
+}
+
+/**
+ * The post-render engraving pass (story 28): what OSMD's options and rules
+ * can't set. Staff lines in `staff-line` at 0.11sp, stems at 0.13sp,
+ * barlines per `engraveBarlines`, bar numbers in `staff-meta` (bar-number
+ * type) 1.6sp above their system's top line, the tempo mark in Be Vietnam Pro
+ * at body size, labels at weight 500, and the diagram-slot placeholders
+ * hidden. Runs after every drawing (OSMD replaces its SVG each time).
+ */
+export function engraveSheet(root: ParentNode, colors: SheetColors): void {
+  const line = colors.line ?? colors.staff;
+  for (const stave of root.querySelectorAll('g.vf-stave')) {
+    stave.setAttribute('stroke', line);
+    setNum(stave, 'stroke-width', ENGRAVING_RULES.StaffLineWidth * SP);
+  }
+  for (const stem of root.querySelectorAll('.vf-stem')) setNum(stem, 'stroke-width', ENGRAVING_RULES.StemWidth * SP);
+  for (const ledger of root.querySelectorAll('.vf-ledgers path')) setNum(ledger, 'stroke-width', ENGRAVING_RULES.LedgerLineWidth);
+  engraveBarlines(root);
+  for (const text of root.querySelectorAll('.osmd-measure-number text')) {
+    text.setAttribute('fill', colors.meta ?? colors.staff);
+    text.setAttribute('font-size', `${ENGRAVING_RULES.MeasureNumberLabelHeight * SP}px`);
+    text.setAttribute('font-weight', LABEL_WEIGHT);
+    // Its system is the staff line group drawn just before it.
+    let system = text.parentElement?.previousElementSibling ?? null;
+    while (system && !system.classList.contains('osmd-staffline')) system = system.previousElementSibling;
+    const top = topLineY(system?.querySelector('g.vf-stave'));
+    if (top !== null) setNum(text, 'y', top - BAR_NUMBER_RAISE);
+  }
+  for (const text of root.querySelectorAll('.vf-stavetempo text')) {
+    text.setAttribute('font-family', FONT_FAMILY);
+    text.setAttribute('font-size', `${TEMPO_FONT_PX}px`);
+  }
+  for (const text of root.querySelectorAll('.osmd-lyrics text')) {
+    text.setAttribute('font-weight', LABEL_WEIGHT);
+    if (text.textContent === DIAGRAM_SLOT_TEXT) text.setAttribute('visibility', 'hidden');
+  }
+}
 
 /** How far from a drawn note a tap still selects it (touch targets, EXPERIENCE.md). */
 export const NOTE_HIT_SLOP_PX = 22;
@@ -146,6 +309,27 @@ const melodyOf = (osmd: OpenSheetMusicDisplay): Instrument | undefined => osmd.S
 
 const isTieContinuation = (note: Note): boolean => Boolean(note.NoteTie && note.NoteTie.StartNote !== note);
 
+/** A drawn melody note: its SVG group and OSMD's graphical note. */
+type Drawn = { element: Element; note: GraphicalNote };
+
+/** What the staff geometry needs from a VexFlow stave (unscaled SVG user units). */
+type VfStave = { getX(): number; getWidth(): number; getYForLine(line: number): number; getNumLines(): number };
+
+/** The label text nodes OSMD drew under a note, line 1 first. */
+function labelNodesOf(note: GraphicalNote): Element[] {
+  const staffEntry = note.parentVoiceEntry?.parentStaffEntry;
+  const lyrics = [...(staffEntry?.LyricsEntries ?? [])].sort(
+    (a, b) => Number(a.LyricsEntry?.VerseNumber ?? 0) - Number(b.LyricsEntry?.VerseNumber ?? 0),
+  );
+  const out: Element[] = [];
+  for (const lyric of lyrics) {
+    const node = lyric.GraphicalLabel?.SVGNode as Element | undefined;
+    if (!node?.isConnected) continue;
+    out.push(node.matches?.('text') ? node : (node.querySelector?.('text') ?? node));
+  }
+  return out;
+}
+
 function svgGroupOf(note: GraphicalNote): Element | null {
   const withSvg = note as unknown as { getSVGGElement?: () => Element | undefined };
   try {
@@ -237,8 +421,11 @@ function graphicalNotes(osmd: OpenSheetMusicDisplay): GraphicalNote[] {
  */
 export async function createSheetRenderer(container: HTMLElement): Promise<Result<SheetRenderer, AppError>> {
   let osmd: OpenSheetMusicDisplay;
+  /** Labels sit centred under their note (OSMD left-aligns lyrics by default). */
+  let lyricsAlignment: Pick<EngravingRules, 'LyricsAlignmentStandard'> | null = null;
   try {
-    const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay');
+    const { OpenSheetMusicDisplay, TextAlignmentEnum } = await import('opensheetmusicdisplay');
+    lyricsAlignment = { LyricsAlignmentStandard: TextAlignmentEnum.CenterBottom };
     osmd = new OpenSheetMusicDisplay(container, {
       autoResize: true,
       backend: 'svg',
@@ -269,7 +456,13 @@ export async function createSheetRenderer(container: HTMLElement): Promise<Resul
    * lyric line touch, the drawing is redone on a wider page (never narrower
    * than the container); the sheet card then scrolls sideways (story 22).
    */
-  const baseRender = osmd.render.bind(osmd);
+  /** The colours of the current sheet, for the post-render pass. */
+  let colorsNow: SheetColors = { staff: 'currentColor', label: 'currentColor' };
+  const plainRender = osmd.render.bind(osmd);
+  const baseRender = () => {
+    plainRender();
+    engraveSheet(container, colorsNow);
+  };
   function fittedRender(): void {
     container.style.width = '';
     baseRender();
@@ -294,8 +487,8 @@ export async function createSheetRenderer(container: HTMLElement): Promise<Resul
   }
   osmd.render = fittedRender;
 
-  /** Passless key → drawn element, built lazily after each render. */
-  let index: Map<string, Element> | null = null;
+  /** Passless key → drawn element and its graphical note, built lazily after each render. */
+  let index: Map<string, Drawn> | null = null;
 
   const keyAt = (note: GraphicalNoteLike): NoteKey | null => {
     try {
@@ -306,21 +499,53 @@ export async function createSheetRenderer(container: HTMLElement): Promise<Resul
   };
 
   /** Passless key → drawn element, rebuilt after a render or an autoResize redraw. */
-  function ensureIndex(): Map<string, Element> {
+  function ensureIndex(): Map<string, Drawn> {
     // An autoResize redraw replaces the SVG: a detached cached element means the index is stale.
     const sample = index?.values().next().value;
-    if (index && (!sample || sample.isConnected)) return index;
-    const next = new Map<string, Element>();
+    if (index && (!sample || sample.element.isConnected)) return index;
+    const next = new Map<string, Drawn>();
     for (const note of graphicalNotes(osmd)) {
       const k = keyAt(note);
       if (!k || isTieContinuation(note.sourceNote)) continue;
       const short = passlessKey(k);
       if (next.has(short)) continue;
       const element = svgGroupOf(note);
-      if (element) next.set(short, element);
+      if (element) next.set(short, { element, note });
     }
     index = next;
     return next;
+  }
+
+  /** The SVG's scale (client px per user unit) and its client rect; the zoom before a drawing. */
+  function svgScale(): { k: number; left: number; top: number } {
+    const svg = container.querySelector('svg');
+    const rect = svg?.getBoundingClientRect();
+    const box = (svg as SVGSVGElement | null)?.viewBox?.baseVal;
+    const k = rect && box && box.width > 0 && rect.width > 0 ? rect.width / box.width : zoomFactor;
+    return { k, left: rect?.left ?? 0, top: rect?.top ?? 0 };
+  }
+
+  function staffBandFor(measureIndex: number): StaffBand | null {
+    const measure = osmd.GraphicSheet?.MeasureList?.[measureIndex]?.[0];
+    const stave = (measure as unknown as { getVFStave?: () => VfStave | undefined } | undefined)?.getVFStave?.();
+    if (!measure || !stave || !measure.getSVGGElement?.()) return null;
+    const { k, left, top } = svgScale();
+    const x = stave.getX();
+    const band = {
+      left: left + x * k,
+      right: left + (x + stave.getWidth()) * k,
+      top: top + stave.getYForLine(0) * k,
+      bottom: top + stave.getYForLine(stave.getNumLines() - 1) * k,
+    };
+    let labelsBottom = band.bottom;
+    for (const staffEntry of measure.staffEntries ?? []) {
+      for (const lyric of staffEntry.LyricsEntries ?? []) {
+        const node = lyric.GraphicalLabel?.SVGNode as Element | undefined;
+        const r = node?.isConnected ? node.getBoundingClientRect() : null;
+        if (r && r.height > 0) labelsBottom = Math.max(labelsBottom, r.bottom);
+      }
+    }
+    return { ...band, labelsBottom };
   }
 
   async function draw(xml: string, colors: SheetColors): Promise<Result<void, AppError>> {
@@ -335,10 +560,15 @@ export async function createSheetRenderer(container: HTMLElement): Promise<Resul
         defaultColorRest: colors.staff,
         defaultColorLabel: colors.label,
       });
-      Object.assign(osmd.EngravingRules, LYRIC_SPACING_RULES);
+      Object.assign(osmd.EngravingRules, LYRIC_SPACING_RULES, ENGRAVING_RULES, lyricsAlignment);
+      colorsNow = colors;
       loaded = false;
       await osmd.load(xml);
+      await labelFontReady();
       if (disposed) return err(appError('sheet.render', 'renderer disposed'));
+      Object.assign(osmd.EngravingRules, ENGRAVING_RULES);
+      osmd.EngravingRules.StaffLineColor = colors.line ?? colors.staff;
+      osmd.EngravingRules.LedgerLineColorDefault = colors.staff;
       osmd.EngravingRules.DefaultColorLyrics = colors.label;
       osmd.Zoom = zoomFactor;
       osmd.render();
@@ -420,7 +650,30 @@ export async function createSheetRenderer(container: HTMLElement): Promise<Resul
     },
     elementFor: (key) => {
       if (disposed) return null;
-      return ensureIndex().get(passlessKey(key)) ?? null;
+      return ensureIndex().get(passlessKey(key))?.element ?? null;
+    },
+    headFor: (key) => {
+      if (disposed) return null;
+      const element = ensureIndex().get(passlessKey(key))?.element;
+      return element ? (element.querySelector('.vf-notehead') ?? element) : null;
+    },
+    labelsFor: (key) => {
+      if (disposed) return [];
+      const drawn = ensureIndex().get(passlessKey(key));
+      try {
+        return drawn ? labelNodesOf(drawn.note) : [];
+      } catch {
+        return [];
+      }
+    },
+    staffSpace: () => SP * svgScale().k,
+    staffBandFor: (measureIndex) => {
+      if (disposed || !loaded) return null;
+      try {
+        return staffBandFor(measureIndex);
+      } catch {
+        return null;
+      }
     },
     measureElementFor: (measureIndex) => {
       if (disposed) return null;
@@ -434,7 +687,7 @@ export async function createSheetRenderer(container: HTMLElement): Promise<Resul
     noteAtPoint: (x, y) => {
       if (disposed) return null;
       let best: { key: string; d: number } | null = null;
-      for (const [short, element] of ensureIndex()) {
+      for (const [short, { element }] of ensureIndex()) {
         const d = distanceTo(element.getBoundingClientRect(), x, y);
         if (d <= NOTE_HIT_SLOP_PX && (!best || d < best.d)) best = { key: short, d };
       }

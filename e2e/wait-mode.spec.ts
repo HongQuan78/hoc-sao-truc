@@ -42,7 +42,9 @@ test('wait mode: the cursor waits for each note, notes colour, ↑8 is reported 
   // First note overblown, then right: ↑8 live, the cursor advances, the note keeps the octave style.
   const first = (await target(page))!;
   await playNote(page, first + 12);
-  await expect(page.locator('.sheet-badge--octave')).toHaveText('↑8');
+  // Shape + colour + word: the octave pill over the note and its caption under the label.
+  await expect(page.locator('.sheet-mark--octave')).toHaveText('↑8');
+  await expect(page.locator('.sheet-caption--octave')).toHaveText('Quãng tám');
   expect(await cursorKey(page)).toBe('0:0:0');
   await playNote(page, first);
   await expect(cursor).not.toHaveAttribute('data-key', '0:0:0');

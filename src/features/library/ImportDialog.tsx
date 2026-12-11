@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorNotice } from '../../app/error-boundary';
-import { useT, type TFunction } from '../../app/i18n';
+import { keyLabel, useT, type TFunction } from '../../app/i18n';
 import {
   convertMidi,
   GRIDS,
@@ -22,7 +22,7 @@ import { toast } from '../../app/toast';
 import type { AppError } from '../../core/errors';
 import type { Score } from '../../core/schemas';
 import { AlertIcon, Button, Dialog, FileIcon, InfoIcon, Notice, Skeleton, UploadIcon, useDelayedVisibility } from '../../ui';
-import { ChoiceList, FileRow, FooterSlot, FormatChips, formatSize, ImportFooter, keyLabel, noteName } from './import-frame';
+import { ChoiceList, FileRow, FooterSlot, FormatChips, formatSize, ImportFooter, noteName } from './import-frame';
 import { ImportPreview } from './ImportPreview';
 import { PartsFlow } from './PartStep';
 

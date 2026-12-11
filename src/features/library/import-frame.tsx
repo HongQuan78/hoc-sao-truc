@@ -22,12 +22,6 @@ export function ImportFooter({ children }: { children: ReactNode }) {
 /** "+2" / "−2" for the transpose option. */
 export const signed = (k: number): string => (k > 0 ? `+${k}` : `−${Math.abs(k)}`);
 
-export function keyLabel(t: TFunction, fifths: number): string {
-  if (fifths > 0) return t('import.keySharps', { n: fifths });
-  if (fifths < 0) return t('import.keyFlats', { n: -fifths });
-  return t('import.keyNone');
-}
-
 export const noteName = (t: TFunction, midi: number, settings: NamingSettings): string => renderToken(t, naming(midi, settings, null));
 
 /** "18 KB" / "2,1 MB" in the UI language. */
