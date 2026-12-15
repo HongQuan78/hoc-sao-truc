@@ -122,3 +122,7 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/32-nhac-ly-home-and-lesson-redesign.md`
   summary: Add tests for the lesson footer key hints (`lesson-hints`) and for the play/listen/tap "Tiếp" disabled reasons (`lesson-next-reason`).
   evidence: Story 32 review (verification-gap): no test asserts the hint text per step type or the non-choose reasons, so a wrong count or a wrong reason key would ship unnoticed.
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/33-settings-redesign-with-data-and-about.md`
+  summary: Large text scales the body from 14px to 20px (≈1.43×) instead of 125%, because the large-text token ramp sets `--type-body-md-size: 20px` from the old 16px base.
+  evidence: Found while repairing `e2e/settings.spec.ts:99` in story 33; DESIGN/EXPERIENCE say "Chữ lớn" is 125%. Pre-existing token issue, untouched by story 33; the e2e now only asserts "larger than before".

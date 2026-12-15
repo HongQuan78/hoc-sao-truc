@@ -72,7 +72,8 @@ describe('App (composition root)', () => {
       profiles: [{ id: 'p', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 440 }],
       loaded: true,
     });
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, activeProfileId: 'p' } });
+    // Settings shows its section skeleton until the stores are hydrated (story 33), as boot always does.
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, activeProfileId: 'p' }, loaded: true });
     setHash('#/tuner');
     render(<App />);
     await screen.findByRole('heading', { name: 'Máy đo nốt' });

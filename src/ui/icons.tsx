@@ -214,6 +214,68 @@ export function ShieldIcon(props: IconProps) {
   );
 }
 
+/** Tên nốt: a letter T. */
+export function NoteNameIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M4 7V5h16v2" />
+      <path d="M12 5v14" />
+      <path d="M9 19h6" />
+    </Icon16>
+  );
+}
+
+/** Giao diện: a sun. */
+export function SunIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+    </Icon16>
+  );
+}
+
+/** Xưng hô: a person. */
+export function PersonIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <circle cx="12" cy="8" r="3.8" />
+      <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+    </Icon16>
+  );
+}
+
+/** Dữ liệu: a drive. */
+export function StorageIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <rect x="3" y="13" width="18" height="7" rx="2" />
+      <path d="M5 13l2.5-8h9L19 13" />
+      <circle cx="16.5" cy="16.5" r="0.8" fill="currentColor" />
+    </Icon16>
+  );
+}
+
+/** Copy to the clipboard: two sheets. */
+export function CopyIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" />
+    </Icon16>
+  );
+}
+
+/** Run again: a circular arrow. */
+export function RefreshIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M20 5v5h-5" />
+      <path d="M19.5 10A8 8 0 1 0 20 14" />
+    </Icon16>
+  );
+}
+
 /** A forward arrow (trailing on "Bắt đầu", "Tiếp"). */
 export function ArrowRightIcon(props: IconProps) {
   return (
