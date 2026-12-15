@@ -100,9 +100,10 @@ async function withRe() {
   return r.value;
 }
 
-const note = () => screen.getByTestId('tuner-note').textContent;
-const octave = () => screen.getByTestId('tuner-octave').textContent;
-const chip = () => screen.getByTestId('tuner-chip').textContent;
+/** Null when nothing is shown: idle never renders the note, octave or chip (no "—"). */
+const note = () => screen.queryByTestId('tuner-note')?.textContent ?? null;
+const octave = () => screen.queryByTestId('tuner-octave')?.textContent ?? null;
+const chip = () => screen.queryByTestId('tuner-chip')?.textContent ?? null;
 const hint = () => screen.getByTestId('tuner-hint').textContent;
 const ribbon = () => document.querySelector('.ribbon') as HTMLElement;
 const marker = () => document.querySelector('.ribbon__marker') as HTMLElement;
@@ -111,7 +112,7 @@ describe('TunerScreen (CAP-2) — matrix', () => {
   it('in tune: D5 +4c → "Rê 5", ✓ Chuẩn, green ribbon, Hz and cents', async () => {
     await withRe();
     render(<TunerScreen />);
-    expect(note()).toBe('—');
+    expect(note()).toBeNull();
     hold(74.04);
     expect(note()).toBe('Rê');
     expect(octave()).toBe('5');
@@ -127,11 +128,11 @@ describe('TunerScreen (CAP-2) — matrix', () => {
   it('sharp: +18c → ∿ "Hơi cao +18" and the sharp hint', () => {
     render(<TunerScreen />);
     hold(74.18);
-    expect(chip()).toBe('∿Hơi cao+18');
+    expect(chip()).toBe('∿Hơi cao ↑+18');
     expect(screen.getByTestId('tuner-chip').querySelector('[data-kind]')!.getAttribute('data-kind')).toBe('near');
     expect(hint()).toBe('Hơi cao một chút. Thổi nhẹ hơn, hoặc xoay sáo ra ngoài.');
     hold(73.85);
-    expect(chip()).toBe('∿Hơi thấp−15');
+    expect(chip()).toBe('∿Hơi thấp ↓−15');
     expect(hint()).toBe('Hơi thấp một chút. Thổi mạnh hơn chút, hoặc xoay sáo vào trong.');
   });
 
@@ -139,7 +140,7 @@ describe('TunerScreen (CAP-2) — matrix', () => {
     render(<TunerScreen />);
     hold(73.6);
     expect(note()).toBe('Rê');
-    expect(chip()).toBe('✕Thấp−40');
+    expect(chip()).toBe('✕Thấp ↓−40');
     expect(ribbon().dataset.zone).toBe('far');
     expect(ribbon().dataset.target).toBe('-40.0');
     // Two frames on Đô♯ (−60c from Rê): not yet stable, so the marker leans on Rê, clamped.
@@ -166,7 +167,7 @@ describe('TunerScreen (CAP-2) — matrix', () => {
     expect(note()).toBe('Mi');
   });
 
-  it('note ends: the last note is held 600 ms, then "—" and the ribbon fades', () => {
+  it('note ends: the last note is held 600 ms, then the idle card and the ribbon fades', () => {
     render(<TunerScreen />);
     hold(74);
     for (let i = 0; i < 5; i++) emit(quiet(0.001, 0.2, 0.1)); // 500 ms
@@ -175,26 +176,27 @@ describe('TunerScreen (CAP-2) — matrix', () => {
     expect(ribbon().dataset.idle).toBe('false');
     emit(quiet(0.001, 0.2, 0.15)); // 650 ms
     flushRaf();
-    expect(note()).toBe('—');
-    expect(octave()).toBe('');
+    expect(note()).toBeNull();
+    expect(octave()).toBeNull();
     expect(ribbon().dataset.idle).toBe('true');
     expect(screen.getByTestId('tuner-card').dataset.faded).toBe('true');
-    expect(screen.getByTestId('tuner-hz').textContent).toBe('—');
-    expect(hint()).toBe('Thổi một nốt bất kỳ — mình đang nghe.');
+    expect(screen.queryByTestId('tuner-hz')).toBeNull();
+    expect(hint()).toBe('Thổi một nốt — mình đang nghe');
   });
 
-  it('air: rms ≥ 1.5·gate and clarity ≤ 0.7 → air hint and "—"', () => {
+  it('air: rms ≥ 1.5·gate and clarity ≤ 0.7 → the air line replaces the idle h2, no note', () => {
     render(<TunerScreen />);
     emit(quiet(0.015, 0.7));
     expect(hint()).toBe('Mới có tiếng gió — thử che bớt lỗ thổi bằng môi dưới.');
-    expect(note()).toBe('—');
+    expect(screen.getByTestId('tuner-hint').tagName).toBe('H2');
+    expect(note()).toBeNull();
   });
 
   it('silence: 8 s with no voiced or air frame → silence hint', () => {
     render(<TunerScreen />);
     emit(quiet());
     for (let i = 0; i < 15; i++) emit(quiet(0.001, 0.2, 0.5));
-    expect(hint()).toBe('Thổi một nốt bất kỳ — mình đang nghe.');
+    expect(hint()).toBe('Thổi một nốt — mình đang nghe');
     emit(quiet(0.001, 0.2, 0.5));
     expect(hint()).toBe('Mình chưa nghe thấy gì. Thổi mạnh hơn chút, hoặc chỉnh ngưỡng ồn.');
     hold(74);
@@ -228,6 +230,8 @@ describe('TunerScreen (CAP-2) — matrix', () => {
     const tongs = screen.getByTestId('tuner-tongs') as HTMLFieldSetElement;
     expect(tongs.disabled).toBe(true);
     expect(screen.getByRole('button', { name: 'Tăng A4 0,5 Hz' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByTestId('tuner-controls').dataset.disabled).toBe('true');
+    expect(screen.getByTestId('tuner-a4').textContent).toBe('440,0 Hz');
     expect(within(screen.getByTestId('tuner-no-profile')).getByRole('link').getAttribute('href')).toBe('#/setup');
     hold(69);
     expect(note()).toBe('La');
@@ -246,6 +250,16 @@ describe('TunerScreen (CAP-2) — matrix', () => {
     expect(h.engine.start).toHaveBeenCalledOnce();
     expect(screen.getByTestId('mic-denied-help')).toBeTruthy();
     expect(screen.getByRole('alert').getAttribute('data-code')).toBe('mic.denied');
+    expect(screen.getByRole('heading', { name: 'Trình duyệt đang chặn micro' })).toBeTruthy();
+    expect(screen.getByTestId('listening-pill').textContent).toBe('Micro bị chặn');
+    expect(screen.getByTestId('listening-pill').dataset.state).toBe('blocked');
+    expect(screen.queryByRole('button', { name: 'Dừng nghe' })).toBeNull();
+    expect(screen.getByText('Chế độ Nghe vẫn dùng được bình thường.')).toBeTruthy();
+    // The right column says what still works without a mic.
+    const noMic = screen.getByTestId('tuner-no-mic');
+    expect(within(noMic).getByRole('link', { name: /Nghe bài mẫu/ }).getAttribute('href')).toBe('#/library');
+    expect(within(noMic).getByRole('link', { name: /Học Nhạc lý/ }).getAttribute('href')).toBe('#/theory');
+    expect(screen.queryByTestId('tuner-fingering-card')).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Thử lại' })));
     expect(h.engine.start).toHaveBeenCalledTimes(2);
   });
@@ -271,14 +285,16 @@ describe('TunerScreen (CAP-2) — matrix', () => {
     expect(note()).toBe('Rê');
     act(() => h.setState('needsGesture'));
     expect(h.listeners.size).toBe(0);
-    expect(note()).toBe('—');
-    expect(chip()).toBe('');
-    expect(ribbon().dataset.idle).toBe('true');
-    expect(screen.getByTestId('tuner-hz').textContent).toBe('—');
-    expect(marker().style.left).toBe('50%');
+    expect(note()).toBeNull();
+    expect(chip()).toBeNull();
+    expect(screen.getByTestId('tuner-resume')).toBeTruthy();
+    expect(ribbon()).toBeNull();
+    expect(screen.getByTestId('listening-pill').dataset.state).toBe('paused');
     act(() => h.setState('running'));
     expect(h.listeners.size).toBe(1);
-    expect(note()).toBe('—');
+    expect(note()).toBeNull();
+    expect(ribbon().dataset.idle).toBe('true');
+    expect(marker().style.left).toBe('50%');
   });
 
   it('tông change: picking Sol creates and activates "Sáo Sol" at A4 440; Rê is unchanged', async () => {
@@ -417,5 +433,181 @@ describe('TunerScreen — live region, rendering, keys, fingering', () => {
     expect(screen.getByTestId('tuner-fingering-name').textContent).toBe('Bịt kín cả 6 lỗ');
     fireEvent.click(toggle);
     expect(screen.queryByTestId('tuner-fingering-name')).toBeNull();
+  });
+
+  it('a note outside the flute chart names the note and says it is not in the chart', async () => {
+    await withRe();
+    render(<TunerScreen />);
+    hold(40); // E2: far below the Rê flute's range
+    const card = screen.getByTestId('tuner-fingering-card');
+    expect(within(card).getByTestId('tuner-fingering-none').textContent).toBe('Nốt này không có trong bảng bấm của sáo.');
+    expect(within(card).queryByTestId('tuner-fingering-toggle')).toBeNull();
+  });
+});
+
+describe('TunerScreen — layout states (story 31)', () => {
+  /** Elements whose whole text is the placeholder dash. */
+  const dashes = () => [...document.querySelectorAll('body *')].filter((el) => el.children.length === 0 && el.textContent?.trim() === '—');
+
+  it('idle: ripple, "Đang nghe" pill with a meter written from frames, idle h2 and sub-line, no "—" glyph', () => {
+    render(<TunerScreen />);
+    expect(screen.getByTestId('tuner-ripple').dataset.still).toBe('false');
+    expect(screen.getByRole('heading', { level: 2, name: 'Thổi một nốt — mình đang nghe' })).toBeTruthy();
+    expect(screen.getByText('Giữ hơi đều hai, ba giây. Tên nốt, độ cao thấp và thế bấm sẽ hiện ngay ở đây.')).toBeTruthy();
+    expect(screen.getByTestId('tuner-trail-empty').textContent).toBe('Đường cao độ sẽ hiện khi bạn thổi.');
+    expect(screen.queryByTestId('tuner-note')).toBeNull();
+    expect(dashes()).toEqual([]);
+
+    const pill = screen.getByTestId('listening-pill');
+    expect(pill.dataset.state).toBe('live');
+    expect(pill.textContent).toBe('Đang nghe');
+    expect(screen.getByRole('button', { name: 'Dừng nghe' })).toBeTruthy();
+    const meter = within(pill).getByTestId('level-meter');
+    expect(meter.dataset.level).toBe('0');
+    emit(voiced(74)); // rms 0.1 → −20 dBFS → 3 bars, above the gate
+    flushRaf();
+    expect(meter.dataset.level).toBe('3');
+    expect(meter.dataset.gated).toBe('false');
+    emit(quiet(0.005)); // below the 0.01 gate
+    flushRaf();
+    expect(meter.dataset.gated).toBe('true');
+  });
+
+  /** n unvoiced frames at one rms (clarity 0.2; below 1.5 × gate they are not breath noise), then one rAF. */
+  const roomFrames = (n: number, rms: number) => {
+    for (let i = 0; i < n; i++) emit(quiet(rms, 0.2));
+    act(flushRaf); // the room flip is a React state update
+  };
+  const room = () => screen.getByTestId('tuner-room');
+
+  it('room chip: a burst under 1.5 s stays quiet; ~2 s at or above the gate turns noisy with a link to Settings', () => {
+    render(<TunerScreen />);
+    expect(room().dataset.room).toBe('quiet');
+    expect(room().textContent).toBe('Phòng đang yên — sẵn sàng');
+    roomFrames(100, 0.012); // ~1.07 s at the 10.7 ms hop: too short to call the room noisy
+    expect(room().dataset.room).toBe('quiet');
+    roomFrames(100, 0.012); // now ~2.1 s of noise
+    expect(room().dataset.room).toBe('noisy');
+    expect(within(room()).getByRole('link', { name: 'thử tăng Ngưỡng ồn' }).getAttribute('href')).toBe('#/settings');
+    expect(within(room()).getByTestId('level-meter').dataset.gated).toBe('false');
+  });
+
+  it('room chip: hysteresis keeps it noisy between 0.8 × gate and the gate; below that it turns quiet', () => {
+    render(<TunerScreen />);
+    roomFrames(200, 0.012);
+    expect(room().dataset.room).toBe('noisy');
+    roomFrames(200, 0.009); // median 0.009: under the 0.01 gate, above 0.008
+    expect(room().dataset.room).toBe('noisy');
+    roomFrames(200, 0.001);
+    expect(room().dataset.room).toBe('quiet');
+  });
+
+  it('room chip: a noisy room resets to quiet across stop / resume and an interruption', () => {
+    render(<TunerScreen />);
+    roomFrames(200, 0.012);
+    expect(room().dataset.room).toBe('noisy');
+    fireEvent.click(screen.getByRole('button', { name: 'Dừng nghe' }));
+    fireEvent.click(within(screen.getByTestId('tuner-stopped')).getByRole('button', { name: 'Nghe tiếp' }));
+    expect(room().dataset.room).toBe('quiet');
+    roomFrames(200, 0.012);
+    expect(room().dataset.room).toBe('noisy');
+    act(() => h.setState('needsGesture'));
+    act(() => h.setState('running'));
+    expect(room().dataset.room).toBe('quiet');
+  });
+
+  it('room chip: a shown note hides the chip', () => {
+    render(<TunerScreen />);
+    hold(74);
+    expect(screen.queryByTestId('tuner-room')).toBeNull();
+  });
+
+  it('mic not allowed: one invite replaces the card; no pill, ribbon or trail; the right column stays', () => {
+    h.engine.state = 'idle';
+    render(<TunerScreen />);
+    const invite = screen.getByTestId('tuner-mic-invite');
+    expect(within(invite).getByTestId('tuner-ripple').dataset.still).toBe('true');
+    expect(within(invite).getByText('Âm thanh chỉ được xử lý ngay trên máy của bạn. Không ghi âm, không gửi đi đâu.')).toBeTruthy();
+    expect(screen.queryByTestId('tuner-card')).toBeNull();
+    expect(document.querySelector('.ribbon')).toBeNull();
+    expect(document.querySelector('.trail')).toBeNull();
+    expect(screen.queryByTestId('listening-pill')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dừng nghe' })).toBeNull();
+    expect(screen.getByTestId('tuner-fingering-card')).toBeTruthy();
+    expect(screen.getByTestId('tuner-controls')).toBeTruthy();
+  });
+
+  it('starting: "Đang mở micro…", disabled', () => {
+    h.engine.state = 'starting';
+    render(<TunerScreen />);
+    const start = screen.getByTestId('tuner-mic-start');
+    expect(start.textContent).toBe('Đang mở micro…');
+    expect(start.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('mic denied: the accordion lists the detected browser first, open and tagged; the others collapsed', async () => {
+    vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mozilla/5.0 (Windows NT 10.0) Gecko/20100101 Firefox/133.0' });
+    h.engine.state = 'error';
+    h.engine.lastError = { code: 'mic.denied', detail: 'x' };
+    render(<TunerScreen />);
+    const help = screen.getByTestId('mic-denied-help');
+    const items = [...help.querySelectorAll('details')];
+    expect(items.map((d) => d.dataset.browser)).toEqual(['firefox', 'chrome', 'safari']);
+    expect(items.map((d) => d.open)).toEqual([true, false, false]);
+    expect(within(items[0]).getByText('Trình duyệt của bạn')).toBeTruthy();
+    expect(within(items[1]).queryByText('Trình duyệt của bạn')).toBeNull();
+    expect(within(items[1]).getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByTestId('tuner-mic-retry').textContent).toBe('Thử lại');
+  });
+
+  it('other mic errors: ErrorNotice and "Thử lại", no accordion', () => {
+    h.engine.state = 'error';
+    h.engine.lastError = { code: 'mic.nodevice', detail: 'x' };
+    render(<TunerScreen />);
+    expect(screen.getByRole('alert').getAttribute('data-code')).toBe('mic.nodevice');
+    expect(screen.queryByTestId('mic-denied-help')).toBeNull();
+    expect(screen.getByTestId('tuner-mic-retry')).toBeTruthy();
+  });
+
+  it('stopped: grey "Đã tạm dừng" pill, the stopped line and "Nghe tiếp"', () => {
+    render(<TunerScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dừng nghe' }));
+    const pill = screen.getByTestId('listening-pill');
+    expect(pill.textContent).toBe('Đã tạm dừng');
+    expect(pill.dataset.state).toBe('paused');
+    const stopped = screen.getByTestId('tuner-stopped');
+    expect(within(stopped).getByText('Đã dừng nghe. Nhấn phím cách hoặc chạm nút để nghe tiếp.')).toBeTruthy();
+    fireEvent.click(within(stopped).getByRole('button', { name: 'Nghe tiếp' }));
+    expect(h.listeners.size).toBe(1);
+    expect(screen.getByTestId('listening-pill').dataset.state).toBe('live');
+  });
+
+  it('fingering: a ghost "Chưa có nốt" before a note, then 20px holes numbered 1–6', async () => {
+    await withRe();
+    render(<TunerScreen />);
+    const card = () => screen.getByTestId('tuner-fingering-card');
+    await waitFor(() => expect(within(card()).getByText('Chưa có nốt')).toBeTruthy());
+    expect(within(card()).getByTestId('tuner-fingering-ghost').getAttribute('aria-hidden')).toBe('true');
+    expect(within(card()).getByText('Thổi một nốt để xem thế bấm.')).toBeTruthy();
+    hold(74);
+    expect(within(card()).queryByTestId('tuner-fingering-ghost')).toBeNull();
+    const svg = within(card()).getByRole('img');
+    expect(svg.querySelectorAll('.fingering__hole')).toHaveLength(6);
+    expect(Number(svg.querySelector('.fingering__hole--closed')!.getAttribute('r'))).toBe(10);
+    expect([...svg.querySelectorAll('.fingering__num')].map((n) => n.textContent)).toEqual(['1', '2', '3', '4', '5', '6']);
+  });
+
+  it('DOM order: Dừng nghe → fingering toggle → tông tiles', async () => {
+    await withRe();
+    render(<TunerScreen />);
+    hold(74);
+    const order = [
+      screen.getByRole('button', { name: 'Dừng nghe' }),
+      screen.getByTestId('tuner-fingering-toggle'),
+      screen.getByRole('button', { name: 'Rê' }),
+    ];
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 });

@@ -1356,77 +1356,663 @@ a {
   background: var(--color-surface-container);
 }
 
-/* ---- Tuner ---- */
+/* ---- Tuner (key-tuner mock; DESIGN.md → note-card, breath-ribbon, level-meter, fingering-diagram) ---- */
 .tuner {
   display: grid;
-  gap: var(--spacing-4);
-  max-width: 880px;
+  gap: var(--spacing-6);
 }
-.tuner__card {
+.tuner__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+}
+.tuner__heading {
   display: grid;
-  gap: var(--spacing-4);
-  padding: var(--spacing-6) var(--spacing-8);
-  border-radius: var(--rounded-xl);
-  border: 1px solid var(--color-outline-variant);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-soft);
-}
-.tuner__note {
-  display: flex;
-  align-items: baseline;
-  gap: var(--spacing-2);
-  min-height: 112px;
-  transition: opacity 0.3s;
-}
-.tuner__card[data-faded='true'] .tuner__note,
-.tuner__card[data-faded='true'] .tuner__meta {
-  opacity: 0.55;
-}
-.tuner__octave {
-  color: var(--color-on-surface-variant);
-}
-.tuner__meta {
-  display: flex;
   gap: var(--spacing-1);
 }
-.tuner__chip {
+.tuner__title {
+  margin: 0;
+  font: var(--type-headline-lg-weight) var(--type-headline-lg-size) / var(--type-headline-lg-line-height)
+    var(--type-headline-lg-family);
+  letter-spacing: var(--type-headline-lg-letter-spacing);
+}
+.tuner__lead {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-lg-weight) var(--type-body-lg-size) / var(--type-body-lg-line-height) var(--type-body-lg-family);
+}
+.tuner__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tuner__actions .listening-pill {
+  height: var(--spacing-control-height);
+  border-radius: var(--rounded-md);
+}
+.tuner__actions .listening-pill .level-meter {
+  height: 16px;
+  gap: 2px;
+  margin-left: var(--spacing-1);
+}
+.tuner__actions .listening-pill .level-meter__bar {
+  width: 3px;
+}
+/* The 12-column page grid: note card 8, right column 4. */
+.tuner__grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--spacing-gutter);
+  align-items: start;
+}
+.tuner__main {
+  grid-column: span 8;
+  min-width: 0;
+}
+.tuner__side {
+  grid-column: span 4;
+  display: grid;
+  gap: var(--spacing-gutter);
+  min-width: 0;
+}
+.tuner__keys {
+  gap: var(--spacing-2);
+  margin: 0;
+}
+
+/* Note card: flat, bordered, 2xl corners. */
+.tuner-card {
+  display: grid;
+  gap: var(--spacing-5);
+  padding: 22px 26px;
+  border-radius: var(--rounded-2xl);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-raised);
+}
+.tuner-card--message {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 30px;
+  min-height: 236px;
+}
+.tuner-card__message {
+  display: grid;
+  gap: var(--spacing-2);
+}
+.tuner-card__title {
+  margin: 0;
+  font: var(--type-headline-md-weight) var(--type-headline-md-size) / var(--type-headline-md-line-height)
+    var(--type-headline-md-family);
+  letter-spacing: var(--type-headline-md-letter-spacing);
+}
+.tuner-card__lead {
+  margin: 0;
+  max-width: 480px;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-lg-weight) var(--type-body-lg-size) / var(--type-body-lg-line-height) var(--type-body-lg-family);
+}
+.tuner-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: var(--spacing-2);
+}
+.tuner-card__aside {
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+}
+/* Same height idle and detected, so the ribbon doesn't jump when a note arrives. */
+.tuner-card__top {
+  display: flex;
+  align-items: center;
+  min-height: 176px;
+}
+
+/* Detected: the big note + octave, then words before numbers. */
+.tuner-reading {
+  display: flex;
+  align-items: center;
+  gap: 34px;
+  min-width: 0;
+}
+.tuner-reading__note {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 0;
+}
+.tuner-reading__octave {
+  margin-bottom: 10px;
+  color: var(--color-on-surface-variant);
+  font: 600 34px / 1 var(--type-headline-lg-family);
+}
+.tuner-reading__meta {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.tuner-reading__chip {
+  display: flex;
   min-height: 28px;
 }
-.tuner__hint {
-  min-height: calc(2 * var(--type-body-lg-size) * var(--type-body-lg-line-height));
+.tuner-reading__numbers {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-numeric-weight) var(--type-numeric-size) / var(--type-numeric-line-height) var(--type-numeric-family);
+  font-variant-numeric: tabular-nums;
 }
-.tuner__fingering {
+.tuner-reading__hz {
+  color: var(--color-on-surface);
+}
+.tuner-reading__tip {
+  margin: 0;
+  max-width: 420px;
+  color: var(--color-on-surface-soft);
+  font: var(--type-body-lg-weight) var(--type-body-lg-size) / var(--type-body-lg-line-height) var(--type-body-lg-family);
+}
+
+/* Idle: the listening ripple, the words and the room chip. */
+.tuner-idle {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  min-width: 0;
+}
+.tuner-idle__text {
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+.tuner-idle__title {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-headline-md-weight) var(--type-headline-md-size) / 1.25 var(--type-headline-md-family);
+  letter-spacing: var(--type-headline-md-letter-spacing);
+}
+.tuner-idle__sub {
+  margin: 0;
+  max-width: 440px;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-md-weight) var(--type-body-md-size) / var(--type-body-md-line-height) var(--type-body-md-family);
+}
+
+/* Ripple: 3 rings grow and fade (2.4s), 2 static rings, a 64px jade disc. Still under reduced motion. */
+.tuner-ripple {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 176px;
+  height: 176px;
+}
+.tuner-ripple__ring,
+.tuner-ripple__static {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--rounded-full);
+}
+.tuner-ripple__ring {
+  border: 1.5px solid var(--color-primary-outline);
+  animation: tuner-ripple 2.4s ease-out infinite;
+}
+.tuner-ripple__ring:nth-child(2) {
+  animation-delay: 0.8s;
+}
+.tuner-ripple__ring:nth-child(3) {
+  animation-delay: 1.6s;
+}
+.tuner-ripple__static--outer {
+  inset: 22px;
+  border: 1.5px solid var(--color-primary-tint);
+}
+.tuner-ripple__static--inner {
+  inset: 48px;
+  background: var(--color-primary-container);
+}
+.tuner-ripple__disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--rounded-full);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: 0 0 0 8px var(--color-cursor-wash);
+}
+.tuner-ripple__disc svg {
+  width: 28px;
+  height: 28px;
+}
+.tuner-ripple[data-still='true'] .tuner-ripple__ring {
+  animation: none;
+  opacity: 0;
+}
+@keyframes tuner-ripple {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* Room chip: quiet in jade, noisy in the off-pitch tone, with the room meter. */
+.room-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: var(--spacing-1) 0 0;
+  padding: 6px 11px;
+  border-radius: var(--rounded-md);
+  border: 1px solid var(--color-primary-outline);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font: 600 var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.room-chip .level-meter {
+  height: 16px;
+  gap: 2px;
+}
+.room-chip .level-meter__bar {
+  width: 3px;
+}
+.room-chip[data-room='noisy'] {
+  border-color: var(--color-feedback-offpitch);
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-feedback-offpitch-text);
+}
+.room-chip[data-room='noisy'] .level-meter .level-meter__bar {
+  background: var(--color-outline-muted);
+}
+.room-chip[data-room='noisy'] .level-meter[data-level='1'] .level-meter__bar:nth-child(-n + 1),
+.room-chip[data-room='noisy'] .level-meter[data-level='2'] .level-meter__bar:nth-child(-n + 2),
+.room-chip[data-room='noisy'] .level-meter[data-level='3'] .level-meter__bar:nth-child(-n + 3),
+.room-chip[data-room='noisy'] .level-meter[data-level='4'] .level-meter__bar:nth-child(-n + 4),
+.room-chip[data-room='noisy'] .level-meter[data-level='5'] .level-meter__bar {
+  background: var(--color-feedback-offpitch);
+}
+.room-chip__text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3em;
+}
+.room-chip__link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Ribbon and trail on the card: 48px ribbon (DESIGN.md), a taller trail; both faded while idle. */
+.tuner-card .ribbon__track {
+  height: 48px;
+}
+.tuner-card .ribbon__marker {
+  top: -2px;
+}
+.tuner-card__trail {
+  position: relative;
+}
+.tuner-card .trail__canvas {
+  height: 168px;
+  background: var(--color-surface-stage);
+}
+.tuner-card__trail[data-faded='true'] .trail__canvas {
+  opacity: 0.55;
+}
+.tuner-card__trail-empty {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  place-items: center;
+  height: 168px;
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+  pointer-events: none;
+}
+
+/* Mic denied: header, accordion, Thử lại. */
+.tuner-card--denied {
+  gap: var(--spacing-4);
+}
+.tuner-denied__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-4);
+}
+.tuner-denied__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--rounded-lg);
+  background: var(--color-feedback-wrong-container);
+  color: var(--color-feedback-wrong);
+}
+.tuner-denied__icon svg {
+  width: 24px;
+  height: 24px;
+}
+.tuner-denied__text {
+  display: grid;
+  gap: var(--spacing-1);
+}
+.tuner-denied__title {
+  margin: 0;
+  font: var(--type-headline-md-weight) var(--type-headline-md-size) / var(--type-headline-md-line-height)
+    var(--type-headline-md-family);
+  letter-spacing: var(--type-headline-md-letter-spacing);
+}
+.tuner-denied__intro {
+  margin: 0;
+  max-width: 640px;
+  color: var(--color-on-surface-variant);
+}
+
+/* Right column cards. */
+.tuner-panel {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: 20px 22px;
+  border-radius: var(--rounded-2xl);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-raised);
+}
+.tuner-panel__title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  margin: 0;
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+  letter-spacing: var(--type-title-letter-spacing);
+}
+.tuner-panel__title svg {
+  color: var(--color-on-surface-variant);
+}
+.tuner-panel__caption {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+
+/* Thế bấm: 20px holes with numbers; a faded ghost before a note is heard. */
+.tuner-fingering__body {
   display: grid;
   justify-items: start;
   gap: var(--spacing-2);
 }
-.tuner__fingering-button {
-  min-height: var(--spacing-touch-min);
+.tuner-fingering__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  width: 100%;
+  margin: 0;
+}
+.tuner-fingering__note {
+  font: var(--type-headline-md-weight) var(--type-headline-md-size) / var(--type-headline-md-line-height)
+    var(--type-headline-md-family);
+  letter-spacing: var(--type-headline-md-letter-spacing);
+}
+.tuner-fingering__note[data-ghost='true'] {
+  color: var(--color-on-surface-variant);
+}
+.tuner-fingering__register {
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+}
+.tuner-fingering__ghost {
+  opacity: 0.45;
+}
+.tuner-fingering__ghost svg,
+.tuner-fingering__button svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.tuner-fingering__button {
+  margin: 0 calc(-1 * var(--spacing-2));
   padding: var(--spacing-2);
   border: 1px solid transparent;
   border-radius: var(--rounded-md);
   background: none;
   cursor: pointer;
 }
-.tuner__fingering-button:hover {
-  border-color: var(--color-outline-variant);
+@media (hover: hover) {
+  .tuner-fingering__button:hover {
+    border-color: var(--color-outline-variant);
+  }
+}
+.tuner-fingering__name {
+  margin: 0;
+  font: var(--type-body-md-weight) var(--type-body-md-size) / var(--type-body-md-line-height) var(--type-body-md-family);
 }
 
-/* Phone: the tuner is the hero, the note card fills the screen. */
+/* Sáo của bạn: tông as choice tiles, A4 stepper. */
+.tuner-flute__tongs {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tuner-flute__tongs legend {
+  margin-bottom: var(--spacing-2);
+  padding: 0;
+}
+.tuner-flute__label {
+  font: var(--type-field-label-weight) var(--type-field-label-size) / var(--type-field-label-line-height)
+    var(--type-field-label-family);
+}
+.tuner-flute__tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-2);
+}
+.tuner-tile {
+  min-height: var(--spacing-control-height-lg);
+  padding: 0 var(--spacing-2);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-lg);
+  background: var(--color-surface-raised);
+  color: var(--color-on-surface);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+.tuner-tile[aria-pressed='true'] {
+  border: 2px solid var(--color-primary);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+.tuner-tile:disabled {
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  .tuner-tile:hover:not(:disabled):not([aria-pressed='true']) {
+    border-color: var(--color-on-surface);
+  }
+}
+.tuner-flute[data-disabled='true'] .tuner-flute__tongs,
+.tuner-flute[data-disabled='true'] .tuner-flute__a4 {
+  opacity: 0.55;
+}
+.tuner-flute__a4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+.tuner-flute__a4-text {
+  display: grid;
+  gap: 2px;
+}
+.tuner-flute__setup {
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-2);
+}
+
+/* Không cần micro: link rows. */
+.tuner-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tuner-links li + li {
+  border-top: 1px solid var(--color-outline-variant);
+}
+.tuner-links__link {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3) 0;
+  color: var(--color-on-surface);
+  text-decoration: none;
+}
+.tuner-links__tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--color-surface-container);
+}
+.tuner-links__tile svg {
+  width: 17px;
+  height: 17px;
+}
+.tuner-links__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.tuner-links__title {
+  font-weight: 600;
+}
+.tuner-links__hint {
+  color: var(--color-on-surface-variant);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line-height) var(--type-caption-family);
+}
+.tuner-links__chevron {
+  flex: none;
+  color: var(--color-on-surface-variant);
+  transform: rotate(-90deg);
+}
+@media (hover: hover) {
+  .tuner-links__link:hover .tuner-links__title {
+    text-decoration: underline;
+  }
+}
+
+/* Below 1024px: one column, not redesigned. Phone: the note card is the hero. */
+@media (max-width: 1023.98px) {
+  .tuner__main,
+  .tuner__side {
+    grid-column: 1 / -1;
+  }
+  .tuner-card--message {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  .tuner-reading,
+  .tuner-idle {
+    flex-wrap: wrap;
+    gap: var(--spacing-4);
+  }
+}
 @media (max-width: 767.98px) {
-  .tuner__card {
+  .tuner-card--live {
     min-height: calc(100dvh - var(--bottom-bar-height) - env(safe-area-inset-bottom) - 2 * var(--spacing-margin-mobile));
     align-content: space-evenly;
     padding: var(--spacing-5) var(--spacing-4);
+  }
+  .tuner-ripple {
+    width: 120px;
+    height: 120px;
+  }
+  .tuner-ripple__static--outer {
+    inset: 14px;
+  }
+  .tuner-ripple__static--inner {
+    inset: 30px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ribbon__marker,
-  .ribbon__track,
-  .tuner__note {
+  .ribbon__track {
     transition: none;
   }
+  .tuner-ripple__ring {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* ---- Mic denied accordion (app/mic MicDeniedHelp variant="accordion") ---- */
+.mic-help--accordion {
+  display: grid;
+  gap: 10px;
+}
+.mic-help__item {
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-lg);
+}
+.mic-help__item[open] {
+  border-color: var(--color-on-surface);
+}
+.mic-help__summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.mic-help__summary::-webkit-details-marker {
+  display: none;
+}
+/* A chevron drawn in CSS (app/ cannot use ui/ icons): right when closed, down when open. */
+.mic-help__summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-right: 1.75px solid var(--color-on-surface-variant);
+  border-bottom: 1.75px solid var(--color-on-surface-variant);
+  transform: rotate(-45deg);
+}
+.mic-help__item[open] > .mic-help__summary::after {
+  transform: rotate(45deg);
+}
+.mic-help__tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding-inline: 8px;
+  border-radius: 7px;
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font: 600 11.5px / 1.2 var(--type-label-family);
+}
+.mic-help__body {
+  padding: 0 14px 14px;
+}
+.mic-help--accordion .mic-help__steps li + li {
+  margin-top: var(--spacing-1);
 }
 
 /* ---- Library (key-library mock; DESIGN.md → song-card, section-header, empty-state) ---- */
@@ -4322,6 +4908,10 @@ a {
 .listening-pill[data-state='paused'] {
   background: var(--color-surface-container);
   color: var(--color-on-surface-variant);
+}
+.listening-pill[data-state='blocked'] {
+  background: var(--color-feedback-wrong-container);
+  color: var(--color-feedback-wrong-text);
 }
 .listening-pill[data-state='paused'] .listening-pill__dot {
   background: var(--color-on-surface-faint);
