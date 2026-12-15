@@ -25,6 +25,7 @@ export { createWaitSession, type WaitSession, type WaitSessionDeps } from './wai
 export { createTimedSession, DRAIN_EXTRA_MS, micOffsetOf, type TimedSession, type TimedSessionDeps, type Timers } from './timed-session';
 export { publishResults, wantsLatencyHint, type HintFlag, type PublishDeps, type TransportStoreLike } from './publish-results';
 export { buildSnapshot, type SnapshotInput } from './snapshot';
+export { barResults } from './bar-results';
 export { CHIP_TEMPO_STEP, createWaitPractice, type HeadphoneChoice, type HeadphoneHintFlag, type PracticeMic, type WaitPractice } from './wait-practice';
 
 function snapshot(): RunSnapshot {

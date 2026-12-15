@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { useId, useRef, type ReactNode, type RefObject } from 'react';
 import { IconButton } from './Button';
 import { CloseIcon } from './icons';
+import { useModalFocus } from './use-modal-focus';
 
 export type DialogProps = {
   /** Visible heading (headline-md), also the dialog's accessible name. */
@@ -9,31 +10,32 @@ export type DialogProps = {
   closeLabel: string;
   /** Esc and the ✕ button call this. A backdrop click does not (it would discard work in progress) unless `closeOnBackdrop`. */
   onClose: () => void;
-  /** Opt in: a click on the backdrop outside the box also closes it (for read-only popovers such as "Vì sao?"). */
+  /** Opt in: a click on the backdrop outside the box also closes it. */
   closeOnBackdrop?: boolean;
   children: ReactNode;
   /** Actions row on surface-sunken, aligned right: secondary then primary, or ghost "Huỷ" then destructive "Xoá". */
   footer?: ReactNode;
+  /** Extra header content between the title and the ✕ (tags, a keyboard hint). */
+  meta?: ReactNode;
   /**
    * What takes focus on open. Destructive dialogs point it at "Huỷ" (EXPERIENCE.md);
    * by default the first focusable element (the ✕ button) does.
    */
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** Where focus goes on close; by default whatever opened it. */
+  returnFocus?: () => HTMLElement | null;
   /** `sheet` slides up from the bottom (the Results sheet); `dialog` is centred. */
   variant?: 'dialog' | 'sheet';
+  /** Extra class on the dialog box (a surface's own size). */
+  className?: string;
   /** Test hook on the dialog box. */
   testId?: string;
 };
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 /**
  * A modal dialog or bottom sheet (DESIGN.md → dialog; EXPERIENCE.md: at most
  * one level of dialogs or sheets). Mount it to open it and unmount it to
- * close it. While open, keys are handled on the document, so Esc and the Tab
- * trap keep working even when the focused element inside unmounts and focus
- * falls to <body>; on close, focus returns to whatever opened it.
+ * close it. Focus, Esc and the Tab trap: `useModalFocus`.
  */
 export function Dialog({
   title,
@@ -41,57 +43,19 @@ export function Dialog({
   onClose,
   children,
   footer,
+  meta,
   initialFocusRef,
+  returnFocus,
   variant = 'dialog',
+  className,
   testId,
   closeOnBackdrop = false,
 }: DialogProps) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  const initialFocus = useRef(initialFocusRef);
+  useModalFocus(ref, onClose, { initialFocusRef, returnFocus });
 
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const box = ref.current;
-    (initialFocus.current?.current ?? box?.querySelector<HTMLElement>(FOCUSABLE) ?? box)?.focus();
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onCloseRef.current();
-        return;
-      }
-      if (e.key !== 'Tab' || !box) return;
-      const items = Array.from(box.querySelectorAll<HTMLElement>(FOCUSABLE));
-      const active = document.activeElement;
-      const outside = !box.contains(active);
-      if (items.length === 0) {
-        e.preventDefault();
-        box.focus();
-        return;
-      }
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && (active === first || outside)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || outside)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
-
+  const boxClass = [variant === 'sheet' ? 'dialog dialog--sheet' : 'dialog', className].filter(Boolean).join(' ');
   return (
     <div
       className={variant === 'sheet' ? 'dialog-backdrop dialog-backdrop--sheet' : 'dialog-backdrop'}
@@ -104,19 +68,12 @@ export function Dialog({
       }
       data-testid={testId ? `${testId}-backdrop` : undefined}
     >
-      <div
-        ref={ref}
-        className={variant === 'sheet' ? 'dialog dialog--sheet' : 'dialog'}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        data-testid={testId}
-      >
+      <div ref={ref} className={boxClass} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-testid={testId}>
         <div className="dialog__header">
           <h2 id={titleId} className="dialog__title">
             {title}
           </h2>
+          {meta && <div className="dialog__meta">{meta}</div>}
           <IconButton label={closeLabel} onClick={onClose}>
             <CloseIcon />
           </IconButton>

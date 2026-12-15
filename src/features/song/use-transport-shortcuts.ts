@@ -18,10 +18,10 @@ const inside = (target: EventTarget | null, selector: string): boolean => target
  * (not in Chờ), 1 / 2 / 3 mode Nghe / Chờ / Theo nhịp, ← → one note (while stopped). Skipped while typing, with a modifier held, inside an open
  * dialog, and for arrows inside the transport toolbar (which uses them to
  * move focus). T / B / N stay with the shell. V opens the "Vì sao?" hint
- * (`onHint`) for the cursor's note while stopped (story 14): a no-op on a
+ * (`onHint`, anchored to the cursor) for the cursor's note while stopped (story 14): a no-op on a
  * green, unrecorded or rest position, or when any dialog is open.
  */
-export function useTransportShortcuts(onHint?: (key: NoteKey) => void): void {
+export function useTransportShortcuts(onHint?: (key: NoteKey, anchor?: Element | null) => void): void {
   const hint = useRef(onHint);
   useEffect(() => {
     hint.current = onHint;
@@ -55,7 +55,8 @@ export function useTransportShortcuts(onHint?: (key: NoteKey) => void): void {
         const { playing, preparing, countingIn, currentNoteKey } = useTransportStore.getState();
         const open = hint.current;
         if (playing || preparing || countingIn || !open || !currentNoteKey || !hasHint(currentNoteKey) || document.querySelector('[role="dialog"]')) return;
-        act = () => open(currentNoteKey);
+        // The popover points at the cursor (story 30); a hidden cursor centres it.
+        act = () => open(currentNoteKey, document.querySelector('.sheet__cursor:not([hidden])'));
       }
       else if (e.key === 'ArrowLeft') act = () => transport.step(-1);
       else if (e.key === 'ArrowRight') act = () => transport.step(1);

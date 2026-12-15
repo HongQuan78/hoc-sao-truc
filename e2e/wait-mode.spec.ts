@@ -112,6 +112,7 @@ async function seedProfile(page: Page) {
 test('results: finish a song, see Results, drill a bar, and find the run in history after a reload', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
+  await page.setViewportSize({ width: 1440, height: 900 });
   await seedProfile(page);
 
   await page.goto('/#/song/starter:trong-com');
@@ -127,6 +128,23 @@ test('results: finish a song, see Results, drill a bar, and find the run in hist
   const sheet = page.getByRole('dialog', { name: 'Kết quả' });
   for (let i = 0; i < 400 && !(await sheet.isVisible()); i++) await playNote(page, (await target(page))!);
   await expect(sheet).toBeVisible();
+  // Story 30 at 1440×900: a ~1080px sheet whose top leaves the score visible, three columns side by side, no horizontal scroll.
+  await page.waitForTimeout(300); // the 220 ms rise
+  const geo = await sheet.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const body = el.querySelector('.dialog__body')!;
+    const cols = [...el.querySelectorAll('.results__col')].map((c) => c.getBoundingClientRect());
+    return { width: box.width, top: box.top, bodyScroll: body.scrollWidth, bodyClient: body.clientWidth, cols: cols.map((c) => ({ left: c.left, right: c.right, top: c.top })) };
+  });
+  expect(geo.width).toBeGreaterThan(1070);
+  expect(geo.width).toBeLessThanOrEqual(1080);
+  expect(geo.top).toBeGreaterThan(0);
+  expect(geo.bodyScroll).toBeLessThanOrEqual(geo.bodyClient);
+  expect(geo.cols).toHaveLength(3);
+  for (let i = 1; i < 3; i++) {
+    expect(geo.cols[i].left).toBeGreaterThanOrEqual(geo.cols[i - 1].right - 1);
+    expect(Math.abs(geo.cols[i].top - geo.cols[0].top)).toBeLessThan(2);
+  }
   await expect(sheet.getByTestId('results-ontime')).toHaveText('—');
   await expect(sheet.getByText('Chế độ Chờ không chấm nhịp')).toBeVisible();
   await expect(sheet.getByText('Lần đầu — đây là điểm xuất phát của bạn.')).toBeVisible();

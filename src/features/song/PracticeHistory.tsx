@@ -1,6 +1,7 @@
 /**
  * "Lần luyện" (CAP-10): the song's sessions newest first, the content of the
- * panel's "Lần luyện" tab. Reloaded after each saved run (`historyVersion`);
+ * panel's "Lần luyện" tab and, `compact`, of Results' third column, where
+ * `currentRunId` marks the run just finished "Lần này" (story 30). Reloaded after each saved run (`historyVersion`);
  * a row skeleton while loading, never bare loading text. Past sessions never
  * re-colour the sheet.
  */
@@ -24,7 +25,16 @@ function sectionText(t: TFunction, section: AbSection | null, bars: Parameters<t
   return section.fromMeasure === section.toMeasure ? t('song.history.sectionOne', { a }) : t('song.history.section', { a, b });
 }
 
-export function PracticeHistory({ scoreId }: { scoreId: string }) {
+export type PracticeHistoryProps = {
+  scoreId: string;
+  /** The session to mark "Lần này" (its id is the run id). */
+  currentRunId?: string;
+  /** `compact`: Results' history column. */
+  variant?: 'panel' | 'compact';
+  testId?: string;
+};
+
+export function PracticeHistory({ scoreId, currentRunId, variant = 'panel', testId = 'practice-history' }: PracticeHistoryProps) {
   const t = useT();
   const lang = useSettingsStore((s) => s.settings.language);
   const version = usePracticeStore((s) => s.historyVersion);
@@ -44,7 +54,7 @@ export function PracticeHistory({ scoreId }: { scoreId: string }) {
   const sessions = loaded?.scoreId === scoreId ? loaded.sessions : null;
 
   return (
-    <div className="history" data-testid="practice-history" aria-busy={sessions === null || undefined}>
+    <div className={variant === 'compact' ? 'history history--compact' : 'history'} data-testid={testId} aria-busy={sessions === null || undefined}>
       {sessions === null ? (
         <div className="history__skeleton" aria-hidden="true">
           {[0, 1, 2].map((i) => (
@@ -58,7 +68,12 @@ export function PracticeHistory({ scoreId }: { scoreId: string }) {
       ) : (
         <ul className="history__list">
           {sessions.map((s) => (
-            <li key={s.id} className="history__item" data-testid="history-item">
+            <li
+              key={s.id}
+              className={s.id === currentRunId ? 'history__item history__item--current' : 'history__item'}
+              data-current={s.id === currentRunId || undefined}
+              data-testid="history-item"
+            >
               <span className="history__meta">{formatDateTime(s.at, lang)}</span>
               <Sep t={t} />
               <span>{t(`song.history.mode.${s.mode}`)}</span>
@@ -68,6 +83,14 @@ export function PracticeHistory({ scoreId }: { scoreId: string }) {
               <span className="history__pct">{t('song.history.pct', { pct: Math.round(s.pctCorrect) })}</span>
               <Sep t={t} />
               <span className="history__meta">{s.meanCents === null ? t('song.results.none') : t('song.history.cents', { cents: Math.round(s.meanCents) })}</span>
+              {s.id === currentRunId && (
+                <>
+                  <Sep t={t} />
+                  <span className="history__now" data-testid="history-current">
+                    {t('song.history.current')}
+                  </span>
+                </>
+              )}
             </li>
           ))}
         </ul>

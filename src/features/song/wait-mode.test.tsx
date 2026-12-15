@@ -314,7 +314,7 @@ describe('Results and history (CAP-10)', () => {
   };
   const sheet = () => screen.queryByRole('dialog', { name: 'Kết quả' });
 
-  it('a finished run is saved and opens Results: ring, metrics, bar list, "Lần đầu"; history lists it', async () => {
+  it('a finished run is saved and opens Results: ring, metrics, bar cards, "Lần đầu", history "Lần này"; the panel history lists it', async () => {
     await openSong();
     act(() => transport.setMode('wait'));
     await listen();
@@ -330,9 +330,30 @@ describe('Results and history (CAP-10)', () => {
     expect(dlg.getByText('Chế độ Chờ không chấm nhịp')).toBeTruthy();
     expect(dlg.getAllByTestId('results-bar')).toHaveLength(1);
     expect(dlg.getByRole('button', { name: `Luyện lại ô nhịp ${first.measureLabel}` })).toBeTruthy();
-    expect(dlg.getByText('✓')).toBeTruthy(); // legend glyphs, not colour alone
-    expect(dlg.getByText('✕')).toBeTruthy();
+    const legend = within(dlg.getByRole('list', { name: 'Các nốt trong lượt' }));
+    expect(legend.getByText('✓')).toBeTruthy(); // legend glyphs, not colour alone
+    expect(legend.getByText('✕')).toBeTruthy();
     expect(await dlg.findByText('Lần đầu — đây là điểm xuất phát của bạn.')).toBeTruthy();
+    // Column 1: the summary line names the hardest bar; the stat rows carry captions.
+    expect(dlg.getByTestId('results-summary').textContent).toBe(`Đúng ${total - 1}/${total} nốt. Ô nhịp ${first.measureLabel} khó nhất — luyện riêng nhé?`);
+    expect(dlg.getByText(`${total - 1} trên ${total} nốt`)).toBeTruthy();
+    // Header tags: mode, tempo, scope.
+    expect(within(dlg.getByTestId('results-tags')).getByText('Chờ')).toBeTruthy();
+    expect(dlg.getByTestId('results-scope').textContent).toMatch(/^Cả bài · ô \S+–\S+$/);
+    // Column 2: the bar card has a thumbnail and the wrong note's detail line.
+    const card = within(dlg.getByTestId('results-bar'));
+    expect(card.getByTestId('results-bar-thumb').querySelector('.mini-staff__note--wrong')).toBeTruthy();
+    expect(card.getByText('khó nhất')).toBeTruthy();
+    expect(card.getAllByTestId('results-bar-detail')).toHaveLength(1);
+    expect(card.getByTestId('results-bar-detail').textContent).toMatch(/^✕thổi \S+ thay \S+$/);
+    // Footer: saved, "Chơi lại cả bài" + the primary "Luyện lại ô khó".
+    expect(await dlg.findByTestId('results-saved')).toBeTruthy();
+    expect(dlg.getByTestId('results-drill-hardest').textContent).toBe(`Luyện lại ô khó · ô ${first.measureLabel}`);
+    // Column 3: this song's history, this run marked "Lần này".
+    const runHistory = within(dlg.getByTestId('results-history'));
+    await waitFor(() => expect(runHistory.getAllByTestId('history-item')).toHaveLength(1));
+    expect(runHistory.getByTestId('history-current').textContent).toBe('Lần này');
+    expect(runHistory.getByTestId('history-item').getAttribute('data-current')).toBe('true');
 
     const db = useStorageStore.getState().db!;
     const sessions = await db.PracticeSession.toArray();
@@ -344,6 +365,39 @@ describe('Results and history (CAP-10)', () => {
     await waitFor(() => expect(within(history).getAllByTestId('history-item')).toHaveLength(1));
     expect(within(history).getByTestId('history-item').textContent).toContain('Cả bài');
     expect(within(history).getByTestId('history-item').textContent).toContain(`đúng ${pct}%`);
+    expect(within(history).queryByTestId('history-current')).toBeNull(); // the panel marks nothing
+  });
+
+  it('Esc puts focus back on the sheet; Tab stays inside Results', async () => {
+    await openSong();
+    act(() => transport.setMode('wait'));
+    await listen();
+    finish(transport.currentNote()!.midi + 1);
+    const dlg = sheet()!;
+    expect(dlg.contains(document.activeElement)).toBe(true);
+    const items = Array.from(dlg.querySelectorAll<HTMLElement>('button, a[href]'));
+    items[items.length - 1].focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    expect(document.activeElement).toBe(items[0]);
+    act(() => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    });
+    expect(sheet()).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById('main'));
+    expect(Object.keys(usePracticeStore.getState().results).length).toBeGreaterThan(0);
+  });
+
+  it('the primary "Luyện lại ô khó" drills the hardest bar, like its card', async () => {
+    await openSong();
+    act(() => transport.setMode('wait'));
+    await listen();
+    const first = transport.currentNote()!;
+    finish(first.midi + 1);
+    await act(async () => fireEvent.click(within(sheet()!).getByTestId('results-drill-hardest')));
+    expect(sheet()).toBeNull();
+    const s = useTransportStore.getState();
+    expect(s).toMatchObject({ mode: 'wait', currentNoteKey: first.noteKey, tempoPct: 100 });
+    expect(s.bars[s.loop!.startMeasure].measureIndex).toBe(first.measureIndex);
   });
 
   it('"Luyện lại ô nhịp": loop on that bar, cursor on its first note, sheet closed, still Chờ', async () => {
@@ -382,6 +436,10 @@ describe('Results and history (CAP-10)', () => {
     expect(await dlg.findByText('Tốt nhất từ trước tới giờ')).toBeTruthy();
     expect(dlg.getByTestId('results-ring').getAttribute('data-best')).toBe('true');
     expect(dlg.getByTestId('results-clean').textContent).toBe('Không có ô nhịp nào sai');
+    expect(dlg.getByTestId('results-best-badge').textContent).toBe('Tốt nhất');
+    // Clean run: "Chơi lại cả bài" is the primary, and the only action.
+    expect(dlg.getByTestId('results-replay').className).toContain('button--primary');
+    expect(dlg.queryByTestId('results-drill-hardest')).toBeNull();
   }, 20_000);
 
   it('a failed save still opens Results, with the error notice; nothing is half-written', async () => {
