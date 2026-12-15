@@ -3,6 +3,7 @@
  * outside React; the model turns each into a low-rate status (passed to
  * `onStatus` only when it changes) and a reading that the requestAnimationFrame
  * loop draws straight into the DOM through refs, writing only what changed.
+ * The same loop drives the header level meter and the room-level chip.
  */
 import { useEffect, useRef, type RefObject } from 'react';
 import { engine } from '../../app/audio-engine';
@@ -17,8 +18,8 @@ import {
   tuneZoneOf,
   tunerCentsOf,
 } from '../../core/pitch';
-import { DEFAULT_SCORING_CONFIG } from '../../core/scoring';
-import { drawPitchTrail } from '../../ui';
+import { DEFAULT_SCORING_CONFIG, isAir } from '../../core/scoring';
+import { drawPitchTrail, levelOf } from '../../ui';
 import { createTunerModel, IDLE_STATUS, sameStatus, type TunerStatus } from './tuner-model';
 
 export type TunerRefs = {
@@ -29,11 +30,17 @@ export type TunerRefs = {
   cents: RefObject<HTMLElement | null>;
   chipCents: RefObject<HTMLElement | null>;
   live: RefObject<HTMLParagraphElement | null>;
+  /** The header level meter: `data-level` / `data-gated` from the latest frame. */
+  meter: RefObject<HTMLElement | null>;
+  /** The room chip's meter: `data-level` / `data-gated` from the room median. */
+  roomMeter: RefObject<HTMLElement | null>;
 };
+
+/** Quiet: the room's background level is below the noise gate; noisy: at or above it. */
+export type RoomLevel = 'quiet' | 'noisy';
 
 /** Translated text builders, refreshed every render so the loop always speaks the current language. */
 export type TunerText = {
-  none: string;
   hz(hz: number): string;
   cents(cents: number): string;
   /** "{note} {octave}, chuẩn|cao|thấp" for the live region. */
@@ -44,6 +51,19 @@ export type TunerText = {
 export const LIVE_INTERVAL_S = 1;
 /** rAF gaps longer than this (a background tab) don't make the marker jump. */
 const MAX_DT_S = 0.1;
+/** The room level is the median RMS of the unvoiced, non-air frames of this last window. */
+export const ROOM_WINDOW_S = 2;
+/** The window's samples must span this long before the room can be called noisy (a short burst is not a noisy room). */
+export const ROOM_MIN_SPAN_S = 1.5;
+/** Hysteresis: once noisy, the room is quiet again only when the median falls below this fraction of the gate. */
+export const ROOM_QUIET_FACTOR = 0.8;
+
+/** Median of a non-empty list (copied, not sorted in place). */
+export function medianOf(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
 
 function setText(el: HTMLElement | null, text: string): void {
   if (el && el.textContent !== text) el.textContent = text;
@@ -61,12 +81,16 @@ export function useTunerLoop(opts: {
   refs: TunerRefs;
   text: TunerText;
   onStatus: (status: TunerStatus) => void;
+  /** Called only when the room level flips (low rate), never per frame. */
+  onRoom?: (room: RoomLevel) => void;
 }): void {
   const { active, refs } = opts;
   const textRef = useRef(opts.text);
   textRef.current = opts.text;
   const onStatusRef = useRef(opts.onStatus);
   onStatusRef.current = opts.onStatus;
+  const onRoomRef = useRef(opts.onRoom);
+  onRoomRef.current = opts.onRoom;
 
   useEffect(() => {
     if (!active) return;
@@ -76,10 +100,27 @@ export function useTunerLoop(opts: {
     let lastStatus: TunerStatus | null = null;
     let trailDirty = true;
     let trailDrawn = false;
+    let latest: { rms: number; gated: boolean } | null = null;
+    const roomT: number[] = [];
+    const roomRms: number[] = [];
+    let roomDirty = false;
+    let room: RoomLevel = 'quiet';
 
     const unsubscribe = engine.pitch.subscribe((frame) => {
-      const step = model.step(frame, engine.config.gateRms);
+      const gateRms = engine.config.gateRms;
+      const step = model.step(frame, gateRms);
       reading = step.reading;
+      latest = { rms: frame.rms, gated: frame.rms < gateRms };
+      // Room level: only while no note is shown, from unvoiced frames that aren't breath noise.
+      if (step.reading.note === null && frame.midi === null && !isAir(frame, gateRms)) {
+        roomT.push(frame.t);
+        roomRms.push(frame.rms);
+      }
+      while (roomT.length > 0 && frame.t - roomT[0] > ROOM_WINDOW_S) {
+        roomT.shift();
+        roomRms.shift();
+      }
+      roomDirty = true;
       trail.push({ t: frame.t, cents: frame.midi === null ? null : tunerCentsOf(frame.midi) });
       trailDirty = true;
       if (sameStatus(lastStatus, step.status)) return;
@@ -114,9 +155,9 @@ export function useTunerLoop(opts: {
       const left = `${(((shownCents + RIBBON_RANGE_CENTS) / (2 * RIBBON_RANGE_CENTS)) * 100).toFixed(2)}%`;
       if (marker && marker.style.left !== left) marker.style.left = left;
 
-      // Numbers on the card.
-      setText(refs.hz.current, r && shown && r.hz !== null ? tx.hz(r.hz) : tx.none);
-      setText(refs.cents.current, r && shown ? tx.cents(r.cents) : tx.none);
+      // Numbers on the card (only rendered while a note is shown).
+      setText(refs.hz.current, r && shown && r.hz !== null ? tx.hz(r.hz) : '');
+      setText(refs.cents.current, r && shown ? tx.cents(r.cents) : '');
       setText(refs.chipCents.current, r && shown ? formatCents(r.cents) : '');
 
       // Live region: only while voiced, at most once per second, only when the text changes.
@@ -126,6 +167,27 @@ export function useTunerLoop(opts: {
           setText(refs.live.current, text);
           lastLiveText = text;
           lastLiveT = r.t;
+        }
+      }
+
+      // Level meter: the latest frame, grey below the noise gate.
+      const f = latest;
+      setAttr(refs.meter.current, 'data-level', String(f ? levelOf(f.rms) : 0));
+      setAttr(refs.meter.current, 'data-gated', String(!f || f.gated));
+
+      // Room chip: median of the window against the gate; React hears only the flips.
+      if (roomDirty) {
+        roomDirty = false;
+        const median = roomRms.length > 0 ? medianOf(roomRms) : 0;
+        const gate = engine.config.gateRms;
+        const span = roomT.length > 0 ? roomT[roomT.length - 1] - roomT[0] : 0;
+        const next: RoomLevel =
+          room === 'noisy' ? (median < ROOM_QUIET_FACTOR * gate ? 'quiet' : 'noisy') : span >= ROOM_MIN_SPAN_S && median >= gate ? 'noisy' : 'quiet';
+        setAttr(refs.roomMeter.current, 'data-level', String(levelOf(median)));
+        setAttr(refs.roomMeter.current, 'data-gated', String(next === 'quiet'));
+        if (next !== room) {
+          room = next;
+          onRoomRef.current?.(room);
         }
       }
 
@@ -147,16 +209,20 @@ export function useTunerLoop(opts: {
     return () => {
       cancelAnimationFrame(raf);
       unsubscribe();
-      const tx = textRef.current;
-      setText(refs.hz.current, tx.none);
-      setText(refs.cents.current, tx.none);
+      setText(refs.hz.current, '');
+      setText(refs.cents.current, '');
       setAttr(refs.ribbon.current, 'data-idle', 'true');
       setAttr(refs.ribbon.current, 'data-zone', '');
       setAttr(refs.ribbon.current, 'data-target', '0.0');
       if (refs.marker.current) refs.marker.current.style.left = '50%';
       setText(refs.chipCents.current, '');
+      for (const meter of [refs.meter.current, refs.roomMeter.current]) {
+        setAttr(meter, 'data-level', '0');
+        setAttr(meter, 'data-gated', 'true');
+      }
       const canvas = refs.canvas.current;
       if (canvas && trailDrawn) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+      if (room !== 'quiet') onRoomRef.current?.('quiet');
       onStatusRef.current(IDLE_STATUS);
     };
   }, [active, refs]);

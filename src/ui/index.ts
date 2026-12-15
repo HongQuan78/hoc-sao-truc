@@ -32,6 +32,7 @@ export {
   LibraryIcon,
   LoopIcon,
   MicIcon,
+  MicOffIcon,
   MetronomeIcon,
   MoreIcon,
   PauseIcon,
