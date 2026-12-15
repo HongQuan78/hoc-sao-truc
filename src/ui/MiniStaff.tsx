@@ -8,7 +8,7 @@ export type MiniStaffNote = {
   /** The note being asked for (jade primary "now" state). */
   current?: boolean;
   /** Feedback tone once answered (colour always pairs with a glyph or word elsewhere). */
-  tone?: 'correct' | 'wrong';
+  tone?: 'correct' | 'offpitch' | 'wrong' | 'octave';
   /** A black key on the lower letter with ♯ (default) or the upper letter with ♭. */
   spelling?: StaffSpelling;
 };

@@ -35,32 +35,37 @@ function useSongTransport(scoreId: string | null): void {
   }, [scoreId]);
 }
 
-function SongBody({ scoreId, onHint }: { scoreId: string; onHint: (key: NoteKey) => void }) {
+function SongBody({ scoreId, onHint }: { scoreId: string; onHint: (key: NoteKey, anchor?: Element | null) => void }) {
   useSongTransport(scoreId);
   useTransportShortcuts(onHint);
   return null;
 }
 
+type OpenHint = { key: NoteKey; anchor: Element | null };
+
 /**
- * The open "Vì sao?" hint (story 14). It never stacks with the Results
- * sheet: it does not open while the sheet is open, and it closes when the
- * sheet opens or its note loses its recorded non-green result (a new run).
+ * The open "Vì sao?" hint (story 14) and the element it points at: the
+ * tapped note, or the cursor for V (story 30; null centres it). It never
+ * stacks with the Results sheet: it does not open while the sheet is open,
+ * and it closes when the sheet opens or its note loses its recorded
+ * non-green result (a new run).
  */
-function useWhyHint(): [NoteKey | null, (key: NoteKey) => void, () => void] {
-  const [key, setKey] = useState<NoteKey | null>(null);
+function useWhyHint(): [OpenHint | null, (key: NoteKey, anchor?: Element | null) => void, () => void] {
+  const [hint, setHint] = useState<OpenHint | null>(null);
+  const key = hint?.key ?? null;
   useEffect(() => {
     if (!key) return;
     const check = () => {
       const s = usePracticeStore.getState();
-      if (s.sheetOpen || !hasHint(key)) setKey(null);
+      if (s.sheetOpen || !hasHint(key)) setHint(null);
     };
     check();
     return usePracticeStore.subscribe(check);
   }, [key]);
-  const open = (next: NoteKey) => {
-    if (!usePracticeStore.getState().sheetOpen) setKey(next);
+  const open = (next: NoteKey, anchor: Element | null = null) => {
+    if (!usePracticeStore.getState().sheetOpen) setHint({ key: next, anchor });
   };
-  return [key, open, () => setKey(null)];
+  return [hint, open, () => setHint(null)];
 }
 
 /**
@@ -141,7 +146,7 @@ function Stage({ children, bpm }: { children: ReactNode; bpm?: number }) {
 }
 
 function SongWorkspace({ score }: { score: Score }) {
-  const [hintKey, openHint, closeHint] = useWhyHint();
+  const [hint, openHint, closeHint] = useWhyHint();
   const panel = useRef<HTMLElement>(null);
   const drawer = usePanelDrawer(panel);
   return (
@@ -156,9 +161,9 @@ function SongWorkspace({ score }: { score: Score }) {
       </div>
       <WaitPanel />
       <ListeningAnnouncer />
-      <ResultsSheet />
+      <ResultsSheet bpm={score.originalTempoBpm} />
       <HeadphoneHint />
-      {hintKey && <WhyHint noteKey={hintKey} onClose={closeHint} />}
+      {hint && <WhyHint key={hint.key} noteKey={hint.key} anchor={hint.anchor} onClose={closeHint} />}
     </div>
   );
 }

@@ -50,6 +50,7 @@ export { FEEDBACK_SHAPE, FEEDBACK_STYLE, feedbackStyleOf, OCTAVE_DOWN_GLYPH, typ
 export { BreathRibbon, type BreathRibbonProps } from './BreathRibbon';
 export { drawPitchTrail, PitchTrail, type DrawTrailOptions, type PitchTrailProps } from './PitchTrail';
 export { Dialog, type DialogProps } from './Dialog';
+export { placePopover, Popover, POPOVER_GAP, POPOVER_MARGIN, type AnchorRect, type PopoverPlacement, type PopoverPosition, type PopoverProps } from './Popover';
 export { DropZone, type DropZoneProps } from './DropZone';
 export { Toolbar, type ToolbarProps } from './Toolbar';
 export { accidentalOf, MiniStaff, staffPosition, type MiniStaffNote, type MiniStaffProps, type StaffSpelling } from './MiniStaff';

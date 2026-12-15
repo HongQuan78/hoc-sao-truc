@@ -16,6 +16,7 @@ import { SongScreen } from './SongScreen';
 const renderer = vi.hoisted(() => ({
   render: vi.fn(),
   noteAtPoint: vi.fn(),
+  elementFor: vi.fn(),
   create: vi.fn(),
 }));
 
@@ -32,6 +33,7 @@ let counter = 0;
 beforeEach(async () => {
   renderer.render.mockImplementation(async () => ({ ok: true, value: undefined }));
   renderer.noteAtPoint.mockReturnValue(null);
+  renderer.elementFor.mockReturnValue(null);
   renderer.create.mockImplementation(async () => ({
     ok: true,
     value: {
@@ -39,7 +41,7 @@ beforeEach(async () => {
       setZoom: async () => ({ ok: true as const, value: undefined }),
       measureAtPoint: () => null,
       keyAt: () => null,
-      elementFor: () => null,
+      elementFor: renderer.elementFor,
       measureElementFor: () => null,
       staffSpace: () => 10,
       staffBandFor: () => null,
@@ -137,6 +139,79 @@ describe('"Vì sao?" hint (CAP-11, story 14)', () => {
     seek.mockRestore();
   });
 
+  it('is a popover: a wrong-container header strip, where the note is, "Esc đóng"; the link is a link-button', async () => {
+    await openSong();
+    seedRun([row('0:0:0', 'correct', 74, 74), row('0:1:0', 'wrong', 76, 77.05, 5)]);
+    tap('0:1:0');
+    const pop = hint()!;
+    expect(pop.className).toContain('why-hint-popover');
+    const head = pop.querySelector('.popover__head')!;
+    expect(head.textContent).toBe('Vì sao?Bạn thổi Fa, bài cần Mi.'); // the strip reads "Vì sao? Bạn thổi Fa, bài cần Mi."
+    const dlg = within(pop);
+    const bar = useTransportStore.getState().bars.find((b) => b.measureIndex === 0)!.measureLabel;
+    expect(dlg.getByTestId('why-hint-where').textContent).toBe(`Ô ${bar} · nốt 2`);
+    expect(dlg.getByText('Esc')).toBeTruthy();
+    expect((await dlg.findByTestId('why-hint-learn')).className).toContain('button--link');
+  });
+
+  it('"Ô x · nốt n" counts within the note\'s own pass', async () => {
+    await openSong();
+    seedRun([row('0:0:0', 'correct', 74, 74), row('0:1:0', 'correct', 74, 74), row('0:0:1', 'correct', 74, 74), row('0:1:1', 'wrong', 76, 77)]);
+    tap('0:1:1');
+    const bar = useTransportStore.getState().bars.find((b) => b.measureIndex === 0)!.measureLabel;
+    expect(within(hint()!).getByTestId('why-hint-where').textContent).toBe(`Ô ${bar} · nốt 2`);
+  });
+
+  it('V anchors to a visible cursor: below it, its top from the cursor rect', async () => {
+    await openSong();
+    const first = transport.currentNote()!;
+    seedRun([row(first.noteKey, 'wrong', first.midi, first.midi + 1)]);
+    const cursor = screen.getByTestId('sheet-cursor');
+    cursor.hidden = false;
+    cursor.getBoundingClientRect = () => ({ left: 300, right: 303, top: 200, bottom: 260, width: 3, height: 60, x: 300, y: 200, toJSON: () => ({}) }) as DOMRect;
+    fireEvent.keyDown(window, { key: 'v' });
+    expect(hint()!.getAttribute('data-placement')).toBe('below');
+    expect(hint()!.style.top).toBe('270px');
+  });
+
+  it('after a tap (nothing focused) closing returns focus to the sheet', async () => {
+    await openSong();
+    seedRun([row('0:0:0', 'wrong', 76, 77)]);
+    (document.activeElement as HTMLElement | null)?.blur();
+    tap('0:0:0');
+    expect(hint()!.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(hint()).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById('main'));
+  });
+
+  it('anchors under the tapped note; near the bottom it flips above; with no element it is centred', async () => {
+    await openSong();
+    seedRun([row('0:0:0', 'wrong', 76, 77)]);
+    const note = document.createElement('span');
+    document.body.appendChild(note);
+    const at = (top: number) => {
+      note.getBoundingClientRect = () => ({ left: 400, right: 420, top, bottom: top + 30, width: 20, height: 30, x: 400, y: top, toJSON: () => ({}) }) as DOMRect;
+    };
+    renderer.elementFor.mockImplementation((key: string) => (key === '0:0:0' ? note : null));
+    at(100);
+    tap('0:0:0');
+    expect(renderer.elementFor).toHaveBeenCalledWith('0:0:0');
+    expect(hint()!.getAttribute('data-placement')).toBe('below');
+    expect(hint()!.style.top).toBe('140px');
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    at(window.innerHeight - 40);
+    tap('0:0:0');
+    expect(hint()!.getAttribute('data-placement')).toBe('above');
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    renderer.elementFor.mockReturnValue(null);
+    tap('0:0:0');
+    expect(hint()!.getAttribute('data-placement')).toBe('center');
+    note.remove();
+  });
+
   it('a correct note, or one with no result, still seeks', async () => {
     await openSong();
     const first = transport.currentNote()!;
@@ -192,6 +267,8 @@ describe('"Vì sao?" hint (CAP-11, story 14)', () => {
     act(() => useTransportStore.setState({ playing: false }));
     fireEvent.keyDown(window, { key: 'v' });
     expect(hint()).toBeTruthy();
+    // The cursor is hidden here (no layout), so the popover falls back to the centre.
+    expect(hint()!.getAttribute('data-placement')).toBe('center');
   });
 
   it('V is a no-op while another dialog (the headphone hint) is open, even with focus on body', async () => {
@@ -206,7 +283,7 @@ describe('"Vì sao?" hint (CAP-11, story 14)', () => {
     expect(hint()).toBeNull();
   });
 
-  it('Esc, ✕ and a tap on the backdrop close it', async () => {
+  it('Esc, ✕ and a click outside close it', async () => {
     await openSong();
     seedRun([row('0:0:0', 'wrong', 76, 77)]);
     tap('0:0:0');

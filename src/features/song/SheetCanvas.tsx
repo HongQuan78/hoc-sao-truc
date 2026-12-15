@@ -63,7 +63,7 @@ function SheetDiagramLayer({ placements, space }: { placements: readonly Diagram
  * (story 14). Story 22: dragging across bars sets an A–B loop; its flags are
  * the handles; pinch or Ctrl+wheel zooms the sheet.
  */
-export function SheetCanvas({ score, onHint }: { score: Score; onHint?: (key: NoteKey) => void }) {
+export function SheetCanvas({ score, onHint }: { score: Score; onHint?: (key: NoteKey, anchor?: Element | null) => void }) {
   const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -89,7 +89,8 @@ export function SheetCanvas({ score, onHint }: { score: Score; onHint?: (key: No
     onTap: (x, y) => {
       const key = keyAtPoint(x, y);
       if (!key) return;
-      if (onHint && hasHint(key)) onHint(key);
+      // The popover points at the tapped note (story 30).
+      if (onHint && hasHint(key)) onHint(key, renderer?.elementFor(key) ?? null);
       else transport.seek(key);
     },
     onLoop: setLoop,

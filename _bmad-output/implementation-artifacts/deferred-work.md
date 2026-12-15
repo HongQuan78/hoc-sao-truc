@@ -110,3 +110,11 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/28-sheet-engraving-to-musescore-grade.md`
   summary: Feedback captions under the labels have no collision handling, so neighbouring captions ("Phô +22c", "Sai · Mi") may overlap on dense bars.
   evidence: maybe-false, would be medium. Captions are absolutely placed at each notehead centre with no spacing reserved. Settle it by rendering a 16th-note MIDI import in Chờ with several off-pitch/wrong notes in a row at zoom 1.
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/30-results-sheet-and-vi-sao-redesign.md`
+  summary: Live listening card in the Chờ "Đang nghe" panel callout — heard note in red ("Mình nghe Mi"), target note, ringed target fingering and the "Bạn thổi Mi, bài cần Fa♯" message (mock key-song-wait-results.html M:138-144, M:255-259).
+  evidence: Story 29 deferred it to story 30, but story 30's text covers only Results and "Vì sao?"; the human chose to defer it on 2026-12-15.
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/30-results-sheet-and-vi-sao-redesign.md`
+  summary: Carry the finished pass's per-note rows and snapshot (tempoPct, scoring) in `RunSummary` so Results after an A–B loop pass shows bar thumbnails, detail lines and the tempo tag instead of the counts-only fallback.
+  evidence: wait-session/timed-session `newRun` replaces store results/noteKeys/snapshot before the loop-pass Results open on stop; story 30 guards by runId and falls back to counts only (triage #1).
