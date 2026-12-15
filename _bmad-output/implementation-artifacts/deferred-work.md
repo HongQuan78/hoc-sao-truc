@@ -118,3 +118,7 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/30-results-sheet-and-vi-sao-redesign.md`
   summary: Carry the finished pass's per-note rows and snapshot (tempoPct, scoring) in `RunSummary` so Results after an A–B loop pass shows bar thumbnails, detail lines and the tempo tag instead of the counts-only fallback.
   evidence: wait-session/timed-session `newRun` replaces store results/noteKeys/snapshot before the loop-pass Results open on stop; story 30 guards by runId and falls back to counts only (triage #1).
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/32-nhac-ly-home-and-lesson-redesign.md`
+  summary: Add tests for the lesson footer key hints (`lesson-hints`) and for the play/listen/tap "Tiếp" disabled reasons (`lesson-next-reason`).
+  evidence: Story 32 review (verification-gap): no test asserts the hint text per step type or the non-choose reasons, so a wrong count or a wrong reason key would ship unnoticed.

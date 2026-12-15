@@ -139,6 +139,52 @@ describe('Theory home (CAP-12)', () => {
     expect(slugsOf('technique')).toEqual(['bang-bam-nua-lo', 'lay-luyen-vuot-rung']);
     const lessonCard = screen.getAllByTestId('lesson-card').find((c) => c.dataset.slug === 'mi-fa-sol')!;
     expect(lessonCard.textContent).toContain('Bài 2 · 3 phút');
+    // First visit: "Bắt đầu ở đây", the open-order note, and nothing learnt yet (the fixture makes 11 lessons).
+    expect(card.dataset.state).toBe('first');
+    expect(card.textContent).toContain('Bắt đầu ở đây');
+    expect(card.textContent).toContain('Mọi bài đều mở, đây chỉ là thứ tự gợi ý.');
+    expect(screen.getByTestId('theory-progress').textContent).toContain('0 / 11 bài đã học');
+    expect(chapters.map((c) => within(c).getByTestId('theory-chapter-count').textContent)).toEqual([
+      '0/3 bài đã học',
+      '0/4 bài đã học',
+      '0/2 bài đã học',
+      '0/2 bài đã học',
+    ]);
+  });
+
+  it('each lesson row shows the icons of its exercise types (no explain), named for screen readers', async () => {
+    render(<TheoryScreen />);
+    await screen.findByTestId('theory-continue', {}, SLOW);
+    const typesOf = (slug: string) => {
+      const row = screen.getAllByTestId('lesson-card').find((c) => c.dataset.slug === slug)!;
+      return [...within(row).getByTestId('lesson-card-types').children].map((c) => (c as HTMLElement).dataset.type);
+    };
+    for (const slug of ['mi-fa-sol', 'tap-drill', 'dem-phach']) {
+      const lesson = await lessonData(slug);
+      const expected = [...new Set(lesson.steps.map((s) => s.type).filter((x) => x !== 'explain'))];
+      expect(typesOf(slug), slug).toEqual(expected);
+    }
+    expect(typesOf('mi-fa-sol')).toEqual(['choose', 'play', 'listen']);
+    const row = screen.getAllByTestId('lesson-card').find((c) => c.dataset.slug === 'mi-fa-sol')!;
+    expect(row.querySelector('[data-type="play"]')?.getAttribute('title')).toBe('Thổi thử');
+    // The whole row is one link to the lesson.
+    expect(within(row).getByRole('link').getAttribute('href')).toBe('#/lesson/mi-fa-sol');
+  });
+
+  it('chapter progress counts done lessons ("1/3 bài đã học"); the header counts them all', async () => {
+    await useTheoryStore.getState().markDone('khuong-nhac-khoa-sol');
+    useTheoryStore.setState({ progress: {}, loaded: false });
+    render(<TheoryScreen />);
+    const card = await screen.findByTestId('theory-continue', {}, SLOW);
+    const staff = screen.getAllByTestId('theory-chapter').find((c) => c.dataset.chapter === 'staff')!;
+    expect(within(staff).getByTestId('theory-chapter-count').textContent).toBe('1/3 bài đã học');
+    expect(screen.getByTestId('theory-progress').textContent).toContain('1 / 11 bài đã học');
+    const row = within(staff).getAllByTestId('lesson-card')[0];
+    expect(row.textContent).toContain('Đã học xong · 3 phút');
+    // Not a first visit any more: the next lesson in order, under "Học tiếp".
+    expect(card.dataset.slug).toBe('mi-fa-sol');
+    expect(card.dataset.state).toBe('next');
+    expect(card.textContent).not.toContain('Bắt đầu ở đây');
   });
 
   it('an all-done chapter shows ✓ and says more is coming', async () => {
@@ -149,6 +195,34 @@ describe('Theory home (CAP-12)', () => {
     await screen.findByTestId('theory-continue', {}, SLOW);
     const chapters = screen.getAllByTestId('theory-chapter');
     expect(chapters.filter((c) => c.textContent?.includes('Thêm bài học sẽ có sau.')).map((c) => c.dataset.chapter)).toEqual(['keys']);
+    const keys = chapters.find((c) => c.dataset.chapter === 'keys')!;
+    expect(keys.dataset.done).toBe('true');
+    expect(within(keys).getByTestId('theory-chapter-count').textContent).toBe('Đã học xong chương này');
+  });
+
+  it('all done: the hero counts every lesson, says so and offers Bài nhạc; theory-continue keeps an empty slug', async () => {
+    const { lessons } = await (await import('../../app/content/lessons')).loadLessons();
+    for (const l of lessons) await useTheoryStore.getState().markDone(l.slug);
+    useTheoryStore.setState({ progress: {}, loaded: false });
+    render(<TheoryScreen />);
+    const card = await screen.findByTestId('theory-continue', {}, SLOW);
+    expect(card.dataset.slug).toBe('');
+    expect(card.textContent).toContain('11 / 11 bài');
+    expect(card.textContent).toContain('Bạn đã học xong mọi bài hiện có.');
+    expect(within(card).getByRole('link', { name: 'Mở Bài nhạc' }).getAttribute('href')).toBe('#/library');
+    expect(within(card).queryByTestId('theory-continue-link')).toBeNull();
+  });
+
+  it('loading: a skeleton in the final geometry (hero + 4 chapter cards), never "Đang tải" text', async () => {
+    useStorageStore.getState().db?.close();
+    useStorageStore.setState({ db: null, issue: null });
+    useTheoryStore.setState({ progress: {}, loaded: false });
+    render(<TheoryScreen />);
+    const skeleton = await screen.findByTestId('theory-skeleton', {}, SLOW);
+    expect(skeleton.querySelectorAll('.theory-chapter')).toHaveLength(4);
+    expect(skeleton.querySelector('.theory-hero')).toBeTruthy();
+    expect(screen.queryByTestId('theory-continue')).toBeNull();
+    expect(document.body.textContent).not.toContain('Đang tải');
   });
 });
 
@@ -180,8 +254,15 @@ describe('Lesson player (CAP-12) — matrix', () => {
     const card = await screen.findByTestId('theory-continue', {}, SLOW);
     expect(card.textContent).toContain('Đang học · bước 3/6');
     expect(within(card).getByTestId('theory-continue-link').textContent).toBe('Học tiếp');
+    // In progress: the 'Học tiếp' kicker, the stepper preview (no labels) and the step type.
+    expect(card.dataset.state).toBe('progress');
+    expect(card.textContent).toContain('Đang học · bước 3/6 · Thổi thử');
+    const preview = within(card).getByTestId('lesson-stepper');
+    expect([...preview.querySelectorAll('.lesson-stepper__segment')].map((x) => x.getAttribute('data-state'))).toEqual(['done', 'done', 'current', 'todo', 'todo', 'todo']);
+    expect(within(card).queryAllByTestId('lesson-stepper-label')).toEqual([]);
     const lessonCard = screen.getAllByTestId('lesson-card').find((c) => c.dataset.slug === 'mi-fa-sol')!;
     expect(within(lessonCard).getByTestId('lesson-card-progress').textContent).toBe('Đang học · bước 3/6');
+    expect(lessonCard.dataset.current).toBe('true');
     home.unmount();
     await openLesson();
     expect(stepIndex()).toBe(2);
@@ -196,7 +277,11 @@ describe('Lesson player (CAP-12) — matrix', () => {
     useTheoryStore.setState({ progress: {}, loaded: false });
     useStorageStore.setState({ db: null, issue: null });
     render(<LessonScreen params={{ slug: 'mi-fa-sol' }} />);
-    await screen.findByText('Đang mở bài học…', {}, SLOW);
+    // A skeleton in the body column, under a bar without a stepper; never bare loading text.
+    await screen.findByTestId('lesson-skeleton', {}, SLOW);
+    expect(screen.getByTestId('lesson-bar')).toBeTruthy();
+    expect(screen.queryByTestId('lesson-stepper')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Đang (tải|mở)/);
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(screen.queryByTestId('lesson-player')).toBeNull();
     expect(useTheoryStore.getState().loaded).toBe(false);
@@ -271,21 +356,114 @@ describe('Lesson player (CAP-12) — matrix', () => {
     expect(lessonAudio.playNotes).toHaveBeenLastCalledWith(pair, {});
   });
 
-  it('wrong choice: shows the right answer and a one-line why, allows a retry, no penalty; keys 1–4 answer', async () => {
+  it('wrong choice: reveals the right answer ("Đáp án đúng") with a one-line why and enables Tiếp; no retry, no penalty; keys 1–4 answer', async () => {
     await openLesson();
     fireEvent.click(next());
     expect(next().disabled).toBe(true);
+    // The disabled Tiếp shows its reason.
+    const reason = screen.getByTestId('lesson-next-reason');
+    expect(reason.textContent).toBe('Chọn một đáp án để đi tiếp.');
+    expect(next().getAttribute('aria-describedby')).toBe(reason.id);
     fireEvent.keyDown(window, { key: '1' }); // Mi for a Fa note
     const feedback = screen.getByTestId('choice-feedback');
     expect(feedback.dataset.result).toBe('wrong');
     expect(feedback.textContent).toContain('✕');
     expect(feedback.textContent).toContain('Chưa đúng — đáp án là Fa.');
     expect(feedback.textContent).toContain('Nốt ở khe thứ nhất, giữa dòng 1 và dòng 2, là Fa.');
-    expect(next().disabled).toBe(true);
-    fireEvent.keyDown(window, { key: '2' });
-    expect(feedback.dataset.result).toBe('correct');
-    expect(feedback.textContent).toContain('✓');
+    expect(feedback.textContent).not.toContain('Thử lại');
+    const tiles = screen.getAllByTestId('quiz-option');
+    expect(tiles.map((b) => b.dataset.state)).toEqual(['wrong', 'answer', undefined]);
+    expect(tiles[0].textContent).toContain('✕');
+    expect(tiles[1].textContent).toContain('Đáp án đúng');
+    // The staff now shows the names.
+    expect(screen.getAllByTestId('mini-staff-name').map((n) => n.textContent)).toEqual(['Fa']);
     expect(next().disabled).toBe(false);
+    expect(screen.queryByTestId('lesson-next-reason')).toBeNull();
+    // No retry: another key changes nothing.
+    fireEvent.keyDown(window, { key: '2' });
+    expect(feedback.dataset.result).toBe('wrong');
+    fireEvent.click(next());
+    expect(stepIndex()).toBe(2);
+  });
+
+  it('a choose step answered wrongly comes back wrong after ← and Tiếp (the pick is remembered)', async () => {
+    await openLesson();
+    fireEvent.click(next());
+    fireEvent.click(option('Mi'));
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(stepIndex()).toBe(0);
+    fireEvent.click(next()); // back to the furthest step: the choose step
+    expect(stepIndex()).toBe(1);
+    const feedback = screen.getByTestId('choice-feedback');
+    expect(feedback.dataset.result).toBe('wrong');
+    expect(feedback.textContent).toContain('Chưa đúng — đáp án là Fa.');
+    expect(screen.getAllByTestId('quiz-option').map((b) => b.dataset.state)).toEqual(['wrong', 'answer', undefined]);
+    expect(screen.getAllByTestId('quiz-option')[1].textContent).toContain('Đáp án đúng');
+    expect(next().disabled).toBe(false);
+  });
+
+  it('Thổi thử answered by choice: a wrong pick keeps Tiếp disabled and the tiles open; the right pick enables Tiếp', async () => {
+    await withFlute();
+    await openLesson();
+    fireEvent.click(next());
+    solveChoose();
+    fireEvent.click(screen.getByTestId('lesson-skip'));
+    fireEvent.click(option('Fa'));
+    expect(screen.getByTestId('choice-feedback').dataset.result).toBe('wrong');
+    expect(next().disabled).toBe(true);
+    expect(screen.getAllByTestId('quiz-option').every((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
+    fireEvent.click(option('Mi'));
+    expect(next().disabled).toBe(false);
+  });
+
+  it('Nghe & nhận: a wrong pick shows the wrong feedback, reveals the staff names and enables Tiếp', async () => {
+    await withFlute();
+    await openLesson();
+    fireEvent.click(next());
+    solveChoose();
+    fireEvent.click(screen.getByTestId('lesson-skip'));
+    fireEvent.click(option('Mi'));
+    fireEvent.click(next());
+    expect(player().dataset.stepType).toBe('listen');
+    fireEvent.click(screen.getByTestId('listen-play'));
+    fireEvent.click(option('Thấp hơn'));
+    expect(screen.getByTestId('choice-feedback').dataset.result).toBe('wrong');
+    expect(screen.getAllByTestId('mini-staff-name').map((n) => n.textContent)).toEqual(['Mi', 'Sol']);
+    expect(next().disabled).toBe(false);
+  });
+
+  it('right choice: the tile shows ✓ "Đúng", the others dim, the why is shown and Tiếp is enabled', async () => {
+    await openLesson();
+    fireEvent.click(next());
+    fireEvent.click(option('Fa'));
+    const tiles = screen.getAllByTestId('quiz-option');
+    expect(tiles.map((b) => b.dataset.state)).toEqual([undefined, 'correct', undefined]);
+    expect(tiles[1].textContent).toContain('✓Đúng');
+    expect(tiles.map((b) => b.dataset.dim)).toEqual(['true', undefined, 'true']);
+    const feedback = screen.getByTestId('choice-feedback');
+    expect(feedback.textContent).toContain('Đúng rồi.');
+    expect(feedback.textContent).toContain('Nốt ở khe thứ nhất, giữa dòng 1 và dòng 2, là Fa.');
+    expect(next().disabled).toBe(false);
+  });
+
+  it('the lesson bar: ✕ with its tooltip, the crumb, the title, "Bước n/m" and the stepper labelled by step type', async () => {
+    await openLesson();
+    const bar = screen.getByTestId('lesson-bar');
+    const exit = within(bar).getByTestId('lesson-exit');
+    expect(exit.getAttribute('href')).toBe('#/theory');
+    expect(exit.getAttribute('title')).toBe('Thoát bài học — tiến độ được lưu');
+    expect(bar.textContent).toContain('Nhạc lý / Đọc khuông nhạc');
+    expect(within(bar).getByRole('heading', { level: 1 }).textContent).toBe('Mi, Fa, Sol');
+    expect(within(bar).getByTestId('lesson-bar-step').textContent).toBe('Bước 1/6');
+    expect(bar.textContent).toContain('3 phút');
+    const lesson = await lessonData('mi-fa-sol');
+    expect(screen.getAllByTestId('lesson-stepper-label').map((l) => l.textContent)).toEqual(
+      lesson.steps.map((s) => ({ explain: 'Tìm hiểu', choose: 'Chọn đáp án', play: 'Thổi thử', listen: 'Nghe & nhận', tap: 'Gõ nhịp' })[s.type]),
+    );
+    fireEvent.click(next());
+    expect(within(bar).getByTestId('lesson-bar-step').textContent).toBe('Bước 2/6');
+    const segments = screen.getByTestId('lesson-stepper').querySelectorAll('.lesson-stepper__segment');
+    expect([...segments].map((s) => s.getAttribute('data-state'))).toEqual(['done', 'current', 'todo', 'todo', 'todo', 'todo']);
   });
 
   it('play: an octave-high hold shows ↑8 and its word, then the right note within 50c ≥ 300 ms is ✓', async () => {
@@ -312,6 +490,24 @@ describe('Lesson player (CAP-12) — matrix', () => {
     expect(screen.getByTestId('play-feedback').dataset.state).toBe('correct');
     expect(screen.getByTestId('play-feedback').textContent).toContain('✓');
     expect(next().disabled).toBe(false);
+  });
+
+  it('play: while listening, the "Đang nghe" pill and the 5-bar meter follow the frames (written through refs)', async () => {
+    await withFlute('D');
+    await openLesson();
+    fireEvent.click(next());
+    solveChoose();
+    fireEvent.click(screen.getByTestId('lesson-mic-start'));
+    await screen.findByText('Mình đang nghe…', {}, SLOW);
+    expect(screen.getByTestId('listening-pill').textContent).toContain('Đang nghe');
+    const meter = screen.getByTestId('level-meter');
+    expect(meter.dataset.level).toBe('0');
+    expect(meter.dataset.gated).toBe('true');
+    act(() => fake.hold(70, 100)); // a wrong note, loud enough to pass the gate
+    expect(Number(meter.dataset.level)).toBeGreaterThan(0);
+    expect(meter.dataset.gated).toBe('false');
+    act(() => fake.rest(100));
+    expect(meter.dataset.gated).toBe('true');
   });
 
   it('skip: "Bỏ qua" turns the step into a choose step with the mic note', async () => {
@@ -369,6 +565,13 @@ describe('Lesson player (CAP-12) — matrix', () => {
     fireEvent.click(screen.getByTestId('lesson-mic-start'));
     await waitFor(() => expect(screen.getByTestId('play-step').dataset.mode).toBe('choose'));
     expect(screen.getByTestId('mic-note')).toBeTruthy();
+    // The per-browser help is the accordion: the detected browser first and open.
+    const help = screen.getByTestId('mic-denied-help');
+    expect(help.dataset.variant).toBe('accordion');
+    const items = help.querySelectorAll('details');
+    expect(items.length).toBeGreaterThan(1);
+    expect(items[0].open).toBe(true);
+    expect([...items].slice(1).every((d) => !d.open)).toBe(true);
     fireEvent.click(option('Mi'));
     fireEvent.click(next());
     // Nghe & nhận: replayable, and the notes show on the staff once answered.
@@ -400,7 +603,31 @@ describe('Lesson player (CAP-12) — matrix', () => {
     const link = within(done).getByTestId('lesson-practice-link') as HTMLAnchorElement;
     expect(link.textContent).toBe('Luyện bài có nốt này: Trống cơm');
     expect(link.getAttribute('href')).toBe('#/song/starter%3Atrong-com');
+    expect(done.textContent).toContain('6/6 bước');
+    expect(done.textContent).toContain('3 phút');
+    expect(within(done).getByRole('link', { name: 'Về Nhạc lý' }).getAttribute('href')).toBe('#/theory');
+    expect(within(done).getByRole('button', { name: 'Học lại từ đầu' })).toBeTruthy();
+    // The bar says the lesson is done; every segment is done.
+    expect(screen.getByTestId('lesson-bar').textContent).toContain('Đã học xong');
+    // The next lesson comes from continueSuggestion: nothing else is in progress, so the first lesson not done.
+    const tile = await within(done).findByTestId('lesson-next-tile', {}, SLOW);
+    expect(tile.getAttribute('href')).toBe('#/lesson/khuong-nhac-khoa-sol');
+    expect(tile.textContent).toContain('Bài tiếp theo · Đọc khuông nhạc · Bài 1 · 3 phút');
+    expect(tile.textContent).toContain('Khuông nhạc & khóa Sol');
     await waitFor(() => expect(useTheoryStore.getState().progress['mi-fa-sol']?.done).toBe(true));
+  });
+
+  it('done: the next-lesson tile is hidden when every other lesson is done', async () => {
+    await withFlute();
+    const { lessons } = await (await import('../../app/content/lessons')).loadLessons();
+    for (const l of lessons) if (l.slug !== 'tap-drill') await useTheoryStore.getState().markDone(l.slug);
+    await openLesson('tap-drill');
+    fireEvent.click(next());
+    await solveStep((await lessonData('tap-drill')).steps[1]);
+    fireEvent.click(next());
+    expect(screen.getByTestId('lesson-done')).toBeTruthy();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.queryByTestId('lesson-next-tile')).toBeNull();
   });
 
   it('done: the card shows ✓', async () => {
@@ -498,6 +725,12 @@ describe('Gõ nhịp (test-only fixture lesson)', () => {
     fireEvent.pointerDown(screen.getByTestId('rhythm-pad'));
     const marks = screen.getByTestId('tap-marks');
     expect(marks.textContent).toBe('✓Đúng nhịp»Muộn«Sớm');
+    // The beat lane: one cell per onset, each tapped one with its chip; the tally counts the on-time taps.
+    const cells = screen.getAllByTestId('beat-lane-cell');
+    expect(cells.map((c) => c.dataset.timing)).toEqual(['ontime', 'late', 'early', undefined]);
+    expect(cells[0].textContent).toBe('✓Đúng nhịp');
+    expect(cells[1].textContent).toBe('»Muộn');
+    expect(screen.getByTestId('tap-tally').textContent).toBe('Đúng nhịp1 / 4');
     h.clock = t0 + 10;
     await waitFor(() => expect(screen.getByTestId('tap-summary').textContent).toBe('Đúng nhịp 1/4 lần gõ.'));
     expect(next().disabled).toBe(false);

@@ -8,6 +8,7 @@ import type { FingeringChart, ListenStep as ListenStepData } from '../../core/sc
 import { ChoiceQuestion } from './ChoiceQuestion';
 import { LessonStaff, useNoteName } from './LessonStaff';
 import { optionLabel } from './options';
+import { Button, ListenIcon } from '../../ui';
 
 export type ListenStepProps = {
   step: ListenStepData;
@@ -38,11 +39,11 @@ export function ListenStep({ step, chart, completed, onComplete }: ListenStepPro
   };
 
   return (
-    <div className="stack" data-testid="listen-step">
-      <div className="row">
-        <button type="button" className="button button--primary" onClick={play} data-testid="listen-play">
+    <div className="listen-step" data-testid="listen-step">
+      <div className="listen-step__play">
+        <Button variant="secondary" icon={<ListenIcon />} onClick={play} className="listen-step__button" data-testid="listen-play">
           {t(heard ? 'lesson.listen.replay' : 'lesson.listen.play')}
-        </button>
+        </Button>
       </div>
       {error && <ErrorNotice error={error} />}
       <ChoiceQuestion
@@ -50,7 +51,7 @@ export function ListenStep({ step, chart, completed, onComplete }: ListenStepPro
         answer={step.answer}
         why={t(step.whyKey)}
         initiallySolved={completed}
-        onCorrect={() => {
+        onAnswered={() => {
           setSolved(true);
           onComplete();
         }}

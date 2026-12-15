@@ -12,13 +12,15 @@ import { useTheoryStore } from '../../app/stores/theory-store';
 import { lessonAudio } from '../../app/theory/lesson-audio';
 import type { AppError } from '../../core/errors';
 import type { Lesson } from '../../core/schemas';
-import { BackLink } from '../../ui';
+import { ButtonLink, Skeleton, TheoryIcon, useDelayedVisibility } from '../../ui';
+import { LessonBar } from './LessonBar';
 import { LessonPlayer } from './LessonPlayer';
 
 type Loaded = { slug: string; lesson: Lesson | null; error: AppError | null };
 
 /**
- * Lesson surface (CAP-12): ✕ exits to Theory home (progress is saved on the
+ * Lesson surface (CAP-12; key-lesson mock, focus layout): the lesson bar, a
+ * centred body column and the footer bar. ✕ exits to Theory home (progress is saved on the
  * way out, no confirmation). Lessons use the active flute, so fingering and
  * Thổi thử targets match the flute in the learner's hands. The update banner
  * is suppressed while a lesson is open (AD-15).
@@ -68,37 +70,51 @@ export function LessonScreen({ params }: { params: Record<string, string> }) {
   }, [slug]);
 
   const current = loaded?.slug === slug ? loaded : null;
-  let body;
-  if (!current || (current.lesson && !(progressLoaded && fluteLoaded))) {
-    body = <p className="type-body-md">{t('lesson.loading')}</p>;
-  } else if (!current.lesson) {
-    body = (
-      <div className="card" data-testid="lesson-not-found" data-code={current.error?.code ?? ''}>
-        <h1 className="type-headline-md">{t('lesson.notFound.title')}</h1>
-        <p className="type-body-md">{t('lesson.notFound.body')}</p>
-        <div className="row">
-          <a className="button button--primary" href={hrefs.theory()}>
-            {t('lesson.notFound.link')}
-          </a>
+  const loading = !current || (current.lesson !== null && !(progressLoaded && fluteLoaded));
+  const showSkeleton = useDelayedVisibility(loading);
+  let content;
+  if (loading) {
+    content = (
+      <>
+        <LessonBar />
+        <div className="lesson__body" aria-busy="true">
+          {showSkeleton && (
+            <div className="lesson__column lesson__skeleton" aria-hidden="true" data-testid="lesson-skeleton">
+              <Skeleton width="120px" height="28px" radius="var(--rounded-md)" />
+              <Skeleton width="min(520px, 80%)" height="26px" />
+              <Skeleton height="160px" radius="var(--rounded-xl)" />
+              <Skeleton width="90%" height="14px" />
+              <Skeleton width="75%" height="14px" />
+              <Skeleton width="60%" height="14px" />
+            </div>
+          )}
         </div>
-      </div>
+      </>
+    );
+  } else if (!current.lesson) {
+    content = (
+      <>
+        <LessonBar />
+        <div className="lesson__body">
+          <div className="lesson__column">
+            <div className="lesson-empty" data-testid="lesson-not-found" data-code={current.error?.code ?? ''}>
+              <span className="lesson-empty__icon" aria-hidden="true">
+                <TheoryIcon />
+              </span>
+              <h1 className="lesson-empty__title">{t('lesson.notFound.title')}</h1>
+              <p className="lesson-empty__body">{t('lesson.notFound.body')}</p>
+              <ButtonLink href={hrefs.theory()} variant="primary">
+                {t('lesson.notFound.link')}
+              </ButtonLink>
+            </div>
+          </div>
+        </div>
+      </>
     );
   } else {
     const lesson = current.lesson;
-    body = (
-      <>
-        <h1 className="type-headline-lg">{t(lesson.titleKey)}</h1>
-        <LessonPlayer key={lesson.slug} lesson={lesson} chart={chart} startStep={useTheoryStore.getState().resumeStep(lesson)} />
-      </>
-    );
+    content = <LessonPlayer key={lesson.slug} lesson={lesson} chart={chart} startStep={useTheoryStore.getState().resumeStep(lesson)} />;
   }
 
-  return (
-    <>
-      <BackLink href={hrefs.theory()} label={t('nav.exitLesson')} variant="close" />
-      <section className="lesson-screen">
-        {body}
-      </section>
-    </>
-  );
+  return <section className="lesson-screen">{content}</section>;
 }

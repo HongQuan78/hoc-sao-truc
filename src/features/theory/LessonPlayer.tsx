@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { loadLessons } from '../../app/content/lessons';
 import { useT } from '../../app/i18n';
 import { hrefs } from '../../app/router';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useTheoryStore } from '../../app/stores/theory-store';
-import { backTarget, stepShift } from '../../core/lessons';
+import { backTarget, continueSuggestion, stepShift } from '../../core/lessons';
 import { starterScoreId, type FingeringChart, type Lesson, type LessonStep } from '../../core/schemas';
-import { FEEDBACK_STYLE, NoteBadge } from '../../ui';
+import { ArrowRightIcon, BackIcon, Button, ButtonLink, CheckIcon, ChevronIcon, FEEDBACK_STYLE, PlayIcon } from '../../ui';
 import { ChoiceQuestion } from './ChoiceQuestion';
 import { isFormControl } from './keys';
+import { LessonBar } from './LessonBar';
 import { LessonStaff, useNoteName } from './LessonStaff';
-import { LessonStepper } from './LessonStepper';
 import { ListenStep } from './ListenStep';
 import { optionLabel } from './options';
 import { PlayStep } from './PlayStep';
+import { STEP_ICON } from './step-kind';
 import { TapStep } from './TapStep';
 
 export type LessonPlayerProps = {
@@ -22,50 +24,102 @@ export type LessonPlayerProps = {
   startStep: number;
 };
 
-const SEPARATOR = ' · ';
-
 function promptKeyOf(step: LessonStep): string {
   return step.type === 'explain' ? step.textKey : step.promptKey;
 }
 
-/** The summary card: no points or badges, a quiet ✓ and a link into practice. */
+/** How many answer keys a step offers (`1`–`n`), for the footer hint. */
+function answerCountOf(step: LessonStep): number {
+  return step.type === 'choose' || step.type === 'listen' ? step.options.length : 0;
+}
+
+/** The suggested next lesson once this one is done (the store may not have the ✓ yet). */
+function useNextLesson(lesson: Lesson): Lesson | null {
+  const progress = useTheoryStore((s) => s.progress);
+  const [lessons, setLessons] = useState<Lesson[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadLessons().then(({ lessons: list }) => {
+      if (live) setLessons(list);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!lessons) return null;
+  const own = progress[lesson.slug];
+  const withDone = { ...progress, [lesson.slug]: { lessonId: lesson.slug, currentStep: own?.currentStep ?? 0, updatedAt: own?.updatedAt ?? 0, done: true } };
+  const next = continueSuggestion(lessons, withDone);
+  return next && next.lesson.slug !== lesson.slug ? next.lesson : null;
+}
+
+/** The done card: no points or badges, a quiet ✓, a link into practice and the next lesson. */
 function LessonDone({ lesson, onAgain }: { lesson: Lesson; onAgain: () => void }) {
   const t = useT();
   const songId = lesson.practiceSong ? starterScoreId(lesson.practiceSong) : null;
   const songTitle = useLibraryStore((s) => (songId ? s.scores.find((x) => x.id === songId)?.title : undefined));
+  const next = useNextLesson(lesson);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   return (
-    <div className="card lesson-done" data-testid="lesson-done">
-      <div className="row">
-        <NoteBadge kind="correct" word={t(FEEDBACK_STYLE.correct.wordKey)} />
-        <h2 className="type-headline-md" tabIndex={-1} ref={heading}>
-          {t('lesson.done.title')}
-        </h2>
+    <div className="lesson-done" data-testid="lesson-done">
+      <span className="lesson-done__icon" aria-hidden="true">
+        {FEEDBACK_STYLE.correct.glyph}
+      </span>
+      <h2 className="lesson-done__title" tabIndex={-1} ref={heading}>
+        {t('lesson.done.title')}
+      </h2>
+      <p className="lesson-done__summary">{t(lesson.summaryKey)}</p>
+      <ul className="lesson-done__tags">
+        <li>
+          <CheckIcon aria-hidden="true" />
+          {t('lesson.done.steps', { n: lesson.steps.length, m: lesson.steps.length })}
+        </li>
+        <li>{t('lesson.bar.minutes', { minutes: lesson.minutes })}</li>
+      </ul>
+      <div className="lesson-done__actions">
+        {songId && songTitle && (
+          <ButtonLink href={hrefs.song(songId)} variant="primary-lg" icon={<PlayIcon />} data-testid="lesson-practice-link">
+            {t('lesson.done.practice', { song: songTitle })}
+          </ButtonLink>
+        )}
+        <div className="lesson-done__row">
+          <ButtonLink href={hrefs.theory()} variant="secondary">
+            {t('lesson.done.back')}
+          </ButtonLink>
+          <Button variant="ghost" onClick={onAgain}>
+            {t('lesson.done.again')}
+          </Button>
+        </div>
       </div>
-      <p className="type-body-lg">{t(lesson.summaryKey)}</p>
-      {songId && songTitle && (
-        <a className="button button--primary" href={hrefs.song(songId)} data-testid="lesson-practice-link">
-          {t('lesson.done.practice', { song: songTitle })}
+      {next && (
+        <a className="lesson-done__next" href={hrefs.lesson(next.slug)} data-testid="lesson-next-tile" data-slug={next.slug}>
+          <span className="lesson-done__next-icon" aria-hidden="true">
+            <ArrowRightIcon />
+          </span>
+          <span className="lesson-done__next-text">
+            <small>
+              {t('lesson.done.next', {
+                chapter: t(`theory.chapter.${next.chapter}`),
+                meta: t('theory.card.meta', { n: next.order, minutes: next.minutes }),
+              })}
+            </small>
+            <b>{t(next.titleKey)}</b>
+          </span>
+          <ChevronIcon className="lesson-done__next-chevron" aria-hidden="true" />
         </a>
       )}
-      <div className="row">
-        <a className="button button--secondary" href={hrefs.theory()}>
-          {t('lesson.done.back')}
-        </a>
-        <button type="button" className="button button--secondary" onClick={onAgain}>
-          {t('lesson.done.again')}
-        </button>
-      </div>
     </div>
   );
 }
 
 /**
- * The lesson player (EXPERIENCE.md → Lesson stepper): "Tiếp" moves forward,
- * `←` goes back to the nearest explanation step and "Tiếp" then returns to
- * the furthest step reached (kept in memory only). The current step is saved
- * on every step change and when the lesson is left (✕ or any navigation).
+ * The lesson player (EXPERIENCE.md → Lesson stepper; key-lesson mock): the
+ * lesson bar, the step in a centred column, and the footer bar ("Xem lại giải
+ * thích" left, the key hints, "Tiếp" right). "Tiếp" moves forward, `←` goes
+ * back to the nearest explanation step and "Tiếp" then returns to the
+ * furthest step reached (kept in memory only). The current step is saved on
+ * every step change and when the lesson is left (✕ or any navigation).
  */
 export function LessonPlayer({ lesson, chart, startStep }: LessonPlayerProps) {
   const t = useT();
@@ -75,6 +129,8 @@ export function LessonPlayer({ lesson, chart, startStep }: LessonPlayerProps) {
   const [furthest, setFurthest] = useState(startStep);
   const [solved, setSolved] = useState<ReadonlySet<number>>(() => new Set());
   const [finished, setFinished] = useState(false);
+  /** The option picked on each answered choose step (in memory), so a revisit shows the same answer. */
+  const [picks, setPicks] = useState<ReadonlyMap<number, number>>(() => new Map());
   const heading = useRef<HTMLHeadingElement>(null);
   const currentRef = useRef(current);
   currentRef.current = current;
@@ -83,6 +139,7 @@ export function LessonPlayer({ lesson, chart, startStep }: LessonPlayerProps) {
   const firstRender = useRef(true);
   /** True once the learner has left the step this visit started on. */
   const moved = useRef(false);
+  const reasonId = useId();
 
   // Save on every step change (the first render is the resumed step: nothing new to save).
   useEffect(() => {
@@ -111,7 +168,7 @@ export function LessonPlayer({ lesson, chart, startStep }: LessonPlayerProps) {
   const canBack = current > 0;
 
   const nextButton = useRef<HTMLButtonElement>(null);
-  /** A solved exercise hands focus to Tiếp, so Enter moves on even after a click. */
+  /** An answered exercise hands focus to Tiếp, so Enter moves on even after a click. */
   const markSolved = () => setSolved((s) => new Set(s).add(current));
   useEffect(() => {
     if (solved.size > 0) nextButton.current?.focus();
@@ -158,6 +215,7 @@ export function LessonPlayer({ lesson, chart, startStep }: LessonPlayerProps) {
     finishedRef.current = false;
     setFinished(false);
     setSolved(new Set());
+    setPicks(new Map());
     setFurthest(0);
     setCurrent(0);
     void useTheoryStore.getState().saveStep(lesson.slug, 0);
@@ -165,10 +223,14 @@ export function LessonPlayer({ lesson, chart, startStep }: LessonPlayerProps) {
 
   if (finished) {
     return (
-      <div className="lesson stack">
-        <LessonStepper current={steps.length} total={steps.length} done />
-        <LessonDone lesson={lesson} onAgain={again} />
-      </div>
+      <>
+        <LessonBar lesson={lesson} current={steps.length} done />
+        <div className="lesson__body">
+          <div className="lesson__column">
+            <LessonDone lesson={lesson} onAgain={again} />
+          </div>
+        </div>
+      </>
     );
   }
 
@@ -182,13 +244,20 @@ export function LessonPlayer({ lesson, chart, startStep }: LessonPlayerProps) {
     case 'choose':
       body = (
         <>
-          {step.notes && <LessonStaff notes={step.notes} showNames={step.showNames ?? false} shift={shift} spelling={step.spelling} />}
+          {step.notes && (
+            // Once answered, the staff reveals the names.
+            <LessonStaff notes={step.notes} showNames={(step.showNames ?? false) || already} shift={shift} spelling={step.spelling} />
+          )}
           <ChoiceQuestion
             options={step.options.map((o) => optionLabel(t, (m) => name(m, step.spelling), o))}
             answer={step.answer}
             why={t(step.whyKey)}
             initiallySolved={already}
-            onCorrect={markSolved}
+            initialPick={picks.get(current) ?? null}
+            onAnswered={(_correct, pick) => {
+              setPicks((m) => new Map(m).set(current, pick));
+              markSolved();
+            }}
           />
         </>
       );
@@ -204,39 +273,69 @@ export function LessonPlayer({ lesson, chart, startStep }: LessonPlayerProps) {
       break;
   }
 
+  const KindIcon = STEP_ICON[step.type];
+  const answers = answerCountOf(step);
+  const hints = [
+    answers > 0 ? t('lesson.hint.answer', { n: answers }) : null,
+    step.type === 'tap' ? t('lesson.hint.tap') : null,
+    canBack ? t('lesson.hint.back') : null,
+    t('lesson.hint.next'),
+  ].filter((h): h is string => h !== null);
+
   return (
-    <div className="lesson stack" data-testid="lesson-player" data-step={current} data-step-type={step.type}>
-      <LessonStepper current={current} total={steps.length} />
-      <p className="type-label muted">
-        {t(`lesson.kind.${step.type}`)}
-        {SEPARATOR}
-        {t('lesson.stepper.label', { n: current + 1, m: steps.length })}
-      </p>
-      <h2 className="type-body-lg lesson__prompt" tabIndex={-1} ref={heading} data-testid="lesson-prompt">
-        {t(promptKeyOf(step))}
-      </h2>
-      <div key={current} className="stack">
-        {body}
+    <div className="lesson" data-testid="lesson-player" data-step={current} data-step-type={step.type}>
+      <LessonBar lesson={lesson} current={current} />
+      <div className="lesson__body">
+        <div className="lesson__column">
+          <span className="lesson__kind">
+            <KindIcon aria-hidden="true" />
+            {t(`lesson.kind.${step.type}`)}
+          </span>
+          <h2 className="lesson__prompt" tabIndex={-1} ref={heading} data-testid="lesson-prompt">
+            {t(promptKeyOf(step))}
+          </h2>
+          <div key={current} className="lesson__step">
+            {body}
+          </div>
+        </div>
       </div>
-      <div className="row lesson__nav">
-        {canBack && (
-          <button type="button" className="button button--secondary" onClick={back} aria-keyshortcuts="ArrowLeft" data-testid="lesson-back">
-            {t('lesson.back')}
-          </button>
-        )}
-        <button
-          type="button"
-          className="button button--primary"
-          ref={nextButton}
-          onClick={next}
-          disabled={!canNext}
-          aria-keyshortcuts="Enter"
-          data-testid="lesson-next"
-        >
-          {last && current >= furthest ? t('lesson.finish') : t('lesson.next')}
-        </button>
+      <div className="lesson-foot">
+        <div className="lesson-foot__inner">
+          <div className="lesson-foot__start">
+            {canBack && (
+              <Button variant="ghost" icon={<BackIcon />} onClick={back} aria-keyshortcuts="ArrowLeft" data-testid="lesson-back">
+                {t('lesson.back')}
+              </Button>
+            )}
+          </div>
+          <p className="lesson-foot__hints kbd-hint" data-testid="lesson-hints">
+            {hints.join(' · ')}
+          </p>
+          <div className="lesson-foot__end">
+            {!canNext && (
+              <span id={reasonId} className="lesson-foot__reason" data-testid="lesson-next-reason">
+                {t(`lesson.nextReason.${step.type}`)}
+              </span>
+            )}
+            <button
+              type="button"
+              className="button button--primary button--primary-lg"
+              ref={nextButton}
+              onClick={next}
+              disabled={!canNext}
+              aria-describedby={canNext ? undefined : reasonId}
+              aria-keyshortcuts="Enter"
+              data-testid="lesson-next"
+            >
+              {last && current >= furthest ? t('lesson.finish') : t('lesson.next')}
+              <ArrowRightIcon aria-hidden="true" />
+            </button>
+            <span className="kbd kbd-hint lesson-foot__kbd" aria-hidden="true">
+              {t('lesson.kbd.enter')}
+            </span>
+          </div>
+        </div>
       </div>
-      <p className="type-caption muted">{t('lesson.keys')}</p>
     </div>
   );
 }

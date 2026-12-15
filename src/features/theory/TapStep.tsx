@@ -5,7 +5,7 @@ import { useSettingsStore } from '../../app/stores/settings-store';
 import { lessonAudio, type PatternRun } from '../../app/theory/lesson-audio';
 import type { TapEvaluation, TapSummary } from '../../core/scoring';
 import type { TapStep as TapStepData } from '../../core/schemas';
-import { FEEDBACK_STYLE, NoteBadge } from '../../ui';
+import { Button, FEEDBACK_STYLE, NoteBadge } from '../../ui';
 
 export type TapStepProps = {
   step: TapStepData;
@@ -30,6 +30,8 @@ export function TapStep({ step, completed, onComplete }: TapStepProps) {
   const t = useT();
   const [phase, setPhase] = useState<Phase>('idle');
   const [beat, setBeat] = useState<{ index: number; accent: boolean } | null>(null);
+  /** The last beat reached (kept between pulses, for the lane's current cell). */
+  const [position, setPosition] = useState<number | null>(null);
   const [marks, setMarks] = useState<TapEvaluation[]>([]);
   const [summary, setSummary] = useState<TapSummary | null>(null);
   const session = useRef<TapSession | null>(null);
@@ -60,12 +62,14 @@ export function TapStep({ step, completed, onComplete }: TapStepProps) {
     setMarks([]);
     setSummary(null);
     setBeat(null);
+    setPosition(null);
     setPhase('countIn');
     let r: PatternRun;
     try {
       r = await lessonAudio.startPattern(step, (index, accent) => {
         if (!alive.current) return;
         setBeat({ index, accent });
+        setPosition(index);
         setTimeout(() => {
           if (alive.current) setBeat((b) => (b?.index === index ? null : b));
         }, PULSE_MS);
@@ -121,51 +125,92 @@ export function TapStep({ step, completed, onComplete }: TapStepProps) {
   }, [active]);
 
   const byOnset = new Map(marks.map((m) => [m.index, m]));
-  const totalBeats = step.bars * step.beatsPerBar;
+  const bpb = step.beatsPerBar;
+  const onTime = marks.filter((m) => m.timing === 'ontime').length;
+  /** The beat the metronome is on (count-in beats are negative), or null between runs. */
+  const at = active ? position : null;
+  const bars = Array.from({ length: step.bars }, (_, b) => step.onsets.map((onset, i) => ({ onset, i })).filter((x) => Math.floor(x.onset / bpb) === b));
+  /** The one cell to tap now: the first untapped onset in the current beat. */
+  const nowIndex = at === null ? -1 : step.onsets.findIndex((onset, i) => !byOnset.has(i) && Math.floor(onset) === at);
+  const metroDot = beat ? ((beat.index % bpb) + bpb) % bpb : null;
 
   return (
-    <div className="stack" data-testid="tap-step" data-phase={phase}>
-      {/* Decorative timeline: the marks list below is the announced result. */}
-      <ol className="tap-line" aria-hidden="true">
-        {step.onsets.map((b, i) => {
-          const m = byOnset.get(i);
-          const style = m ? FEEDBACK_STYLE[m.timing] : null;
-          return (
-            <li
-              key={i}
-              className="tap-line__dot"
-              style={{ left: `${(b / totalBeats) * 100}%` }}
-              data-timing={m?.timing ?? ''}
-              data-tone={style?.tone ?? ''}
-            />
-          );
-        })}
-      </ol>
-      <p className="type-title" aria-live="polite">
-        {phase === 'countIn' ? t('lesson.tap.countIn') : phase === 'running' ? t('lesson.tap.go') : null}
-      </p>
-      <button
-        type="button"
-        className="rhythm-pad type-headline-md"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          tap();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.repeat) {
+    <div className="tap-step" data-testid="tap-step" data-phase={phase}>
+      {/* Decorative lane: the visually hidden marks list below is the announced result. */}
+      <div className="beat-lane" aria-hidden="true" data-testid="beat-lane">
+        <div className="beat-lane__bar beat-lane__bar--count">
+          <span className="beat-lane__head">{t('lesson.tap.countInBar')}</span>
+          <div className="beat-lane__cells">
+            {Array.from({ length: bpb }, (_, k) => (
+              <span key={k} className="beat-lane__cell" data-kind="count" data-now={at === k - bpb ? 'true' : undefined}>
+                <span className="beat-lane__chip">{k + 1}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+        {bars.map((cells, b) => (
+          <div key={b} className="beat-lane__bar">
+            <span className="beat-lane__head">{t('lesson.tap.bar', { n: b + 1 })}</span>
+            <div className="beat-lane__cells">
+              {cells.map(({ onset, i }) => {
+                const m = byOnset.get(i);
+                const now = i === nowIndex;
+                return (
+                  <span key={i} className="beat-lane__cell" data-kind="onset" data-timing={m?.timing} data-now={now ? 'true' : undefined} data-testid="beat-lane-cell">
+                    {m ? (
+                      <NoteBadge kind={m.timing} word={t(FEEDBACK_STYLE[m.timing].wordKey)} />
+                    ) : (
+                      <span className="beat-lane__chip">{now ? t('lesson.tap.go') : Math.floor(onset % bpb) + 1}</span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="tap-step__row">
+        <div className="tap-step__metro" aria-hidden="true">
+          <span className="tap-step__caption">{t('lesson.tap.metronome', { bpm: step.bpm })}</span>
+          <span className="tap-step__dots">
+            {Array.from({ length: bpb }, (_, k) => (
+              <span key={k} data-on={metroDot === k ? 'true' : undefined} data-accent={k === 0 ? 'true' : undefined} />
+            ))}
+          </span>
+          <span className="tap-step__phase" aria-live="polite">
+            {phase === 'countIn' ? t('lesson.tap.countIn') : phase === 'running' ? t('lesson.tap.go') : null}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="rhythm-pad"
+          onPointerDown={(e) => {
             e.preventDefault();
             tap();
-          }
-        }}
-        disabled={!active}
-        data-pulse={beat ? String(beat.index) : ''}
-        data-accent={beat?.accent ? 'true' : 'false'}
-        aria-keyshortcuts="Space"
-        data-testid="rhythm-pad"
-      >
-        {t('lesson.tap.pad')}
-      </button>
-      <ul className="row tap-marks" aria-live="polite" data-testid="tap-marks">
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.repeat) {
+              e.preventDefault();
+              tap();
+            }
+          }}
+          disabled={!active}
+          data-pulse={beat ? String(beat.index) : ''}
+          data-accent={beat?.accent ? 'true' : 'false'}
+          aria-keyshortcuts="Space"
+          data-testid="rhythm-pad"
+        >
+          <span className="rhythm-pad__label">{t('lesson.tap.pad')}</span>
+          <span className="rhythm-pad__hint fine-pointer-only">{t('lesson.tap.padHint')}</span>
+        </button>
+        <div className="tap-step__tally" data-testid="tap-tally">
+          <span className="tap-step__caption">{t(FEEDBACK_STYLE.ontime.wordKey)}</span>
+          <b>{t('lesson.tap.tally', { n: onTime, m: step.onsets.length })}</b>
+        </div>
+      </div>
+
+      <ul className="visually-hidden" aria-live="polite" data-testid="tap-marks">
         {marks.map((m, i) => (
           <li key={i}>
             <NoteBadge kind={m.timing} word={t(FEEDBACK_STYLE[m.timing].wordKey)} />
@@ -173,15 +218,15 @@ export function TapStep({ step, completed, onComplete }: TapStepProps) {
         ))}
       </ul>
       {summary && (
-        <p className="type-body-lg" role="status" data-testid="tap-summary">
+        <p className="tap-step__summary" role="status" data-testid="tap-summary">
           {t('lesson.tap.summary', { n: summary.onTime, m: summary.total })}
         </p>
       )}
       {!active && (
-        <div className="row">
-          <button type="button" className={completed || phase === 'done' ? 'button button--secondary' : 'button button--primary'} onClick={() => void start()} data-testid="tap-start">
+        <div className="tap-step__actions">
+          <Button variant={completed || phase === 'done' ? 'secondary' : 'primary'} onClick={() => void start()} data-testid="tap-start">
             {phase === 'done' ? t('lesson.tap.retry') : t('lesson.tap.start')}
-          </button>
+          </Button>
         </div>
       )}
     </div>
