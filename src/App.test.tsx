@@ -47,7 +47,7 @@ describe('App (composition root)', () => {
   it('a lesson shows no top bar; Setup shows the lockup only', async () => {
     setHash('#/lesson/nope');
     const { unmount } = render(<App />);
-    expect(await screen.findByRole('link', { name: 'Thoát bài học' }, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Thoát bài học — tiến độ được lưu' }, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryByRole('banner')).toBeNull();
     expect(screen.queryAllByRole('navigation')).toHaveLength(0);
     unmount();

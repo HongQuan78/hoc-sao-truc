@@ -9,7 +9,7 @@ import { octaveShift } from '../../core/lessons';
 import { fingeringFor, fingeringNameOf, rangeOf } from '../../core/music';
 import { clampCents, RIBBON_RANGE_CENTS, tuneZoneOf } from '../../core/pitch';
 import type { FingeringChart, PlayStep as PlayStepData } from '../../core/schemas';
-import { BreathRibbon, FEEDBACK_STYLE, feedbackStyleOf, FingeringDiagram, NoteBadge } from '../../ui';
+import { BreathRibbon, Button, FEEDBACK_STYLE, feedbackStyleOf, FingeringDiagram, LevelMeter, levelOf, ListeningPill, MicIcon, NoteBadge } from '../../ui';
 import { ChoiceQuestion } from './ChoiceQuestion';
 import { LessonStaff, useNoteName } from './LessonStaff';
 
@@ -23,13 +23,20 @@ export type PlayStepProps = {
 /** Why a play step is answered by choice instead (the lesson stays completable). */
 type Mode = 'mic' | 'choose';
 
-/** Mini breath ribbon: frames are written straight to the DOM through refs (AD-3). */
-function useMiniRibbon(active: boolean) {
+/**
+ * The live mic readouts while listening: the 5-bar level meter (gated against
+ * the engine's noise gate) and the mini breath ribbon. Frames are written
+ * straight to the DOM through refs, never React state (AD-3).
+ */
+function useLiveReadouts(active: boolean) {
   const root = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLDivElement>(null);
+  const meter = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!active) return;
     const unsubscribe = engine.pitch.subscribe((frame) => {
+      setAttr(meter.current, 'data-level', String(levelOf(frame.rms)));
+      setAttr(meter.current, 'data-gated', String(frame.rms < engine.config.gateRms));
       const r = root.current;
       const m = marker.current;
       if (!r || !m) return;
@@ -43,9 +50,17 @@ function useMiniRibbon(active: boolean) {
       r.dataset.zone = tuneZoneOf(cents);
       m.style.left = `${(((clampCents(cents) + RIBBON_RANGE_CENTS) / (2 * RIBBON_RANGE_CENTS)) * 100).toFixed(1)}%`;
     });
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      setAttr(meter.current, 'data-level', '0');
+      setAttr(meter.current, 'data-gated', 'true');
+    };
   }, [active]);
-  return { root, marker };
+  return { root, marker, meter };
+}
+
+function setAttr(el: Element | null, name: string, value: string): void {
+  if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
 }
 
 /** The short note under the fingering: how far the flute sounds above the written staff. */
@@ -79,7 +94,7 @@ export function PlayStep({ step, chart, completed, onComplete }: PlayStepProps) 
   const target = shift === null ? null : written + shift;
   const range = useMemo(() => (chart ? rangeOf(chart) : null), [chart]);
   const listening = mode === 'mic' && !done && engineState === 'running' && target !== null;
-  const ribbon = useMiniRibbon(listening);
+  const live = useLiveReadouts(listening);
 
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
@@ -129,32 +144,42 @@ export function PlayStep({ step, chart, completed, onComplete }: PlayStepProps) 
   const staffFor = (showNames: boolean) => (
     <LessonStaff notes={step.targets} showNames={showNames} shift={shift} spelling={step.spelling} current={done ? undefined : index} tones={tones} />
   );
+  const progress = step.targets.length > 1 && !done && <p className="lesson-panel__progress">{t('lesson.play.progress', { n: index + 1, m: step.targets.length })}</p>;
+  const correct = (
+    <div className="lesson-feedback" data-tone="correct">
+      <span className="lesson-feedback__glyph" aria-hidden="true">
+        {FEEDBACK_STYLE.correct.glyph}
+      </span>
+      <div className="lesson-feedback__text">
+        <p className="lesson-feedback__title">{t('lesson.answer.correct')}</p>
+      </div>
+    </div>
+  );
 
   if (mode === 'choose') {
     const options = step.fallbackChoices.map((m) => name(m, step.spelling));
     return (
-      <div className="stack" data-testid="play-step" data-mode="choose">
-        <p className="type-body-md muted" data-testid="mic-note">
+      <div className="play-step" data-testid="play-step" data-mode="choose">
+        <p className="lesson-note" data-testid="mic-note">
+          <MicIcon aria-hidden="true" />
           {t('lesson.play.micNote')}
         </p>
         {startError && <ErrorNotice error={startError} />}
-        {startError?.code === 'mic.denied' && <MicDeniedHelp />}
+        {startError?.code === 'mic.denied' && <MicDeniedHelp variant="accordion" />}
         {staffFor(false)}
-        {step.targets.length > 1 && !done && <p className="type-label muted">{t('lesson.play.progress', { n: index + 1, m: step.targets.length })}</p>}
+        {progress}
         {done ? (
-          <div className="row" role="status">
-            <NoteBadge kind="correct" word={t(FEEDBACK_STYLE.correct.wordKey)} />
-            <span className="type-body-lg">{t('lesson.answer.correct')}</span>
-          </div>
+          <div role="status">{correct}</div>
         ) : (
           <>
-            <p className="type-title">{t('lesson.play.fallbackPrompt')}</p>
+            <p className="lesson__subprompt">{t('lesson.play.fallbackPrompt')}</p>
             <ChoiceQuestion
               key={index}
               options={options}
               answer={step.fallbackChoices.indexOf(written)}
               why={t('lesson.play.fallbackWhy', { note: name(written, step.spelling) })}
-              onCorrect={() => advanceRef.current()}
+              onAnswered={() => advanceRef.current()}
+              retry
             />
           </>
         )}
@@ -166,89 +191,94 @@ export function PlayStep({ step, chart, completed, onComplete }: PlayStepProps) 
   const showFingering = (step.showFingering ?? true) && entry !== null && !done;
   const attempt = status?.attempt?.evaluation ?? null;
 
-  let micCard: ReactNode = null;
+  let micState: ReactNode = null;
   if (engineState === 'needsGesture') {
-    micCard = (
-      <div className="card" data-testid="lesson-mic-paused">
-        <p className="type-body-lg">{t('lesson.play.micPaused')}</p>
-        <div className="row">
-          <button type="button" className="button button--primary" onClick={startMic}>
-            {t('lesson.play.micResume')}
-          </button>
-        </div>
+    micState = (
+      <div className="lesson-mic" data-testid="lesson-mic-paused">
+        <p className="lesson-mic__text">{t('lesson.play.micPaused')}</p>
+        <Button variant="primary" icon={<MicIcon />} onClick={startMic}>
+          {t('lesson.play.micResume')}
+        </Button>
       </div>
     );
   } else if (engineState !== 'running') {
     const starting = engineState === 'starting';
-    micCard = (
-      <div className="card" data-testid="lesson-mic-invite">
-        <p className="type-body-lg">{t('lesson.play.micPrompt')}</p>
-        <div className="row">
-          <button type="button" className="button button--primary" onClick={startMic} disabled={starting} data-testid="lesson-mic-start">
-            {starting ? t('lesson.play.micStarting') : t('lesson.play.micStart')}
-          </button>
-        </div>
+    micState = (
+      <div className="lesson-mic" data-testid="lesson-mic-invite">
+        <span className="lesson-mic__icon" aria-hidden="true">
+          <MicIcon />
+        </span>
+        <p className="lesson-mic__text">{t('lesson.play.micPrompt')}</p>
+        <Button variant="primary" icon={<MicIcon />} onClick={startMic} disabled={starting} data-testid="lesson-mic-start">
+          {starting ? t('lesson.play.micStarting') : t('lesson.play.micStart')}
+        </Button>
       </div>
     );
   }
 
   let feedback: ReactNode = null;
   if (done) {
-    feedback = (
-      <div className="row">
-        <NoteBadge kind="correct" word={t(FEEDBACK_STYLE.correct.wordKey)} />
-        <span className="type-body-lg">{t('lesson.answer.correct')}</span>
-      </div>
-    );
+    feedback = correct;
   } else if (attempt?.state === 'octave') {
     const style = feedbackStyleOf('octave', attempt.octaveDir);
     feedback = (
       <div className="row">
         <NoteBadge kind="octave" glyph={style.glyph} word={t(style.wordKey)} />
-        <span className="type-body-lg">{t(attempt.octaveDir === -1 ? 'lesson.play.octaveDown' : 'lesson.play.octaveUp')}</span>
+        <span className="type-body-md">{t(attempt.octaveDir === -1 ? 'lesson.play.octaveDown' : 'lesson.play.octaveUp')}</span>
       </div>
     );
   } else if (attempt?.state === 'wrong' && status?.attempt) {
     feedback = (
       <div className="row">
         <NoteBadge kind="wrong" word={t(FEEDBACK_STYLE.wrong.wordKey)} />
-        <span className="type-body-lg">{t('lesson.play.wrong', { heard: name(status.attempt.note, step.spelling) })}</span>
+        <span className="type-body-md">{t('lesson.play.wrong', { heard: name(status.attempt.note, step.spelling) })}</span>
       </div>
     );
   } else if (status?.signal === 'air') {
-    feedback = <p className="type-body-lg">{t('lesson.play.air')}</p>;
+    feedback = <p className="type-body-md">{t('lesson.play.air')}</p>;
   } else if (listening) {
     feedback = <p className="type-body-md muted">{t('lesson.play.listening')}</p>;
   }
 
   return (
-    <div className="stack" data-testid="play-step" data-mode="mic">
-      {staffFor(step.showNames ?? true)}
-      {step.targets.length > 1 && !done && <p className="type-label muted">{t('lesson.play.progress', { n: index + 1, m: step.targets.length })}</p>}
-      {(step.showNames ?? true) && !done && <p className="type-title">{t('lesson.play.target', { note: name(written, step.spelling) })}</p>}
-      {showFingering && entry && (
-        <div className="stack" data-testid="lesson-fingering" data-midi={target ?? ''}>
-          <FingeringDiagram holes={entry.holes} size={20} numbers label={t('fingering.aria', { name: renderToken(t, fingeringNameOf(entry)) })} />
-          {chart?.placeholder && <p className="type-caption muted">{t('fingering.placeholder')}</p>}
-        </div>
-      )}
-      {shift !== null && shiftNoteKey(shift) && (
-        <p className="type-caption muted" data-testid="lesson-shift-note" data-shift={shift}>
-          {t(shiftNoteKey(shift)!, { n: shift / 12 })}
-        </p>
-      )}
-      {micCard}
-      {listening && <BreathRibbon rootRef={ribbon.root} markerRef={ribbon.marker} />}
-      <div role="status" aria-live="polite" data-testid="play-feedback" data-state={done ? 'correct' : (attempt?.state ?? status?.signal ?? '')}>
-        {feedback}
+    <div className="play-step play-step--mic" data-testid="play-step" data-mode="mic">
+      <div className="lesson-panel">
+        {(step.showNames ?? true) && !done && <h3 className="lesson-panel__title">{t('lesson.play.target', { note: name(written, step.spelling) })}</h3>}
+        {staffFor(step.showNames ?? true)}
+        {progress}
+        {showFingering && entry && (
+          <div className="lesson-panel__fingering" data-testid="lesson-fingering" data-midi={target ?? ''}>
+            <FingeringDiagram holes={entry.holes} size={20} numbers label={t('fingering.aria', { name: renderToken(t, fingeringNameOf(entry)) })} />
+            {chart?.placeholder && <p className="type-caption muted">{t('fingering.placeholder')}</p>}
+          </div>
+        )}
+        {shift !== null && shiftNoteKey(shift) && (
+          <p className="lesson-panel__note" data-testid="lesson-shift-note" data-shift={shift}>
+            {t(shiftNoteKey(shift)!, { n: shift / 12 })}
+          </p>
+        )}
       </div>
-      {!done && (
-        <div className="row">
-          <button type="button" className="button button--secondary" onClick={() => setMode('choose')} data-testid="lesson-skip">
-            {t('lesson.play.skip')}
-          </button>
+      <div className="lesson-panel lesson-panel--live" data-live={listening ? 'true' : 'false'}>
+        {listening && (
+          <div className="lesson-panel__live-head">
+            <ListeningPill label={t('lesson.play.pill')}>
+              <LevelMeter rootRef={live.meter} />
+            </ListeningPill>
+          </div>
+        )}
+        {micState}
+        {listening && <BreathRibbon rootRef={live.root} markerRef={live.marker} />}
+        <div role="status" aria-live="polite" data-testid="play-feedback" data-state={done ? 'correct' : (attempt?.state ?? status?.signal ?? '')}>
+          {feedback}
         </div>
-      )}
+        {!done && (
+          <div className="lesson-panel__actions">
+            <Button variant="secondary" onClick={() => setMode('choose')} data-testid="lesson-skip">
+              {t('lesson.play.skip')}
+            </Button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
