@@ -281,6 +281,36 @@ describe('Toast', () => {
   });
 });
 
+describe('Toast — story 34 additions', () => {
+  it('a sticky toast never counts down; its action runs without dismissing it', () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    const run = vi.fn();
+    render(
+      <ToastViewport>
+        <Toast message="Chưa lưu được." detail="Hãy thử lại." icon="error" sticky action={{ label: 'Thử lại', onAction: run }} dismissLabel="Đóng thông báo" onDismiss={onDismiss} />
+      </ToastViewport>,
+    );
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toContain('Chưa lưu được.Hãy thử lại.');
+    expect(screen.getByRole('status').querySelector('.toast__icon')?.getAttribute('data-tone')).toBe('error');
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(run).toHaveBeenCalledOnce();
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng thông báo' }));
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('a text dismiss control ("Để sau") replaces the ✕: one action plus the dismiss control', () => {
+    const onDismiss = vi.fn();
+    render(<Toast message="Đã có phiên bản mới." icon="update" sticky action={{ label: 'Tải lại', onAction: vi.fn() }} dismissLabel="Để sau" dismissText="Để sau" onDismiss={onDismiss} />);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Để sau', 'Tải lại']);
+    fireEvent.click(screen.getByRole('button', { name: 'Để sau' }));
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+});
+
 describe('useDelayedVisibility (skeleton timing)', () => {
   it('a load under 150ms never shows the skeleton', () => {
     vi.useFakeTimers();

@@ -4,7 +4,7 @@ import { useT } from '../../app/i18n';
 import type { PracticeSummary } from '../../app/practice/history';
 import { hrefs } from '../../app/router';
 import { useLibraryStore, type StarterInfo } from '../../app/stores/library-store';
-import { toast } from '../../app/toast';
+import { reportSaveFailed, toast } from '../../app/toast';
 import type { AppError } from '../../core/errors';
 import type { Score } from '../../core/schemas';
 import { buttonClass, ButtonLink, Card, Dialog, Menu, MiniStaff, PlayIcon, type MenuItem, type MiniStaffNote } from '../../ui';
@@ -52,9 +52,14 @@ function useOpening(score: Score): MiniStaffNote[] | null {
   return notes;
 }
 
-/** A failed card action as one toast: what happened, then what to do. */
-export function toastError(t: ReturnType<typeof useT>, error: AppError) {
-  toast.show({ message: t('library.actionFailed', { title: t(`error.${error.code}.title`), next: t(`error.${error.code}.next`) }) });
+/**
+ * A failed card action as one toast: a failed write is the sticky save-failed
+ * toast whose "Thử lại" runs the action again; anything else says what
+ * happened, then what to do.
+ */
+export function toastError(t: ReturnType<typeof useT>, error: AppError, retry: Action) {
+  if (error.code === 'storage.write') reportSaveFailed(retry);
+  else toast.show({ tone: 'error', message: t(`error.${error.code}.title`), detail: t(`error.${error.code}.next`) });
 }
 
 /**
@@ -79,7 +84,7 @@ export function SongCard({ score, starter, onDelete, onHide, retired = false, pr
     setPending(true);
     const r = await action();
     setPending(false);
-    if (!r.ok && r.error) toastError(t, r.error);
+    if (!r.ok && r.error) toastError(t, r.error, action);
   };
 
   const items: MenuItem[] = [];
@@ -91,7 +96,7 @@ export function SongCard({ score, starter, onDelete, onHide, retired = false, pr
     const r = await onDelete!();
     setPending(false);
     setConfirming(false);
-    if (!r.ok && r.error) toastError(t, r.error);
+    if (!r.ok && r.error) toastError(t, r.error, onDelete!);
   };
 
   return (

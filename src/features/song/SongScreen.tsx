@@ -5,7 +5,7 @@ import { hrefs } from '../../app/router';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { transport } from '../../app/transport';
 import type { NoteKey, Score } from '../../core/schemas';
-import { Skeleton, SubHeader, useDelayedVisibility } from '../../ui';
+import { Button, ButtonLink, LibraryIcon, MissingSongIcon, PlayIcon, Skeleton, UploadIcon, useDelayedVisibility } from '../../ui';
 import { CountInPill } from './CountInPill';
 import { hasHint } from './has-hint';
 import { HeadphoneHint } from './HeadphoneHint';
@@ -201,24 +201,70 @@ function SongLoading() {
  * non-green note (CAP-11) are unchanged.
  */
 export function SongScreen({ params }: { params: Record<string, string> }) {
-  const t = useT();
   const id = params.id ?? '';
   const loaded = useLibraryStore((s) => s.loaded);
   const score = useLibraryStore((s) => s.scores.find((x) => x.id === id) ?? null);
 
   if (!loaded) return <SongLoading />;
-  if (!score) {
-    return (
-      <div className="song-workspace">
-        <SubHeader back={{ href: hrefs.library(), label: t('nav.back') }} title={t('song.notFound.title')} />
-        <main id="main" tabIndex={-1} className="song-missing">
-          <p className="type-body-lg muted">{t('song.notFound.blurb')}</p>
-          <a className="button button--primary" href={hrefs.library()}>
-            {t('song.backToLibrary')}
-          </a>
-        </main>
-      </div>
-    );
-  }
+  if (!score) return <SongNotFound />;
   return <SongWorkspace key={score.id} score={score} />;
+}
+
+/** At most this many starter songs are offered from the not-found state. */
+const NOT_FOUND_STARTERS = 3;
+
+/**
+ * Song not found (key-states-errors mock; EXPERIENCE.md → Song, fixes audit
+ * P2): the top bar stays, and a centred empty state says what happened, with
+ * "Về thư viện" (primary), "Nhập bài" and links to the visible starter songs.
+ * With every starter hidden the "Hoặc mở một bài mẫu" row is left out.
+ */
+function SongNotFound() {
+  const t = useT();
+  const scores = useLibraryStore((s) => s.scores);
+  const starters = useLibraryStore((s) => s.starters);
+  const prefs = useLibraryStore((s) => s.prefs);
+  const visible = Object.keys(starters)
+    .filter((id) => !prefs[id]?.hidden)
+    .map((id) => scores.find((s) => s.id === id))
+    .filter((s): s is Score => s !== undefined)
+    .slice(0, NOT_FOUND_STARTERS);
+  return (
+    <div className="song-workspace">
+      <main id="main" tabIndex={-1} className="center-state" data-testid="song-not-found">
+        <div className="center-state__card">
+          <span className="center-state__art" aria-hidden="true">
+            <MissingSongIcon />
+          </span>
+          <h1 className="center-state__title">{t('song.notFound.title')}</h1>
+          <p className="center-state__body">{t('song.notFound.body')}</p>
+          <div className="center-state__actions">
+            <ButtonLink variant="primary-lg" href={hrefs.library()} icon={<LibraryIcon />}>
+              {t('song.backToLibrary')}
+            </ButtonLink>
+            <Button variant="secondary" className="button--primary-lg" icon={<UploadIcon />} onClick={() => useLibraryStore.getState().openImport()}>
+              {t('shell.import')}
+            </Button>
+          </div>
+          {visible.length > 0 && (
+            <nav className="center-state__alt" aria-labelledby="song-not-found-alt">
+              <p id="song-not-found-alt" className="center-state__alt-label">
+                {t('song.notFound.starters')}
+              </p>
+              <ul className="center-state__links">
+                {visible.map((s) => (
+                  <li key={s.id}>
+                    <a className="center-state__link" href={hrefs.song(s.id)}>
+                      <PlayIcon />
+                      {s.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </div>
+      </main>
+    </div>
+  );
 }

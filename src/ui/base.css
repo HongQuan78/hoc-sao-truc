@@ -299,6 +299,12 @@ a {
 .app-shell__main:focus {
   outline: none;
 }
+/* Storage blocked or superseded: the content waits, dimmed and inert, until reload. */
+.app-shell__main[data-dimmed] {
+  opacity: 0.45;
+  pointer-events: none;
+  user-select: none;
+}
 /* Workspace (Song): full height, the document never scrolls; main scrolls inside. */
 .app-shell[data-layout='workspace'] {
   height: 100dvh;
@@ -431,6 +437,30 @@ a {
   transition:
     border-color 120ms ease,
     color 120ms ease;
+}
+/* A status chip in the top bar's end slot; --warn is the amber "Ngoại tuyến" chip (key-states-errors mock). */
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding-inline: 10px;
+  border-radius: var(--rounded-sm);
+  border: 1px solid var(--color-outline-variant);
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+  white-space: nowrap;
+}
+.status-chip--warn {
+  border-color: color-mix(in srgb, var(--color-feedback-offpitch) 30%, var(--color-feedback-offpitch-container));
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-feedback-offpitch-text);
+  font-weight: 600;
+}
+.status-chip svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 .flute-chip svg {
   flex: none;
@@ -765,18 +795,55 @@ a {
   display: flex;
   align-items: center;
   gap: var(--spacing-3);
+  max-width: 640px;
   padding: 10px 10px 10px 14px;
-  border-radius: var(--rounded-lg);
+  border-radius: var(--rounded-xl);
   background: var(--color-inverse-surface);
   color: var(--color-on-inverse-surface);
   box-shadow: var(--shadow-float);
+  font: var(--type-label-weight) 13.5px / 1.45 var(--type-label-family);
   animation: rise-in 220ms ease-out;
 }
+.toast__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--rounded-sm);
+  background: var(--color-inverse-surface-container);
+  color: var(--color-on-inverse-surface-variant);
+}
+.toast__icon[data-tone='update'] {
+  background: var(--color-inverse-primary-container);
+  color: var(--color-inverse-primary);
+}
+.toast__icon[data-tone='error'] {
+  background: color-mix(in srgb, var(--color-feedback-wrong) 18%, transparent);
+  color: var(--color-feedback-wrong-container);
+}
+.toast__icon svg {
+  width: 16px;
+  height: 16px;
+}
 .toast__message {
-  font: var(--type-label-weight) var(--type-label-size) / 1.4 var(--type-label-family);
+  margin: 0;
   font-weight: 500;
 }
-.toast__action {
+.toast__detail {
+  margin-left: 0.3em;
+  color: var(--color-on-inverse-surface-muted);
+  font-weight: 400;
+}
+.toast__controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.toast__action,
+.toast__later {
   min-height: var(--spacing-control-height-sm);
   padding-inline: var(--spacing-3);
   border: 0;
@@ -784,7 +851,17 @@ a {
   background: var(--color-inverse-surface-container);
   color: var(--color-on-inverse-surface);
   font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+  white-space: nowrap;
   cursor: pointer;
+}
+/* Jade on ink: the inverse primary carries the dark label (never white on #0F9D6B). */
+.toast__action[data-tone='accent'] {
+  background: var(--color-inverse-primary);
+  color: var(--color-inverse-surface);
+}
+.toast__later {
+  background: transparent;
+  color: var(--color-on-inverse-surface-variant);
 }
 .toast__close {
   display: inline-grid;
@@ -795,7 +872,7 @@ a {
   border: 0;
   border-radius: var(--rounded-sm);
   background: transparent;
-  color: var(--color-on-inverse-surface-variant);
+  color: var(--color-on-inverse-surface-muted);
   cursor: pointer;
 }
 .toast__close svg {
@@ -806,10 +883,18 @@ a {
   outline-color: var(--color-inverse-primary);
 }
 @media (hover: hover) {
+  .toast__later:hover {
+    background: var(--color-inverse-surface-container);
+    color: var(--color-on-inverse-surface);
+  }
   .toast__close:hover {
     background: var(--color-inverse-surface-container);
     color: var(--color-on-inverse-surface);
   }
+}
+/* On Song the toast sits just above the floating dock (it never covers the dock's controls). */
+.app-shell[data-layout='workspace'] ~ .toast-viewport {
+  bottom: calc(var(--spacing-dock-offset) + var(--spacing-dock-height) + var(--spacing-3));
 }
 /* Below 1024px the toast clears the bottom bar (page layouts only; ToastHost follows .app-shell). */
 @media (max-width: 1023.98px) {
@@ -953,18 +1038,233 @@ a {
   color: var(--color-on-surface-variant);
 }
 
-/* ---- Error screen (rendered by app/error-boundary) ---- */
-.error-screen__actions {
+/* ---- Error screen (app/error-boundary; key-states-errors mock → Lỗi chung) ---- */
+.error-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--color-surface-stage);
+}
+.error-screen__safe {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 0 auto;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+}
+.error-screen__safe svg {
+  flex: none;
+  color: var(--color-primary-strong);
+}
+.error-screen__main {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: var(--spacing-8) var(--spacing-margin-mobile);
+}
+.error-screen__main:focus {
+  outline: none;
+}
+
+/* ---- State card: the crash card and in-region error cards (sheet render failed) ---- */
+.state-card {
+  display: grid;
+  justify-items: start;
+  width: min(600px, 100%);
+  padding: 32px 36px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 18px;
+  background: var(--color-surface-raised);
+  color: var(--color-on-surface);
+  box-sizing: border-box;
+}
+.state-card__icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+}
+.state-card__icon[data-tone='err'] {
+  background: var(--color-feedback-wrong-container);
+  color: var(--color-feedback-wrong);
+}
+.state-card__icon svg {
+  width: 24px;
+  height: 24px;
+}
+.state-card__title {
+  margin: 18px 0 6px;
+  font: var(--type-headline-md-weight) var(--type-headline-md-size) / var(--type-headline-md-line-height) var(--type-headline-md-family);
+  letter-spacing: var(--type-headline-md-letter-spacing);
+}
+.state-card__body {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-lg-weight) var(--type-body-lg-size) / 1.6 var(--type-body-lg-family);
+}
+.state-card__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-2);
+  gap: 10px;
+  margin-top: var(--spacing-6);
 }
-.error-screen {
+.state-card__copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--spacing-3);
+  margin-top: var(--spacing-3);
+}
+.state-card__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+}
+.state-card__status[data-state='copied'] {
+  color: var(--color-primary-strong);
+}
+.state-card__status[data-state='failed'] {
+  color: var(--color-feedback-wrong-text);
+}
+.state-card__details {
+  width: 100%;
+  margin-top: 22px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 10px;
+  color: var(--color-on-surface-variant);
+  box-sizing: border-box;
+}
+.state-card__details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: 10px 14px;
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+  list-style: none;
+  cursor: pointer;
+}
+.state-card__details > summary::-webkit-details-marker {
+  display: none;
+}
+.state-card__details > summary svg {
+  margin-left: auto;
+  transition: transform 180ms ease;
+}
+.state-card__details[open] > summary svg {
+  transform: rotate(180deg);
+}
+.state-card__details dl {
   display: grid;
-  gap: var(--spacing-4);
-  max-width: 640px;
-  margin: 0 auto;
-  padding: var(--spacing-12) var(--spacing-margin-mobile);
+  grid-template-columns: max-content 1fr;
+  gap: 6px var(--spacing-4);
+  margin: 0;
+  padding: 0 14px 12px;
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+}
+.state-card__details dd {
+  margin: 0;
+  color: var(--color-on-surface);
+}
+
+/* ---- Centred empty state (song not found; key-states-errors mock) ---- */
+.center-state {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: var(--spacing-8) var(--spacing-margin-mobile);
+  background: var(--color-surface-stage);
+}
+.center-state:focus {
+  outline: none;
+}
+.center-state__card {
+  display: grid;
+  justify-items: center;
+  width: min(560px, 100%);
+  text-align: center;
+}
+.center-state__art {
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 120px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 28px;
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+  box-shadow: var(--shadow-lift);
+}
+.center-state__art svg {
+  width: 48px;
+  height: 48px;
+}
+.center-state__title {
+  margin: 22px 0 8px;
+  font: var(--type-headline-lg-weight) var(--type-headline-lg-size) / var(--type-headline-lg-line-height) var(--type-headline-lg-family);
+  letter-spacing: var(--type-headline-lg-letter-spacing);
+}
+.center-state__body {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-lg-weight) var(--type-body-lg-size) / 1.6 var(--type-body-lg-family);
+}
+.center-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: var(--spacing-6);
+}
+.center-state__alt {
+  width: 100%;
+  margin-top: 34px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-outline-variant);
+}
+.center-state__alt-label {
+  display: block;
+  margin: 0 0 10px;
+  color: var(--color-on-surface-variant);
+  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
+}
+.center-state__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.center-state__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding-inline: 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-md);
+  background: var(--color-surface-raised);
+  color: var(--color-on-surface);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line-height) var(--type-label-family);
+  text-decoration: none;
+}
+.center-state__link svg {
+  width: 16px;
+  height: 16px;
+  color: var(--color-primary-strong);
+}
+@media (hover: hover) {
+  .center-state__link:hover,
+  .state-card__details > summary:hover {
+    border-color: var(--color-outline);
+    color: var(--color-on-surface);
+  }
 }
 
 /* ---- Fingering diagram (DESIGN.md → fingering-diagram) ---- */
@@ -1173,6 +1473,17 @@ a {
 .notice__title {
   font-weight: 600;
 }
+/* The storage bar (key-states-errors mock → bannerbar): bold title and next step on one line. */
+.notice--banner .notice__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--spacing-2);
+  margin: 0;
+}
+.notice--banner .notice__text > span {
+  color: var(--color-on-surface-soft);
+}
 .notice__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1208,7 +1519,110 @@ a {
   }
 }
 
-/* ---- Setup: denied-mic steps (app/mic) ---- */
+/* ---- Mic issue card (app/mic; key-states-errors mock → Micro): one card for denied / no device / unsupported ---- */
+.mic-issue {
+  display: grid;
+  gap: var(--spacing-4);
+  padding: 20px 22px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--rounded-xl);
+  background: var(--color-surface-raised);
+  color: var(--color-on-surface);
+}
+.mic-issue__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.mic-issue__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+.mic-issue__icon[data-tone='err'] {
+  background: var(--color-feedback-wrong-container);
+  color: var(--color-feedback-wrong);
+}
+.mic-issue__icon[data-tone='warn'] {
+  background: var(--color-feedback-offpitch-container);
+  color: var(--color-feedback-offpitch);
+}
+.mic-issue__text {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+.mic-issue__title {
+  margin: 0;
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+  font-weight: 700;
+}
+.mic-issue__body {
+  margin: 0;
+  max-width: 640px;
+  color: var(--color-on-surface-variant);
+  line-height: 1.55;
+}
+.mic-issue__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding-top: 14px;
+  border-top: 1px solid var(--color-outline-variant);
+}
+.mic-help--tabs {
+  display: grid;
+  gap: var(--spacing-3);
+}
+.mic-help__tabs {
+  justify-self: start;
+}
+.mic-help__tabs .segmented__option[aria-selected='true'] {
+  background: var(--color-surface-raised);
+  color: var(--color-on-surface);
+  box-shadow: var(--shadow-pressed);
+}
+.mic-help--tabs .mic-help__steps {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+  counter-reset: mic-step;
+}
+.mic-help--tabs .mic-help__steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+  line-height: 1.5;
+  counter-increment: mic-step;
+}
+.mic-help--tabs .mic-help__steps li::before {
+  content: counter(mic-step);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--rounded-full);
+  background: var(--color-surface-container);
+  font-size: 12px;
+  font-weight: 600;
+}
+/* In the mic prompt the prompt is the card. */
+.mic-prompt--card {
+  display: block;
+}
+.mic-prompt--card .mic-issue {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+/* ---- Lesson: denied-mic steps (app/mic MicDeniedSteps) ---- */
 .mic-help__steps {
   margin: 0;
   padding-inline-start: var(--spacing-6);
@@ -2061,10 +2475,6 @@ a {
   gap: 14px;
   margin-top: var(--spacing-2);
 }
-.tuner-card__aside {
-  color: var(--color-on-surface-variant);
-  font: var(--type-body-sm-weight) var(--type-body-sm-size) / var(--type-body-sm-line-height) var(--type-body-sm-family);
-}
 /* Same height idle and detected, so the ribbon doesn't jump when a note arrives. */
 .tuner-card__top {
   display: flex;
@@ -2279,43 +2689,10 @@ a {
   pointer-events: none;
 }
 
-/* Mic denied: header, accordion, Thử lại. */
-.tuner-card--denied {
-  gap: var(--spacing-4);
-}
-.tuner-denied__head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-4);
-}
-.tuner-denied__icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--rounded-lg);
-  background: var(--color-feedback-wrong-container);
-  color: var(--color-feedback-wrong);
-}
-.tuner-denied__icon svg {
-  width: 24px;
-  height: 24px;
-}
-.tuner-denied__text {
-  display: grid;
-  gap: var(--spacing-1);
-}
-.tuner-denied__title {
-  margin: 0;
-  font: var(--type-headline-md-weight) var(--type-headline-md-size) / var(--type-headline-md-line-height)
-    var(--type-headline-md-family);
-  letter-spacing: var(--type-headline-md-letter-spacing);
-}
-.tuner-denied__intro {
-  margin: 0;
-  max-width: 640px;
-  color: var(--color-on-surface-variant);
+/* Mic issue (app/mic MicIssueCard) inside the note-card slot. */
+.tuner-card--issue .mic-issue {
+  border: 0;
+  padding: 0;
 }
 
 /* Right column cards. */
@@ -2562,7 +2939,7 @@ a {
   }
 }
 
-/* ---- Mic denied accordion (app/mic MicDeniedHelp variant="accordion") ---- */
+/* ---- Mic denied accordion (app/mic MicDeniedSteps; Lesson) ---- */
 .mic-help--accordion {
   display: grid;
   gap: 10px;
@@ -4081,9 +4458,19 @@ a {
     padding: 6px 22px calc(var(--spacing-sheet-dock-clearance) + var(--song-prompt-h, 0px));
   }
 }
+/* Render failed: the error card centred in the sheet region. */
 .sheet__status {
-  justify-items: start;
+  display: grid;
+  place-items: center;
+  padding: var(--spacing-12) var(--spacing-6);
   color: var(--color-on-surface);
+}
+.state-card--region .state-card__title {
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line-height) var(--type-title-family);
+  font-weight: 700;
+}
+.state-card--region .state-card__body {
+  font: var(--type-body-md-weight) var(--type-body-md-size) / 1.55 var(--type-body-md-family);
 }
 .sheet__canvas {
   min-height: 120px;
@@ -4447,18 +4834,6 @@ a {
 .song-stage__scroll > .sheet {
   margin-inline: auto;
 }
-.song-missing {
-  display: grid;
-  justify-items: start;
-  align-content: start;
-  gap: var(--spacing-4);
-  max-width: 720px;
-  padding: var(--spacing-stage-padding-top) var(--spacing-6);
-}
-.song-missing:focus {
-  outline: none;
-}
-
 /* The dock and the prompt slot above it, floating over the stage. */
 .song-dock {
   position: absolute;
@@ -6436,6 +6811,7 @@ a {
 @media (pointer: coarse) {
   .toast__close,
   .toast__action,
+  .toast__later,
   .segmented__option,
   .menu__item,
   .nav-tab,

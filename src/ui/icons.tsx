@@ -348,3 +348,30 @@ export function ListenIcon(props: IconProps) {
     </Icon16>
   );
 }
+
+/** Offline: a Wi-Fi fan with a slash (the "Ngoại tuyến" chip and toast). */
+export function OfflineIcon(props: IconProps) {
+  return (
+    <Icon16 {...props}>
+      <path d="M3 3l18 18" />
+      <path d="M8.5 16.4a5 5 0 0 1 7 0" />
+      <path d="M5 12.9a10 10 0 0 1 4.2-2.5" />
+      <path d="M14.8 10.4A10 10 0 0 1 19 12.9" />
+      <path d="M2 9.2a15 15 0 0 1 3.4-2.3" />
+      <path d="M10.7 5.1A15 15 0 0 1 22 9.2" />
+      <path d="M12 20h.01" />
+    </Icon16>
+  );
+}
+
+/** A score page with a question (song not found). */
+export function MissingSongIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+      <path d="M10 11.5a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5" />
+      <path d="M12 18h.01" />
+    </Icon>
+  );
+}

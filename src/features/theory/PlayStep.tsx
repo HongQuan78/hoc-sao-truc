@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { engine } from '../../app/audio-engine';
 import { ErrorNotice } from '../../app/error-boundary';
 import { renderToken, useT } from '../../app/i18n';
-import { MicDeniedHelp } from '../../app/mic';
+import { MicDeniedSteps } from '../../app/mic';
 import { createHeldSession, type HeldStatus } from '../../app/practice/held-session';
 import type { AppError } from '../../core/errors';
 import { octaveShift } from '../../core/lessons';
@@ -165,7 +165,7 @@ export function PlayStep({ step, chart, completed, onComplete }: PlayStepProps) 
           {t('lesson.play.micNote')}
         </p>
         {startError && <ErrorNotice error={startError} />}
-        {startError?.code === 'mic.denied' && <MicDeniedHelp variant="accordion" />}
+        {startError?.code === 'mic.denied' && <MicDeniedSteps />}
         {staffFor(false)}
         {progress}
         {done ? (

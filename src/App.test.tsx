@@ -5,8 +5,13 @@ import { useLibraryStore } from './app/stores/library-store';
 import { useProfileStore } from './app/stores/profile-store';
 import { useSettingsStore } from './app/stores/settings-store';
 import { useStorageStore } from './app/stores/storage-store';
+import { resetOfflineToast } from './app/network/online';
+import { INITIAL_PRACTICE_STATE, usePracticeStore } from './app/practice/store';
+import { usePwaStore } from './app/stores/pwa-store';
 import { toast, useToastStore } from './app/toast';
 import { DEFAULT_SETTINGS } from './core/schemas';
+
+const initialPwa = usePwaStore.getState();
 
 const setHash = (hash: string) => {
   window.location.hash = hash;
@@ -31,7 +36,7 @@ beforeAll(async () => {
 }, 30_000);
 
 describe('App (composition root)', () => {
-  it('a song deep link keeps the top bar ("Bài nhạc" current), shows the sub-header and never scrolls the page', async () => {
+  it('a song deep link keeps the top bar ("Bài nhạc" current), shows the not-found state and never scrolls the page', async () => {
     useLibraryStore.setState({ scores: [], starters: {}, loaded: true });
     setHash('#/song/x');
     const { container } = render(<App />);
@@ -39,7 +44,7 @@ describe('App (composition root)', () => {
     const navs = screen.getAllByRole('navigation');
     expect(navs).toHaveLength(1); // top bar only: the workspace has no bottom bar
     expect(navs[0].querySelector('[aria-current="page"]')?.textContent).toBe('Bài nhạc');
-    expect(screen.getByRole('link', { name: 'Quay lại' }).getAttribute('href')).toBe('#/library');
+    expect(screen.getByRole('link', { name: 'Về thư viện' }).getAttribute('href')).toBe('#/library');
     expect(container.querySelector('.app-shell')?.getAttribute('data-layout')).toBe('workspace');
     expect(screen.getByRole('link', { name: 'Bỏ qua tới bản nhạc' })).toBeTruthy();
   });
@@ -152,6 +157,97 @@ describe('App (composition root)', () => {
     await act(async () => {});
   });
 
+  it('offline: the amber "Ngoại tuyến" chip before the flute chip and the toast once; back online clears both, nothing disabled', async () => {
+    resetOfflineToast();
+    let onLine = true;
+    const spy = vi.spyOn(window.navigator, 'onLine', 'get').mockImplementation(() => onLine);
+    const go = (online: boolean) =>
+      act(() => {
+        onLine = online;
+        window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+      });
+    useStorageStore.setState({ issue: { code: 'storage.write' } });
+    useProfileStore.setState({ profiles: [{ id: 'p', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 440 }], loaded: true });
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, activeProfileId: 'p' }, loaded: true });
+    setHash('#/tuner');
+    const { container } = render(<App />);
+    await screen.findByRole('heading', { name: 'Máy đo nốt' });
+    const region = container.ownerDocument.querySelector('.toast-viewport') as HTMLElement;
+    expect(screen.queryByTestId('offline-chip')).toBeNull();
+    go(false);
+    const end = screen.getByRole('banner').querySelector('.app-top-bar__end')!;
+    expect(end.firstElementChild).toBe(screen.getByTestId('offline-chip'));
+    expect(screen.getByTestId('offline-chip').textContent).toBe('Ngoại tuyến');
+    expect(region.textContent).toContain('Bạn đang ngoại tuyến.');
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Nhập bài' }).hasAttribute('disabled')).toBe(false);
+    go(true);
+    expect(screen.queryByTestId('offline-chip')).toBeNull();
+    expect(region.textContent).toBe('');
+    go(false);
+    expect(screen.getByTestId('offline-chip')).toBeTruthy();
+    expect(region.textContent).toBe(''); // once per session
+    spy.mockRestore();
+  });
+
+  it('storage blocked or superseded dims the content and makes it inert until reload; other storage issues show the bar only', async () => {
+    useStorageStore.setState({ issue: { code: 'storage.blocked' } });
+    setHash('#/library');
+    const { unmount } = render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Bài nhạc' })).toBeTruthy();
+    const bar = screen.getByRole('alert');
+    expect(bar.getAttribute('data-code')).toBe('storage.blocked');
+    expect(within(bar).getByRole('button', { name: 'Tải lại trang' })).toBeTruthy();
+    expect(document.getElementById('main')!.hasAttribute('inert')).toBe(true);
+    unmount();
+    useStorageStore.setState({ issue: { code: 'storage.version' } });
+    const second = render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Bài nhạc' })).toBeTruthy();
+    expect(screen.getByRole('alert').getAttribute('data-code')).toBe('storage.version');
+    expect(document.getElementById('main')!.hasAttribute('inert')).toBe(true);
+    second.unmount();
+    useStorageStore.setState({ issue: { code: 'storage.write' } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Bài nhạc' })).toBeTruthy();
+    expect(screen.getByRole('alert').getAttribute('data-code')).toBe('storage.write');
+    expect(document.getElementById('main')!.hasAttribute('inert')).toBe(false);
+  });
+
+  it('the update toast in the viewport: sticky past 5s, "Tải lại" leaves it open, "Để sau" sets dismissed', async () => {
+    useStorageStore.setState({ issue: { code: 'storage.write' } });
+    setHash('#/tuner');
+    const { container } = render(<App />);
+    await screen.findByRole('heading', { name: 'Máy đo nốt' });
+    const region = container.ownerDocument.querySelector('.toast-viewport') as HTMLElement;
+    vi.useFakeTimers();
+    const updateSW = vi.fn().mockResolvedValue(undefined);
+    act(() => usePwaStore.getState().setNeedRefresh(updateSW));
+    expect(region.textContent).toContain('Đã có phiên bản mới.');
+    expect(within(region).getByRole('button', { name: 'Để sau' })).toBeTruthy();
+    act(() => vi.advanceTimersByTime(5000));
+    expect(region.textContent).toContain('Đã có phiên bản mới.');
+    await act(async () => fireEvent.click(within(region).getByRole('button', { name: 'Tải lại' })));
+    expect(updateSW).toHaveBeenCalledWith(true);
+    expect(region.textContent).toContain('Đã có phiên bản mới.');
+    act(() => fireEvent.click(within(region).getByRole('button', { name: 'Để sau' })));
+    expect(usePwaStore.getState().dismissed).toBe(true);
+    expect(region.textContent).toBe('');
+    usePwaStore.setState(initialPwa, true);
+  });
+
+  it('a toast waits while a practice run is running, and shows when it ends', async () => {
+    useStorageStore.setState({ issue: { code: 'storage.write' } });
+    setHash('#/tuner');
+    const { container } = render(<App />);
+    await screen.findByRole('heading', { name: 'Máy đo nốt' });
+    const region = container.ownerDocument.querySelector('.toast-viewport') as HTMLElement;
+    act(() => usePracticeStore.setState({ status: 'running' }));
+    act(() => void toast.show({ message: 'Đã thêm bài.' }));
+    expect(region.textContent).toBe('');
+    act(() => usePracticeStore.setState({ status: 'finished' }));
+    expect(region.textContent).toContain('Đã thêm bài.');
+    usePracticeStore.setState(INITIAL_PRACTICE_STATE);
+  });
+
   it('with a storage issue and no profile, the Library shows (no redirect) beside the storage notice', async () => {
     useStorageStore.setState({ issue: { code: 'storage.version' } });
     useProfileStore.setState({ profiles: [], loaded: true });
@@ -209,7 +305,7 @@ describe('App (composition root)', () => {
           <FreshApp />
         </ErrorBoundary>,
       );
-      expect(await screen.findByRole('heading', { level: 1, name: 'Có lỗi xảy ra' }, { timeout: 5000 })).toBeTruthy();
+      expect(await screen.findByRole('heading', { level: 1, name: 'Có lỗi khi mở trang này.' }, { timeout: 5000 })).toBeTruthy();
     } finally {
       spy.mockRestore();
       vi.doUnmock('./features/dev-pitch/DevPitchScreen');

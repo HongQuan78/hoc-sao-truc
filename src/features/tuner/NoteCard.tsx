@@ -2,18 +2,19 @@
  * The Tuner's note card (key-tuner mock, DESIGN.md → Note card): one slot
  * that shows exactly one state. Before the mic is allowed the whole card is
  * the mic invite (no inert ribbon or trail); while listening it is the idle
- * ripple or the detected note over the ribbon and the 5 s trail; a denied mic
- * replaces it with the per-browser accordion.
+ * ripple or the detected note over the ribbon and the 5 s trail; a mic
+ * failure (denied, no device, unsupported) replaces it with the shared
+ * MicIssueCard (per-browser tabs when denied).
  */
 import { ErrorNotice } from '../../app/error-boundary';
 import { useT, type TFunction } from '../../app/i18n';
-import { MicDeniedHelp } from '../../app/mic';
+import { isMicIssue, MicIssueCard, type MicIssueCode } from '../../app/mic';
 import { hrefs } from '../../app/router';
 import { useSettingsStore } from '../../app/stores/settings-store';
 import type { AppError } from '../../core/errors';
 import { formatCents, RIBBON_RANGE_CENTS, TRAIL_WINDOW_S } from '../../core/pitch';
 import type { TuneZone } from '../../core/scoring';
-import { BreathRibbon, Button, FEEDBACK_STYLE, LevelMeter, MicIcon, MicOffIcon, NoteBadge, PitchTrail } from '../../ui';
+import { BreathRibbon, Button, FEEDBACK_STYLE, LevelMeter, MicIcon, NoteBadge, PitchTrail } from '../../ui';
 import type { TunerStatus } from './tuner-model';
 import { noteNameOf, octaveOf } from './tuner-text';
 import type { RoomLevel, TunerRefs } from './use-tuner-loop';
@@ -144,26 +145,10 @@ function LiveCard({ status, room, refs }: { status: TunerStatus; room: RoomLevel
   );
 }
 
-function DeniedCard({ onRetry }: { onRetry: () => void }) {
-  const t = useT();
+function MicIssue({ code, onRetry }: { code: MicIssueCode; onRetry: () => void }) {
   return (
-    <div className="tuner-card tuner-card--denied" data-testid="tuner-mic-error">
-      <div className="tuner-denied__head" role="alert" data-code="mic.denied">
-        <span className="tuner-denied__icon" aria-hidden="true">
-          <MicOffIcon />
-        </span>
-        <div className="tuner-denied__text">
-          <h2 className="tuner-denied__title">{t('tuner.denied.title')}</h2>
-          <p className="tuner-denied__intro">{t('tuner.denied.intro')}</p>
-        </div>
-      </div>
-      <MicDeniedHelp variant="accordion" />
-      <div className="tuner-card__actions">
-        <Button variant="primary-lg" onClick={onRetry} data-testid="tuner-mic-retry">
-          {t('tuner.mic.retry')}
-        </Button>
-        <span className="tuner-card__aside">{t('tuner.denied.listenStillWorks')}</span>
-      </div>
+    <div className="tuner-card tuner-card--issue" data-testid="tuner-mic-error">
+      <MicIssueCard code={code} onRetry={onRetry} testIds={{ retry: 'tuner-mic-retry' }} />
     </div>
   );
 }
@@ -182,7 +167,7 @@ export type NoteCardProps = {
 
 export function NoteCard({ view, status, room, refs, error, starting, onListen }: NoteCardProps) {
   const t = useT();
-  if (view === 'error' && error?.code === 'mic.denied') return <DeniedCard onRetry={onListen} />;
+  if (view === 'error' && error && isMicIssue(error.code)) return <MicIssue code={error.code} onRetry={onListen} />;
   if (view === 'error' && error) {
     return (
       <div className="tuner-card tuner-card--message" data-testid="tuner-mic-error">

@@ -10,7 +10,7 @@ export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from
 export { Switch, type SwitchProps } from './Switch';
 export { Tabs, type TabItem, type TabsProps } from './Tabs';
 export { Menu, type MenuItem, type MenuProps } from './Menu';
-export { Toast, ToastViewport, TOAST_DURATION_MS, type ToastProps } from './Toast';
+export { Toast, ToastViewport, TOAST_DURATION_MS, type ToastIconTone, type ToastProps } from './Toast';
 export { Notice, noticeClass, type NoticeProps, type NoticeTone } from './Notice';
 export { StepProgress, type StepProgressProps } from './StepProgress';
 export { TopBarSlot, TOP_BAR_SLOT_CLASS } from './TopBarSlot';
@@ -36,6 +36,8 @@ export {
   MicIcon,
   MicOffIcon,
   MetronomeIcon,
+  MissingSongIcon,
+  OfflineIcon,
   MoreIcon,
   NoteNameIcon,
   PauseIcon,

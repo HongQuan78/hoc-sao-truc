@@ -250,11 +250,10 @@ describe('TunerScreen (CAP-2) — matrix', () => {
     expect(h.engine.start).toHaveBeenCalledOnce();
     expect(screen.getByTestId('mic-denied-help')).toBeTruthy();
     expect(screen.getByRole('alert').getAttribute('data-code')).toBe('mic.denied');
-    expect(screen.getByRole('heading', { name: 'Trình duyệt đang chặn micro' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Chưa được phép dùng micro' })).toBeTruthy();
     expect(screen.getByTestId('listening-pill').textContent).toBe('Micro bị chặn');
     expect(screen.getByTestId('listening-pill').dataset.state).toBe('blocked');
     expect(screen.queryByRole('button', { name: 'Dừng nghe' })).toBeNull();
-    expect(screen.getByText('Chế độ Nghe vẫn dùng được bình thường.')).toBeTruthy();
     // The right column says what still works without a mic.
     const noMic = screen.getByTestId('tuner-no-mic');
     expect(within(noMic).getByRole('link', { name: /Nghe bài mẫu/ }).getAttribute('href')).toBe('#/library');
@@ -545,28 +544,55 @@ describe('TunerScreen — layout states (story 31)', () => {
     expect(start.hasAttribute('disabled')).toBe(true);
   });
 
-  it('mic denied: the accordion lists the detected browser first, open and tagged; the others collapsed', async () => {
+  it('mic denied: the shared card with browser tabs, the detected browser preselected; arrow keys switch tabs', async () => {
     vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mozilla/5.0 (Windows NT 10.0) Gecko/20100101 Firefox/133.0' });
     h.engine.state = 'error';
     h.engine.lastError = { code: 'mic.denied', detail: 'x' };
     render(<TunerScreen />);
+    expect(screen.getByTestId('mic-issue').dataset.code).toBe('mic.denied');
     const help = screen.getByTestId('mic-denied-help');
-    const items = [...help.querySelectorAll('details')];
-    expect(items.map((d) => d.dataset.browser)).toEqual(['firefox', 'chrome', 'safari']);
-    expect(items.map((d) => d.open)).toEqual([true, false, false]);
-    expect(within(items[0]).getByText('Trình duyệt của bạn')).toBeTruthy();
-    expect(within(items[1]).queryByText('Trình duyệt của bạn')).toBeNull();
-    expect(within(items[1]).getAllByRole('listitem')).toHaveLength(3);
+    const tabs = within(help).getAllByRole('tab');
+    expect(tabs.map((b) => b.textContent)).toEqual(['Chrome hoặc Edge', 'Safari', 'Firefox']);
+    expect(tabs.map((b) => b.getAttribute('aria-selected'))).toEqual(['false', 'false', 'true']);
+    expect(within(help).getByRole('tabpanel').textContent).toContain('micro bị gạch');
+    fireEvent.keyDown(tabs[2], { key: 'ArrowRight' });
+    expect(help.dataset.browser).toBe('chrome');
+    expect(document.activeElement).toBe(tabs[0]);
+    expect(within(help).getAllByRole('listitem')).toHaveLength(3);
     expect(screen.getByTestId('tuner-mic-retry').textContent).toBe('Thử lại');
   });
 
-  it('other mic errors: ErrorNotice and "Thử lại", no accordion', () => {
+  it('no device: the same card with the amber tile and "Thử lại", no browser tabs', () => {
     h.engine.state = 'error';
     h.engine.lastError = { code: 'mic.nodevice', detail: 'x' };
     render(<TunerScreen />);
     expect(screen.getByRole('alert').getAttribute('data-code')).toBe('mic.nodevice');
+    expect(screen.getByTestId('mic-issue').querySelector('.mic-issue__icon')?.getAttribute('data-tone')).toBe('warn');
+    expect(screen.getByRole('heading', { name: 'Chưa tìm thấy micro' })).toBeTruthy();
     expect(screen.queryByTestId('mic-denied-help')).toBeNull();
     expect(screen.getByTestId('tuner-mic-retry')).toBeTruthy();
+  });
+
+  it('unsupported browser: the amber card with its own title and "Thử lại", no browser tabs', () => {
+    h.engine.state = 'error';
+    h.engine.lastError = { code: 'mic.unsupported', detail: 'x' };
+    render(<TunerScreen />);
+    const card = screen.getByTestId('mic-issue');
+    expect(card.dataset.code).toBe('mic.unsupported');
+    expect(card.querySelector('.mic-issue__icon')?.getAttribute('data-tone')).toBe('warn');
+    expect(screen.getByRole('alert').getAttribute('data-code')).toBe('mic.unsupported');
+    expect(screen.queryByTestId('mic-denied-help')).toBeNull();
+    expect(screen.getByTestId('tuner-mic-retry')).toBeTruthy();
+  });
+
+  it('mic denied in an unknown browser: the Chrome tab is preselected', () => {
+    vi.stubGlobal('navigator', { ...navigator, userAgent: 'SomeUnknownAgent/1.0' });
+    h.engine.state = 'error';
+    h.engine.lastError = { code: 'mic.denied', detail: 'x' };
+    render(<TunerScreen />);
+    const help = screen.getByTestId('mic-denied-help');
+    expect(help.dataset.browser).toBe('chrome');
+    expect(within(help).getAllByRole('tab').map((b) => b.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
   });
 
   it('stopped: grey "Đã tạm dừng" pill, the stopped line and "Nghe tiếp"', () => {

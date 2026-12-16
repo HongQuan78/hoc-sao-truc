@@ -2,12 +2,13 @@
  * The mic prompt attached to the top of the dock (EXPERIENCE.md → Mic prompt
  * in view): in Chờ or Theo nhịp without a live mic, "Chế độ Chờ cần micro để
  * nghe bạn thổi." with "Bật micro" (the one primary) and a ghost "Chỉ nghe
- * mẫu" (back to Nghe). Denied: the browser steps and "Thử lại"; "Chỉ nghe
- * mẫu" stays. An interrupted mic: "Nghe tiếp". Nothing renders below the score.
+ * mẫu" (back to Nghe). A mic failure (denied, no device, unsupported): the
+ * shared MicIssueCard with "Thử lại" and "Nghe mẫu không cần micro". An
+ * interrupted mic: "Nghe tiếp". Nothing renders below the score.
  */
 import { ErrorNotice } from '../../app/error-boundary';
 import { useT } from '../../app/i18n';
-import { MicDeniedHelp } from '../../app/mic';
+import { isMicIssue, MicIssueCard } from '../../app/mic';
 import { usePracticeStore, waitPractice } from '../../app/practice';
 import { transport, useTransportStore } from '../../app/transport';
 import { Button, MicIcon } from '../../ui';
@@ -29,11 +30,22 @@ export function MicPrompt() {
 
   if (needed === 'error') {
     const error = micError ?? waitPractice.mic.lastError;
+    if (error && isMicIssue(error.code)) {
+      return (
+        <div className="mic-prompt mic-prompt--card" role="region" aria-label={t('song.mic.region')} data-testid="wait-mic-error">
+          <MicIssueCard
+            code={error.code}
+            onRetry={() => waitPractice.enableMic()}
+            onListenOnly={() => transport.setMode('listen')}
+            testIds={{ retry: 'wait-mic-retry', listenOnly: 'wait-mic-listen-only' }}
+          />
+        </div>
+      );
+    }
     return (
       <div className="mic-prompt" role="region" aria-label={t('song.mic.region')} data-testid="wait-mic-error">
         <div className="mic-prompt__body">
           {error && <ErrorNotice error={error} />}
-          {error?.code === 'mic.denied' && <MicDeniedHelp />}
           <p className="mic-prompt__note">{t('song.wait.mic.listenStill')}</p>
           <div className="mic-prompt__actions">
             <Button variant="primary" onClick={() => waitPractice.enableMic()} data-testid="wait-mic-retry">

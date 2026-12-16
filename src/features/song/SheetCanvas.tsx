@@ -1,8 +1,6 @@
 import { memo, useRef, type CSSProperties } from 'react';
-import { ErrorNotice } from '../../app/error-boundary';
 import { useT } from '../../app/i18n';
 import { waitPractice } from '../../app/practice';
-import { hrefs } from '../../app/router';
 import {
   useSheetCursor,
   useSheetDiagrams,
@@ -18,6 +16,7 @@ import type { NoteKey, Score } from '../../core/schemas';
 import type { BarLoop } from '../../core/timing';
 import { FEEDBACK_SHAPE, feedbackStyleOf, FingeringDiagram, useDelayedVisibility } from '../../ui';
 import { hasHint } from './has-hint';
+import { SheetError } from './SheetError';
 import { SheetSkeleton } from './SheetSkeleton';
 
 /** Glyph, tone, word and shape per note state, from the one mapping (AD-6). */
@@ -107,14 +106,7 @@ export function SheetCanvas({ score, onHint }: { score: Score; onHint?: (key: No
     >
       {/* Over the stage, which keeps its width while OSMD lays the sheet out underneath. */}
       {skeleton && <SheetSkeleton />}
-      {status.state === 'error' && (
-        <div className="stack sheet__status">
-          <ErrorNotice error={status.error} />
-          <a className="button button--secondary" href={hrefs.library()}>
-            {t('song.backToLibrary')}
-          </a>
-        </div>
-      )}
+      {status.state === 'error' && <SheetError error={status.error} />}
       {/* Pointer taps and drags only: the keyboard moves the cursor with ← / → and loops with A–B / L. */}
       <div
         ref={stage}

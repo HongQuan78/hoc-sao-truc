@@ -6,6 +6,7 @@ import { DEFAULT_A4_HZ } from '../../core/pitch';
 import { err, ok, type Err, type Result } from '../../core/result';
 import type { HoleCount, InstrumentProfile, Settings } from '../../core/schemas';
 import { recordErrorCode } from '../error-boundary/diagnostics';
+import { reportSaveFailed } from '../toast/save-failed';
 import { useSettingsStore } from './settings-store';
 import { useStorageStore } from './storage-store';
 
@@ -45,11 +46,14 @@ function failed<T>(r: Result<T, AppError>): r is Err<AppError> {
 }
 
 export const useProfileStore = create<ProfileState>()((set, get) => {
+  /** A failed write raises the save-failed toast; its "Thử lại" writes the same row again. */
   async function write(profile: InstrumentProfile): Promise<Result<InstrumentProfile, AppError>> {
     const rp = repo();
-    if (failed(rp)) return rp;
-    const r = await rp.value.put(profile);
-    if (failed(r)) return r;
+    const r = rp.ok ? await rp.value.put(profile) : rp;
+    if (failed(r)) {
+      if (r.error.code === 'storage.write') reportSaveFailed(() => write(profile));
+      return r;
+    }
     set({ profiles: [...get().profiles.filter((p) => p.id !== r.value.id), r.value].sort(byName) });
     return r;
   }
@@ -98,16 +102,26 @@ export const useProfileStore = create<ProfileState>()((set, get) => {
       const { profiles } = get();
       if (profiles.length <= 1) return err(appError('storage.write', 'the last profile cannot be deleted'));
       const rp = repo();
-      if (failed(rp)) return rp;
+      if (failed(rp)) {
+        if (rp.error.code === 'storage.write') reportSaveFailed(() => get().remove(id));
+        return rp;
+      }
       const settings = useSettingsStore.getState();
       const rest = profiles.filter((p) => p.id !== id);
       // Move the active pointer first so it never points at a deleted profile.
       if (settings.settings.activeProfileId === id) {
         const moved = await settings.setActiveProfile(rest[0].id);
-        if (failed(moved)) return moved;
+        if (failed(moved)) {
+          // Replaces the settings toast (same key): its retry must redo the whole delete, not just the pointer.
+          if (moved.error.code === 'storage.write') reportSaveFailed(() => get().remove(id));
+          return moved;
+        }
       }
       const r = await rp.value.remove(id);
-      if (failed(r)) return r;
+      if (failed(r)) {
+        if (r.error.code === 'storage.write') reportSaveFailed(() => get().remove(id));
+        return r;
+      }
       set({ profiles: rest });
       return ok(undefined);
     },

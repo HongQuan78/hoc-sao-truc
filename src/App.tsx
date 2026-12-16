@@ -5,9 +5,10 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { renderToken, useT } from './app/i18n';
-import { UpdateBanner } from './app/pwa';
+import { useOfflineToast, useOnline } from './app/network/online';
+import { useToastHold, useUpdateToast } from './app/pwa';
 import { hrefs, useFirstRunRedirect, useRoute, useShellShortcuts, type RouteName, type RouteParams } from './app/router';
-import { StorageNotice } from './app/storage/StorageNotice';
+import { StorageNotice, useStorageDim } from './app/storage/StorageNotice';
 import { useLibraryStore } from './app/stores/library-store';
 import { useActiveProfile } from './app/stores/profile-store';
 import { useSettingsStore } from './app/stores/settings-store';
@@ -18,6 +19,7 @@ import {
   AppShell,
   DropZone,
   LibraryIcon,
+  OfflineIcon,
   PageSkeleton,
   SettingsIcon,
   TheoryIcon,
@@ -115,13 +117,42 @@ function ToastHost() {
         <Toast
           key={current.id}
           message={current.message}
+          detail={current.detail}
+          icon={current.tone}
+          sticky={current.sticky}
           action={current.action ? { label: current.action.label, onAction: current.action.run } : null}
-          dismissLabel={t('shell.toastDismiss')}
-          onDismiss={() => dismiss(current.id)}
+          dismissLabel={current.dismissLabel ?? t('shell.toastDismiss')}
+          dismissText={current.dismissLabel}
+          onDismiss={() => {
+            dismiss(current.id);
+            current.onDismiss?.();
+          }}
         />
       )}
     </ToastViewport>
   );
+}
+
+/** The amber "Ngoại tuyến" chip in the top bar's end slot while the browser is offline. */
+function OfflineChip({ label }: { label: string }) {
+  return (
+    <span className="status-chip status-chip--warn" data-testid="offline-chip">
+      <OfflineIcon />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+/**
+ * Global state hooks: the offline chip state and its once-per-session toast,
+ * the update toast, and the toast hold during a practice run or a lesson.
+ */
+function useGlobalStates(): { online: boolean } {
+  const online = useOnline();
+  useOfflineToast(online);
+  useUpdateToast();
+  useToastHold();
+  return { online };
 }
 
 const openImport = () => useLibraryStore.getState().openImport();
@@ -130,6 +161,8 @@ export function App() {
   useDocumentSync();
   useShellShortcuts();
   const t = useT();
+  const { online } = useGlobalStates();
+  const dimmed = useStorageDim();
   const route = useRoute();
   const holdForSetup = useFirstRunRedirect(route);
   const importOpen = useLibraryStore((s) => s.importRequest.open);
@@ -158,14 +191,11 @@ export function App() {
           homeHref: hrefs.library(),
           nav: { label: t('nav.label'), items },
           flute: fluteLabel ? { label: fluteLabel, href: hrefs.settingsSection('flute') } : null,
+          status: online ? null : <OfflineChip label={t('shell.offline.chip')} />,
           importAction: { label: t('shell.import'), onClick: openImport },
         }}
-        banners={
-          <>
-            <StorageNotice />
-            <UpdateBanner />
-          </>
-        }
+        banners={<StorageNotice />}
+        dimmed={dimmed}
         busy={loading}
       >
         {Screen && !showSkeleton && !holdForSetup ? (

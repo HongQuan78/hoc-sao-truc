@@ -181,8 +181,9 @@ describe('Song in Chờ (CAP-8)', () => {
     expect(screen.getByTestId('wait-mic-error')).toBeTruthy();
     expect(screen.getByTestId('mic-denied-help')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
-    // "Chỉ nghe mẫu" stays available after a denial (story 29).
-    expect(within(screen.getByTestId('wait-mic-error')).getByRole('button', { name: 'Chỉ nghe mẫu' })).toBeTruthy();
+    // Listening without the mic stays available after a denial (story 29; story 34 copy).
+    expect(within(screen.getByTestId('wait-mic-error')).getByRole('button', { name: 'Nghe mẫu không cần micro' })).toBeTruthy();
+    expect(screen.getByTestId('mic-issue').dataset.code).toBe('mic.denied');
     expect(useTransportStore.getState().playing).toBe(false);
     act(() => key('1'));
     expect(screen.queryByTestId('wait-mic-error')).toBeNull();

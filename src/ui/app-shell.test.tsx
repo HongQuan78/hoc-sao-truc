@@ -101,6 +101,64 @@ describe('AppShell', () => {
     expect(within(banner).queryByRole('button')).toBeNull();
     expect(screen.queryAllByRole('navigation')).toHaveLength(0);
   });
+
+  it('a status node sits in the end slot before the flute chip (story 34)', () => {
+    render(
+      <AppShell
+        layout="page"
+        skipLinkLabel="Bỏ qua tới nội dung chính"
+        topBar={{
+          brandName: 'Gió Trúc',
+          homeHref: '#/library',
+          nav: { label: 'Điều hướng chính', items },
+          flute: { label: 'Sáo Rê · 6 lỗ', href: '#/settings?section=flute' },
+          status: <span data-testid="status">Ngoại tuyến</span>,
+          importAction: { label: 'Nhập bài', onClick: vi.fn() },
+        }}
+      >
+        <p>content</p>
+      </AppShell>,
+    );
+    const end = screen.getByRole('banner').querySelector('.app-top-bar__end')!;
+    expect([...end.children].map((c) => c.textContent)).toEqual(['Ngoại tuyến', 'Sáo Rê · 6 lỗ', 'Nhập bài']);
+  });
+
+  it('the lockup bar (Setup) also renders a passed status node (story 34)', () => {
+    render(
+      <AppShell
+        layout="setup"
+        skipLinkLabel="Bỏ qua tới nội dung chính"
+        topBar={{ brandName: 'Gió Trúc', homeHref: '#/library', nav: { label: 'Điều hướng chính', items }, status: <span data-testid="status">Ngoại tuyến</span> }}
+      >
+        <p>content</p>
+      </AppShell>,
+    );
+    const banner = screen.getByRole('banner');
+    expect(banner.getAttribute('data-variant')).toBe('lockup');
+    expect(within(banner).getByTestId('status').textContent).toBe('Ngoại tuyến');
+    expect(screen.queryAllByRole('navigation')).toHaveLength(0);
+  });
+
+  it('dimmed: the content area is inert and dimmed; the top bar stays live (story 34)', () => {
+    const onImport = vi.fn();
+    render(
+      <AppShell
+        layout="page"
+        skipLinkLabel="Bỏ qua tới nội dung chính"
+        topBar={{ brandName: 'Gió Trúc', homeHref: '#/library', nav: { label: 'Điều hướng chính', items }, importAction: { label: 'Nhập bài', onClick: onImport } }}
+        banners={<div role="alert">bar</div>}
+        dimmed
+      >
+        <button type="button">inside</button>
+      </AppShell>,
+    );
+    const main = document.getElementById('main')!;
+    expect(main.hasAttribute('inert')).toBe(true);
+    expect(main.hasAttribute('data-dimmed')).toBe(true);
+    expect(screen.getByRole('alert').closest('#main')).toBeNull();
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Nhập bài' }));
+    expect(onImport).toHaveBeenCalledOnce();
+  });
 });
 
 describe('SubHeader', () => {

@@ -27,21 +27,25 @@ export type AppTopBarProps = {
   nav: NavProps;
   /** The active flute ("Sáo Rê · 6 lỗ"), linking to Settings → Sáo của bạn. Null when no profile exists. */
   flute?: { label: string; href: string } | null;
+  /** A status node before the flute chip (the "Ngoại tuyến" chip); also shown on the lockup bar. */
+  status?: ReactNode;
   /** The ink "Nhập bài" button. */
   importAction?: { label: string; onClick: () => void } | null;
 };
 
 /**
  * Direction C top bar (DESIGN.md → app-top-bar): lockup, pill tabs, then the
- * flute chip and the ink "Nhập bài" button on the right. Below 1024px the
+ * status chip ("Ngoại tuyến"), the flute chip and the ink "Nhập bài" button
+ * on the right. Below 1024px the
  * tabs and chip hide (the bottom bar carries the tabs).
  */
-export function AppTopBar({ variant = 'full', brandName, homeHref, nav, flute, importAction }: AppTopBarProps) {
+export function AppTopBar({ variant = 'full', brandName, homeHref, nav, flute, status, importAction }: AppTopBarProps) {
   return (
     <header className="app-top-bar" data-variant={variant}>
       <BrandLockup name={brandName} href={homeHref} />
       {/* The lockup bar's end slot: a screen fills it through <TopBarSlot> (Setup's step progress). */}
       {variant === 'lockup' && <div className={TOP_BAR_SLOT_CLASS} />}
+      {variant === 'lockup' && status && <div className="app-top-bar__end">{status}</div>}
       {variant === 'full' && (
         <>
           <nav className="app-top-bar__nav" aria-label={nav.label}>
@@ -57,6 +61,7 @@ export function AppTopBar({ variant = 'full', brandName, homeHref, nav, flute, i
             </ul>
           </nav>
           <div className="app-top-bar__end">
+            {status}
             {flute && (
               <a className="flute-chip" href={flute.href}>
                 <FluteIcon />

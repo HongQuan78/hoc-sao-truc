@@ -5,7 +5,7 @@ import { createFakeMic, type FakePitchApi } from '../../app/practice/fake-mic';
 import type { PracticeMic } from '../../app/practice/wait-practice';
 import { bootStorage } from '../../app/storage/boot';
 import { useProfileStore } from '../../app/stores/profile-store';
-import { selectShowUpdateBanner, usePwaStore } from '../../app/stores/pwa-store';
+import { selectShowUpdateToast, usePwaStore } from '../../app/stores/pwa-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
 import { useStorageStore } from '../../app/stores/storage-store';
 import { useTheoryStore } from '../../app/stores/theory-store';
@@ -696,9 +696,9 @@ describe('Lesson player (CAP-12) — matrix', () => {
   it('suppresses the update banner while a lesson is open', async () => {
     usePwaStore.setState({ needRefresh: true });
     const view = await openLesson();
-    expect(selectShowUpdateBanner(usePwaStore.getState())).toBe(false);
+    expect(selectShowUpdateToast(usePwaStore.getState())).toBe(false);
     view.unmount();
-    expect(selectShowUpdateBanner(usePwaStore.getState())).toBe(true);
+    expect(selectShowUpdateToast(usePwaStore.getState())).toBe(true);
   });
 });
 

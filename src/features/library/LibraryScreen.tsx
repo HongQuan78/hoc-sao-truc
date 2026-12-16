@@ -123,7 +123,7 @@ function HiddenStarters({ hidden, starters, toggleRef, onUnhide }: HiddenProps) 
       next.delete(id);
       return next;
     });
-    if (!r.ok && r.error) toastError(t, r.error);
+    if (!r.ok && r.error) toastError(t, r.error, () => onUnhide(id));
   };
   return (
     <div className="library-hidden" data-testid="hidden-starters">

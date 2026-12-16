@@ -1,2 +1,2 @@
 export { BROWSERS, detectBrowser, type BrowserFamily } from './browser';
-export { MicDeniedHelp } from './MicDeniedHelp';
+export { isMicIssue, MicDeniedSteps, MicIssueCard, type MicIssueCardProps, type MicIssueCode } from './MicIssueCard';
