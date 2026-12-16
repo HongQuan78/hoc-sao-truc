@@ -39,8 +39,8 @@ The work has two drivers: a pain and a vision. Beginners learning sáo trúc (Vi
   - **intent:** A learner sees the full treble staff with a name under every note, in a configurable style (Đô Rê Mi or C D E, with or without octave numbers and accidentals, or off), plus an optional fingering diagram and fingering-based names.
   - **success:** Every note in an imported score has a label that matches the active naming setting. Toggling the diagram or the naming style re-renders without a reload.
 - **CAP-7**
-  - **intent:** A learner can play a score with flute samples. The cursor follows the music and the page auto-scrolls. Controls: play, pause and stop; tempo from 25% to 150% without changing pitch; metronome with a one-bar count-in; A–B loop; tap a note to jump there.
-  - **success:** At every tempo step the cursor stays on the sounding note and pitch is unchanged. The A–B loop repeats exactly the selected bars.
+  - **intent:** A learner can play a score with flute samples. The cursor follows the music and the page auto-scrolls. Controls: play, pause and stop; tempo set in BPM (♩ = N) from the song's own tempo (from import, else 100 BPM), 25–150% of it in 5 BPM steps without changing pitch, with the original tempo shown and one-tap reset — no % shown; metronome with a one-bar count-in; A–B loop; tap a note to jump there.
+  - **success:** At every tempo step the cursor stays on the sounding note and pitch is unchanged. Every learner-facing tempo (dock, presets, history) reads in BPM. The A–B loop repeats exactly the selected bars.
 - **CAP-8**
   - **intent:** In Wait mode (Chế độ chờ), the cursor holds on each note until the learner plays it within 50c. A right note in the wrong octave is reported as its own category.
   - **success:** A learner can finish a song with no tempo pressure. Overblown notes show as an octave error, not as a wrong note.
@@ -99,6 +99,9 @@ The work has two drivers: a pain and a vision. Beginners learning sáo trúc (Vi
 
 - The success signal (one sitting, two named platforms) was inferred; the plan gives no metric target.
 - Starter songs are always available offline (architecture precaches everything). This overrides the `EXPERIENCE.md` offline row where "Tải bài mẫu" is disabled when uncached; that row needs a bmad-ux update.
+- BPM range keeps today's limits (25–150% of the song's tempo); the user named no range.
+- Songs with tempo changes: the control shows and sets the first tempo mark; later marks scale by the same ratio.
+- Tempo presets keep their ratios, rounded to 5 BPM: drill loop 70%, "Thử chậm hơn?" −20%, Chậm rãi 50%. Storage may keep the ratio internally (no schema change).
 
 ## Open Questions
 

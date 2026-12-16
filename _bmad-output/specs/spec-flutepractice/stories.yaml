@@ -210,3 +210,8 @@
   done_checkpoint: true
   invoke_dev_with: >-
     Every dark colour in DESIGN.md is an [ASSUMPTION]; after this story the human reviews dark mode visually on each screen and confirms or adjusts the values.
+- id: "36"
+  title: Tempo in BPM
+  description: >-
+    Replace the % tempo with BPM everywhere the learner sees or sets it (CAP-7): the dock stepper shows ♩ = N based on the song's own tempo (first tempo mark from import, else 100 BPM), steps 5 BPM per −/+ or [ ] with long-press repeat, within 25–150% of the song's tempo.
+    Show the original as "Gốc ♩=N" with one-tap reset. Presets keep their ratios rounded to 5 BPM (drill loop 70%, "Thử chậm hơn?" −20%, Chậm rãi 50%), and the Lần luyện history shows BPM.
