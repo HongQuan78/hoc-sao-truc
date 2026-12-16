@@ -14,7 +14,8 @@ sources:
 # - Consumed by scripts/gen-tokens.ts: colors, typography, rounded, spacing -> src/ui/tokens.css.
 #   `components` is documentation for builders; the generator ignores it.
 # - A colour without a `-dark` twin keeps its light value in Đêm (dark).
-# - Every `-dark` value is [ASSUMPTION]: Direction C defines light only. Verify contrast at build.
+# - Every `-dark` value is [ASSUMPTION]: Direction C defines light only. scripts/contrast.test.ts checks every
+#   declared text/fill pair against WCAG AA in both themes (story 35); no `-dark` value had to move.
 # - Retired from the 2026-11-17 system (no longer emitted): accent-bamboo -> primary,
 #   accent-bamboo-glow -> cursor-wash, feedback-offpitch-fill -> feedback-offpitch,
 #   spacing.rail-width (no rail), spacing.transport-height -> spacing.dock-height.
@@ -40,6 +41,7 @@ colors:
   # Brand jade
   primary: '#0F9D6B'
   on-primary: '#FFFFFF'
+  on-tone: '#FFFFFF'
   primary-strong: '#0B7A53'
   primary-container: '#E7F6EF'
   on-primary-container: '#0B7A53'
@@ -80,6 +82,8 @@ colors:
   fingering-body-stroke: '#C4C9D1'
   fingering-hole-covered: '#0C0E12'
   fingering-hole-open: '#FFFFFF'
+  # Elevation (every --shadow-* mix)
+  shadow: '#0C0E12'
   # Dark ("Đêm") twins — all [ASSUMPTION], derived conservatively from the light set
   surface-dark: '#0E1014'
   surface-stage-dark: '#090B0E'
@@ -99,6 +103,7 @@ colors:
   scrim-dark: '#00000099'
   focus-ring-dark: '#6EE7B7'
   primary-strong-dark: '#6EE7B7'
+  on-tone-dark: '#0C0E12'
   primary-container-dark: '#0F9D6B2E'
   on-primary-container-dark: '#6EE7B7'
   primary-outline-dark: '#0F9D6B80'
@@ -128,6 +133,7 @@ colors:
   fingering-body-stroke-dark: '#3A404A'
   fingering-hole-covered-dark: '#E6E8EC'
   fingering-hole-open-dark: '#14171C'
+  shadow-dark: '#000000'
 typography:
   # Be Vietnam Pro ships at 400/500/600/700 only (src/ui/fonts.css). Direction C's 650 is set as 600.
   display-note:
@@ -335,7 +341,7 @@ components:
     typography: '{typography.label-lg}'
   button-accent:
     background: '{colors.primary-strong}'
-    text: '{colors.on-primary}'
+    text: '{colors.on-tone}'
     typography: '{typography.label}'
     height: '{spacing.control-height}'
     rounded: '{rounded.md}'
@@ -352,7 +358,7 @@ components:
     rounded: '{rounded.md}'
   button-destructive:
     background: '{colors.feedback-wrong}'
-    text: '{colors.on-primary}'
+    text: '{colors.on-tone}'
     typography: '{typography.label}'
     height: '{spacing.control-height}'
     rounded: '{rounded.md}'
@@ -620,7 +626,7 @@ components:
     current-stroke: '{colors.primary}'
   feedback-mark:
     size: 17px
-    glyph: '{colors.on-primary}'
+    glyph: '{colors.on-tone}'
     correct: 'circle, {colors.feedback-correct}, check'
     offpitch: 'diamond, {colors.feedback-offpitch}, wave'
     wrong: 'rounded square, {colors.feedback-wrong}, cross'
@@ -708,6 +714,7 @@ Two moods share one system: **Ngày** (light, as Direction C defines it) and **�
   - White text on #0F9D6B is only 3.5:1. Jade fills behind **text** therefore use `{colors.primary-strong}` (#0B7A53, 5.4:1), for example the hovered "Luyện bài" button. #0F9D6B with a white glyph is fine for icon-only controls such as the play button.
   - Jade text on light surfaces uses `{colors.primary-strong}`. Tinted panels use `{colors.primary-container}` with `{colors.on-primary-container}`.
   - On the dark dock, the active state is `{colors.inverse-primary-container}` with `{colors.inverse-primary}` text.
+  - **`{colors.on-tone}`** is the text or glyph colour on fills that have a light Đêm twin: `{colors.primary-strong}` (`button-accent`, the hovered "Luyện bài") and the feedback bases (`button-destructive`, feedback-mark glyphs). It is white in Ngày and ink (#0C0E12) in Đêm, because white on the mint and coral Đêm tones fails AA (about 1.5:1 and 2.9:1). `{colors.on-primary}` stays white with no twin: it is for glyphs and letters on the unchanged #0F9D6B fill (the logo flute, the play glyph, the A/B loop-flag letters, the done step dot, the drop-overlay icon, selected tông ticks), which is the same in both themes.
 - **Feedback quartet.** Each colour always comes with a shape and a word (see Components → Feedback marks).
   - `{colors.feedback-correct}`: đúng (right note, in tune). Circle with a check.
   - `{colors.feedback-offpitch}`: phô (right note, off pitch). Diamond with a wave. It is amber, not red: being slightly off is progress, not failure.
@@ -758,6 +765,8 @@ Depth comes from **borders and tonal layers first**. Surfaces step from white ch
 | 2, hover lift | hovered song or lesson card (border turns `{colors.on-surface}`), menus | `0 10px 30px -12px #0C0E1240` |
 | 3, floating | transport dock, toasts | `0 18px 40px -12px #0C0E1273` + `inset 0 0 0 1px #FFFFFF14` |
 | 4, modal | dialogs, Results, "Vì sao?" popover | `0 1px 2px #00000014, 0 20px 60px -12px #0000003D` over `{colors.scrim}` |
+
+Every drop shadow mixes `{colors.shadow}` (ink in Ngày, black in Đêm), never an ink or inverse token whose Đêm twin is light, so a Đêm shadow never reads as a light halo. The inset highlights of the ink button and the floating dock are the exception: they intentionally mix `{colors.on-inverse-surface}`.
 
 The dialog shadow and scrim are `[ASSUMPTION]`: they reuse the frame shadow from the Direction C board. Setup cards, the tuner card and theory cards are **flat**, which ends the arbitrary mix of raised and flat cards (audit V11). In Đêm, levels 2–4 keep their shadows and rely more on the 1px border.
 
@@ -853,11 +862,11 @@ All music in the product, including the Song sheet, card previews, lesson illust
   - **10-hole flute.** Not drawn in this pass; see Open Questions.
 - **Play cursor** (`play-cursor`). A 0.22sp jade bar with rounded ends. It extends 1.1sp above and 1.2sp below the staff, and **never into the label row**. Behind the current note is a 2.3sp-wide `{colors.cursor-wash}` column. The current note's label turns `{colors.primary-strong}` at weight 600. A full-bar wash is no longer used.
 - **Loop region** (`loop-region`). `{colors.loop-region}` spans the looped bars, from 1.6sp above the staff down through the fingering row, with 0.5sp corners. Each edge is a 0.16sp jade line, and the edges are the drag handles. Square jade **flags "A" and "B"** (1.7 × 1.6sp, white 10.5px/700 letter) sit on the top of each edge.
-- **Feedback marks** (`feedback-mark`). These are 17px glyphs centred 3.2sp above the top staff line over each scored note. The notehead takes the feedback colour, the note label takes the `*-text` colour at weight 600, and a second caption line under the label names the result. Shape, colour and word always appear together:
-  - **Đúng**: a circle in `{colors.feedback-correct}` with a white 2px check. Caption "Đúng".
-  - **Phô**: a diamond (a square rotated 45° with 3px corners) in `{colors.feedback-offpitch}` with a white wave. Caption "Phô +22c".
-  - **Sai**: a rounded square in `{colors.feedback-wrong}` with a white cross. Caption "Sai · Mi" (what was heard).
-  - **Quãng tám** `[ASSUMPTION]`: a 22 × 17px pill in `{colors.feedback-octave}` with white "↑8" or "↓8". Caption "Quãng tám".
+- **Feedback marks** (`feedback-mark`). Glyphs are `{colors.on-tone}`: white in Ngày, ink on the lighter Đêm tones. These are 17px glyphs centred 3.2sp above the top staff line over each scored note. The notehead takes the feedback colour, the note label takes the `*-text` colour at weight 600, and a second caption line under the label names the result. Shape, colour and word always appear together:
+  - **Đúng**: a circle in `{colors.feedback-correct}` with a 2px `{colors.on-tone}` check. Caption "Đúng".
+  - **Phô**: a diamond (a square rotated 45° with 3px corners) in `{colors.feedback-offpitch}` with a `{colors.on-tone}` wave. Caption "Phô +22c".
+  - **Sai**: a rounded square in `{colors.feedback-wrong}` with a `{colors.on-tone}` cross. Caption "Sai · Mi" (what was heard).
+  - **Quãng tám** `[ASSUMPTION]`: a 22 × 17px pill in `{colors.feedback-octave}` with "↑8" or "↓8" in `{colors.on-tone}`. Caption "Quãng tám".
   
   Unplayed notes stay ink. A legend using the same marks appears in the panel and in Results.
 - **"Vì sao?" popover.** A level-4 card with a `{colors.feedback-wrong-container}` header strip ("Vì sao? Bạn thổi Mi, bài cần Fa♯."), two fingering diagrams side by side (played vs target), one tip and a "Học thêm" link.

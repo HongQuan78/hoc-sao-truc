@@ -4,9 +4,10 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import source from '../../../public/theme-boot.js?raw';
+import designMd from '../../../_bmad-output/planning-artifacts/ux-designs/ux-FlutePractice-2026-11-17/DESIGN.md?raw';
 import { THEME_SETTINGS } from '../../core/schemas';
 import { PAINT_HINT_KEY, writePaintHint } from './paint-hint';
-import { resolveTheme } from './theme';
+import { THEME_COLOR, resolveTheme } from './theme';
 
 const boot = () => new Function(source)();
 const root = document.documentElement;
@@ -21,6 +22,7 @@ afterEach(() => {
   localStorage.clear();
   delete root.dataset.theme;
   delete root.dataset.text;
+  document.head.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
 });
 
 describe('theme-boot.js', () => {
@@ -84,6 +86,33 @@ describe('theme-boot.js', () => {
         expect(root.getAttribute('data-theme'), `${theme}, OS dark ${osDark}`).toBe(resolveTheme(theme, osDark));
       }
     }
+  });
+
+  it('sets every meta theme-color to the resolved surface (same values as THEME_COLOR)', () => {
+    document.head.insertAdjacentHTML(
+      'beforeend',
+      '<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">' +
+        '<meta name="theme-color" content="#0E1014" media="(prefers-color-scheme: dark)">',
+    );
+    const contents = () =>
+      [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.getAttribute('content'));
+    mockOsDark(false);
+    writePaintHint({ theme: 'dark', largeText: false });
+    boot();
+    expect(contents()).toEqual([THEME_COLOR.dark, THEME_COLOR.dark]);
+    writePaintHint({ theme: 'light', largeText: false });
+    mockOsDark(true);
+    boot();
+    expect(contents()).toEqual([THEME_COLOR.light, THEME_COLOR.light]);
+  });
+
+  it('THEME_COLOR and the boot script use the surface token of each theme (DESIGN.md frontmatter)', () => {
+    const token = (name: string) => new RegExp(`^ {2}${name}: '(#[0-9A-Fa-f]{6})'`, 'm').exec(designMd)?.[1];
+    expect(token('surface')).toMatch(/^#/);
+    expect(THEME_COLOR.light).toBe(token('surface'));
+    expect(THEME_COLOR.dark).toBe(token('surface-dark'));
+    expect(source).toContain(`'${THEME_COLOR.light}'`);
+    expect(source).toContain(`'${THEME_COLOR.dark}'`);
   });
 
   it('no matchMedia: system resolves to light', () => {

@@ -163,7 +163,7 @@ test('success signal: setup → Chờ → Results → drill, then the same offli
   await practiseTrongCom(2);
   await page.reload();
   await expect(page.locator('.sheet')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
-  await press(page.getByText('Lần luyện'));
+  await press(page.getByRole('tab', { name: 'Lần luyện' }));
   // Both whole-song runs, plus the drill bar's one pass from each run (saved as "Ô N").
   await expect(page.getByTestId('history-item').filter({ hasText: 'Cả bài' }), 'history shows both runs').toHaveCount(2);
   await expect(page.getByTestId('history-item').filter({ hasNotText: 'Cả bài' }), 'history shows both drill passes').toHaveCount(2);

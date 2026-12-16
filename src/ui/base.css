@@ -4,19 +4,19 @@
  */
 
 :root {
-  --shadow-soft: 0 2px 12px color-mix(in srgb, var(--color-on-surface) 8%, transparent);
+  --shadow-soft: 0 2px 12px color-mix(in srgb, var(--color-shadow) 8%, transparent);
   --bottom-bar-height: 64px;
   /* DESIGN.md → Elevation & Depth, built from tokens (no raw hex). */
-  --shadow-pressed: 0 1px 2px color-mix(in srgb, var(--color-inverse-surface) 14%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--color-inverse-surface) 6%, transparent);
+  --shadow-pressed: 0 1px 2px color-mix(in srgb, var(--color-shadow) 14%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--color-shadow) 6%, transparent);
   --shadow-ink-button: inset 0 1px 0 color-mix(in srgb, var(--color-on-inverse-surface) 15%, transparent),
-    0 1px 2px color-mix(in srgb, var(--color-inverse-surface) 25%, transparent);
-  --shadow-knob: 0 1px 2px color-mix(in srgb, var(--color-inverse-surface) 24%, transparent);
-  --shadow-lift: 0 10px 30px -12px color-mix(in srgb, var(--color-inverse-surface) 25%, transparent);
-  --shadow-float: 0 18px 40px -12px color-mix(in srgb, var(--color-inverse-surface) 45%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-shadow) 25%, transparent);
+  --shadow-knob: 0 1px 2px color-mix(in srgb, var(--color-shadow) 24%, transparent);
+  --shadow-lift: 0 10px 30px -12px color-mix(in srgb, var(--color-shadow) 25%, transparent);
+  --shadow-float: 0 18px 40px -12px color-mix(in srgb, var(--color-shadow) 45%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--color-on-inverse-surface) 8%, transparent);
-  --shadow-modal: 0 1px 2px color-mix(in srgb, var(--color-inverse-surface) 8%, transparent),
-    0 20px 60px -12px color-mix(in srgb, var(--color-inverse-surface) 24%, transparent);
+  --shadow-modal: 0 1px 2px color-mix(in srgb, var(--color-shadow) 8%, transparent),
+    0 20px 60px -12px color-mix(in srgb, var(--color-shadow) 24%, transparent);
 }
 
 /*
@@ -159,7 +159,7 @@ a {
 }
 .button--accent {
   background: var(--color-primary-strong);
-  color: var(--color-on-primary);
+  color: var(--color-on-tone);
 }
 .button--secondary {
   background: var(--color-surface-container);
@@ -171,7 +171,7 @@ a {
 }
 .button--destructive {
   background: var(--color-feedback-wrong);
-  color: var(--color-on-primary);
+  color: var(--color-on-tone);
 }
 .button--link {
   min-height: var(--spacing-target-min);
@@ -3143,12 +3143,12 @@ a {
 /* Hover (or keyboard focus inside) lifts the card and turns "Luyện bài" into the accent button. */
 .song-card:focus-within .song-card__practice {
   background: var(--color-primary-strong);
-  color: var(--color-on-primary);
+  color: var(--color-on-tone);
 }
 @media (hover: hover) {
   .song-card:hover .song-card__practice {
     background: var(--color-primary-strong);
-    color: var(--color-on-primary);
+    color: var(--color-on-tone);
   }
 }
 /* The card just imported: a 2s jade ring (EXPERIENCE.md → Import dialog). */
@@ -4626,7 +4626,7 @@ a {
   z-index: 2;
   pointer-events: none;
 }
-/* A 17px mark centred on its point; the shape is per tone, the glyph white. */
+/* A 17px mark centred on its point; the shape is per tone, the glyph on-tone (white in Ngày, ink on the light Đêm tones). */
 .sheet-mark {
   position: absolute;
   display: grid;
@@ -4634,7 +4634,7 @@ a {
   width: 17px;
   height: 17px;
   transform: translate(-50%, -50%);
-  color: var(--color-on-primary);
+  color: var(--color-on-tone);
   font: 700 11px / 1 var(--type-label-family);
   white-space: nowrap;
 }
@@ -5334,9 +5334,19 @@ a {
 }
 .callout__target {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--spacing-3);
+  gap: var(--spacing-2) var(--spacing-3);
+}
+/* Story 35 sign-off: the words keep their line; the 14px-hole diagram wraps below them in the 304px panel. */
+.callout__target > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.callout__target > svg {
+  max-width: 100%;
+  height: auto;
 }
 .callout__note {
   margin: 0;
@@ -5406,6 +5416,22 @@ a {
   display: grid;
   gap: var(--spacing-6);
   padding-block: var(--spacing-4);
+}
+/*
+ * Held past the drawing (the 300 ms minimum), it lies over the sheet instead
+ * of above it: the drawn bars never jump up under the pointer (a drag that
+ * starts then would end on the wrong line).
+ */
+.sheet[data-state='ready'] {
+  position: relative;
+}
+.sheet[data-state='ready'] > .sheet-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  padding: inherit;
+  background: var(--color-staff-paper);
+  pointer-events: none;
 }
 .sheet-skeleton__systems {
   display: grid;

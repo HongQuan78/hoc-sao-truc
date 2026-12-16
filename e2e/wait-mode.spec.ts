@@ -160,7 +160,7 @@ test('results: finish a song, see Results, drill a bar, and find the run in hist
   // History survives a reload.
   await page.reload();
   await expect(page.locator('.sheet')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
-  await page.getByText('Lần luyện').click();
+  await page.getByRole('tab', { name: 'Lần luyện' }).click();
   await expect(page.getByTestId('history-item')).toHaveCount(1);
   await expect(page.getByTestId('history-item')).toContainText('Cả bài');
   expect(errors).toEqual([]);

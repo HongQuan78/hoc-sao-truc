@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { useSettingsStore } from '../stores/settings-store';
 import { PAINT_HINT_KEY, readPaintHint, writePaintHint } from './paint-hint';
-import { applyLargeText, applyTheme, resolveTheme, useDocumentSync } from './theme';
+import { THEME_COLOR, applyLargeText, applyTheme, resolveTheme, useDocumentSync } from './theme';
 
 type Listener = () => void;
 
@@ -30,6 +30,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.text;
+  document.head.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
   localStorage.clear();
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
 });
@@ -57,6 +58,26 @@ describe('theme', () => {
     expect(document.documentElement.dataset.theme).toBe('dark');
     cleanup();
     expect(os.listenerCount()).toBe(0);
+  });
+
+  it('points both media-keyed theme-color metas at the resolved surface, live on the system setting', () => {
+    document.head.insertAdjacentHTML(
+      'beforeend',
+      '<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">' +
+        '<meta name="theme-color" content="#0E1014" media="(prefers-color-scheme: dark)">',
+    );
+    const contents = () =>
+      [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.getAttribute('content'));
+    mockMatchMedia(false);
+    applyTheme('dark')();
+    expect(contents()).toEqual([THEME_COLOR.dark, THEME_COLOR.dark]);
+    expect(THEME_COLOR.dark).toBe('#0E1014');
+    const os = mockMatchMedia(false);
+    const cleanup = applyTheme('system');
+    expect(contents()).toEqual(['#FFFFFF', '#FFFFFF']);
+    os.setDark(true);
+    expect(contents()).toEqual(['#0E1014', '#0E1014']);
+    cleanup();
   });
 
   it('an explicit setting ignores the OS', () => {
