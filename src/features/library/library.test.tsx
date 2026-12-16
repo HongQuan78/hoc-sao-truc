@@ -374,12 +374,12 @@ describe('Hidden and retired starter songs (storage v2)', () => {
     expect(await useStorageStore.getState().db!.Score.get('starter:trong-com')).toBeTruthy();
   });
 
-  it('saveTempo stores the clamped value and keeps the hidden flag', async () => {
+  it('saveTempo stores the clamped ratio (no grid: the transport snaps to BPM) and keeps the hidden flag', async () => {
     const { saveTempo, setHidden } = useLibraryStore.getState();
     const db = useStorageStore.getState().db!;
     await setHidden('starter:trong-com', true);
     await saveTempo('starter:trong-com', 72);
-    expect(useLibraryStore.getState().prefs['starter:trong-com']).toEqual({ scoreId: 'starter:trong-com', tempoPct: 70, hidden: true });
+    expect(useLibraryStore.getState().prefs['starter:trong-com']).toEqual({ scoreId: 'starter:trong-com', tempoPct: 72, hidden: true });
     await saveTempo('starter:trong-com', 500);
     expect(await db.SongPref.get('starter:trong-com')).toEqual({ scoreId: 'starter:trong-com', tempoPct: 150, hidden: true });
     await saveTempo('starter:trong-com', Number.NaN);

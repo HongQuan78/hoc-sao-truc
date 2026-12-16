@@ -196,20 +196,20 @@ describe('Wait session (AD-14)', () => {
     const h = make();
     await h.transport.load('s');
     h.transport.setMode('wait');
-    h.transport.setTempo(70);
+    h.transport.setTempo(75);
     const writes = vi.fn();
     const off = usePracticeStore.subscribe(writes);
     h.practice.play();
     await flush();
     expect(h.snapshot).toHaveBeenCalledOnce();
-    expect(pStore().snapshot).toMatchObject({ tempoPct: 70, transpose: 0, scoring: { rightNoteCents: 50, heldMinMs: 300 } });
+    expect(pStore().snapshot).toMatchObject({ tempoPct: 75, transpose: 0, scoring: { rightNoteCents: 50, heldMinMs: 300 } });
     writes.mockClear();
     h.hold(79, 320); // ~30 frames
     expect(writes.mock.calls.length).toBeLessThanOrEqual(4);
     off();
   });
 
-  it('chip: two misses in a bar of four shows "Thử chậm hơn?"; tapping it slows by 20 points and dismisses it', async () => {
+  it('chip: two misses in a bar of four shows "Thử chậm hơn?"; tapping it slows by 20 points (snapped to 5 BPM) and dismisses it', async () => {
     const h = make();
     await listening(h);
     h.rest(170);
@@ -219,7 +219,7 @@ describe('Wait session (AD-14)', () => {
     h.hold(82, 320); // wrong on 0:1
     expect(pStore().chips).toEqual([{ bar: '0:0', measureIndex: 0, measureLabel: '1' }]);
     h.practice.slowerFromChip('0:0');
-    expect(tStore().tempoPct).toBe(80);
+    expect(tStore().tempoPct).toBeCloseTo((95 * 100) / 120, 9); // 80% of ♩ 120 = ♩ 96 → ♩ 95
     expect(pStore().chips).toEqual([]);
     useTransportStore.setState({ tempoPct: 30 });
     h.play(81);
@@ -228,14 +228,14 @@ describe('Wait session (AD-14)', () => {
     expect(pStore().chips).toEqual([]);
   });
 
-  it('chip outside Chờ (a sheet red-sea chip in Theo nhịp): slows by 20 points and leaves the practice store alone', async () => {
+  it('chip outside Chờ (a sheet red-sea chip in Theo nhịp): slows by 20 points (snapped to 5 BPM) and leaves the practice store alone', async () => {
     const h = make();
     await h.transport.load('s');
     h.transport.setMode('tempo');
     const writes = vi.fn();
     const off = usePracticeStore.subscribe(writes);
     h.practice.slowerFromChip('0:0');
-    expect(tStore().tempoPct).toBe(80);
+    expect(tStore().tempoPct).toBeCloseTo((95 * 100) / 120, 9); // 80% of ♩ 120 = ♩ 96 → ♩ 95
     expect(writes).not.toHaveBeenCalled();
     off();
   });
@@ -420,12 +420,12 @@ describe('Results (CAP-10)', () => {
   it('"Luyện lại ô nhịp": loop on that bar, cursor on its first note, sheet closed, still in Chờ at the same tempo', async () => {
     const h = make();
     await listening(h);
-    h.transport.setTempo(70);
+    h.transport.setTempo(75);
     for (const m of MIDIS) h.play(m);
     expect(pStore().sheetOpen).toBe(true);
     h.practice.drillBar({ measureIndex: 1, passIndex: 0, firstNoteKey: '1:0:0' });
     expect(pStore().sheetOpen).toBe(false);
-    expect(tStore()).toMatchObject({ mode: 'wait', loop: { startMeasure: 1, endMeasure: 1 }, currentNoteKey: '1:0:0', tempoPct: 70, playing: false });
+    expect(tStore()).toMatchObject({ mode: 'wait', loop: { startMeasure: 1, endMeasure: 1 }, currentNoteKey: '1:0:0', tempoPct: 75, playing: false });
     expect(Object.keys(pStore().results)).toHaveLength(8); // the colouring stays
   });
 

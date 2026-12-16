@@ -25,7 +25,7 @@ import { createWaitSession, type TransportStoreLike, type WaitSessionDeps } from
 /** The part of the audio engine practice needs (the engine itself, or the e2e fake). */
 export type PracticeMic = Pick<AudioEngine, 'start' | 'resume' | 'state' | 'lastError' | 'subscribeState' | 'pitch' | 'config'>;
 
-/** "Thử chậm hơn?" lowers the tempo by this many points (clamped to 25% by the transport). */
+/** "Thử chậm hơn?" lowers the tempo ratio by this many points; the transport snaps it to the 5 BPM grid and the range. */
 export const CHIP_TEMPO_STEP = 20;
 
 /** The once-per-device headphone hint flag (`Settings.device.headphoneHintSeen`). */

@@ -232,9 +232,9 @@ describe('Song in Theo nhịp (CAP-9)', () => {
     const clock = { now: 1 };
     const timing = h.engine.timing;
     h.engine.timing = () => ({ now: clock.now, inputLatencyS: 0, outputLatencyS: 0, baseLatencyS: 0 });
-    act(() => transport.setTempo(50));
+    act(() => transport.setTempo(50)); // ♩ 48 → ♩ 50
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame'] });
-    /** Plays the song 75 ms late (the snapshot's mic offset is 0) until Results open; at 50% every eighth still holds long enough. */
+    /** Plays the song 75 ms late (the snapshot's mic offset is 0) until Results open; at ♩ 50 every eighth still holds long enough. */
     const lateRun = () => {
       for (let i = 0; i < 12_000 && !usePracticeStore.getState().sheetOpen; i++) {
         clock.now += 0.01;

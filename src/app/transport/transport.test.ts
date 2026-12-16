@@ -3,6 +3,7 @@ import type { Voices } from '../../adapters/audio/voices';
 import { appError, type AppError } from '../../core/errors';
 import { measureTimeline, parseScore, tempoMap, toExpectedNotes } from '../../core/musicxml';
 import { err, ok, type Result } from '../../core/result';
+import { tempoBpm } from '../../core/timing';
 import { FIXTURES, GOLDEN, xmlToNode } from '../../test-fixtures/musicxml/golden';
 import type { EngineState } from '../audio-engine';
 import { sampleFileOf, sampleUrls, SAMPLE_MIDIS } from './samples';
@@ -32,6 +33,9 @@ function songOf(xml: string): LoadedSong {
   if (!tempos.ok) throw new Error('fixture');
   return { tempos: tempos.value, notes: toExpectedNotes('s', 0, parsed.value.notes), bars: bars.value };
 }
+
+/** The played BPM of the 120 bpm FOUR_BARS song (float noise rounded away). */
+const bpmOf = (h: { store: () => { tempoPct: number } }) => Math.round(tempoBpm(120, h.store().tempoPct) * 1e6) / 1e6;
 
 // ---- harness ----------------------------------------------------------------
 
@@ -160,9 +164,11 @@ afterEach(() => {
 // ---- tests ------------------------------------------------------------------
 
 describe('transport clock (AD-7)', () => {
-  const PCTS = Array.from({ length: 26 }, (_, i) => 25 + 5 * i);
+  // Every 5 BPM step of the 120 bpm song, ♩ 30 (25%) to ♩ 180 (150%).
+  const BPMS = Array.from({ length: 31 }, (_, i) => 30 + 5 * i);
 
-  it.each(PCTS)('at %i%% every note starts at startBeat × 60/(bpm × pct) after the anchor, same midi, within one tick', async (pct) => {
+  it.each(BPMS)('at ♩ %i every note starts at startBeat × 60/(bpm × pct) after the anchor, same midi, within one tick', async (bpm) => {
+    const pct = (bpm * 100) / 120;
     const h = make();
     const song = songOf(FOUR_BARS);
     await h.transport.load('s');
@@ -207,28 +213,57 @@ describe('transport clock (AD-7)', () => {
     expect(h.played.map((p) => p.midi)).toEqual(songOf(FOUR_BARS).notes.map((n) => n.midi));
   });
 
-  it('tempo is clamped to 25–150% and nudged in 5% steps; a song with no remembered tempo opens at 100%', async () => {
+  it('tempo snaps to 5 BPM inside 25–150% of the song, nudges 5 BPM and resets to 100%; a song with no remembered tempo opens at 100%', async () => {
     const h = make();
     await h.transport.load('s');
     h.transport.setTempo(10);
-    expect(h.store().tempoPct).toBe(25);
+    expect(bpmOf(h)).toBe(30); // 25% of 120
     h.transport.nudgeTempo(-1);
-    expect(h.store().tempoPct).toBe(25);
+    expect(bpmOf(h)).toBe(30);
     h.transport.setTempo(148);
-    expect(h.store().tempoPct).toBe(150);
+    expect(bpmOf(h)).toBe(180); // 150% of 120
+    h.transport.nudgeTempo(1);
+    expect(bpmOf(h)).toBe(180);
     h.transport.nudgeTempo(-1);
-    expect(h.store().tempoPct).toBe(145);
+    expect(bpmOf(h)).toBe(175);
+    h.transport.setTempo(83); // ♩ 99.6 → ♩ 100
+    expect(bpmOf(h)).toBe(100);
+    h.transport.resetTempo();
+    expect(h.store().tempoPct).toBe(100);
+    h.transport.nudgeTempo(1);
+    expect(bpmOf(h)).toBe(125);
     await h.transport.load('s');
     expect(h.store().tempoPct).toBe(100);
   });
 
-  it('a remembered tempo is applied on load (clamped); none or an invalid one gives 100%', async () => {
+  it('a song off the 5 BPM grid steps to the next multiple of 5 and resets to its own tempo (♩ 96)', async () => {
+    const s96 = songOf(FOUR_BARS.replace('tempo="120"', 'tempo="96"'));
+    const h = make({ song: s96 });
+    await h.transport.load('s');
+    const at = () => Math.round(tempoBpm(96, h.store().tempoPct) * 1e6) / 1e6;
+    h.transport.nudgeTempo(1);
+    expect(at()).toBe(100);
+    h.transport.resetTempo();
+    expect(at()).toBe(96);
+    h.transport.nudgeTempo(-1);
+    expect(at()).toBe(95);
+    h.transport.setTempo(1);
+    expect(at()).toBe(25);
+    h.transport.setTempo(1000);
+    expect(at()).toBe(140);
+    h.transport.setTempo(80); // the chip: ♩ 76.8 → ♩ 75
+    expect(at()).toBe(75);
+  });
+
+  it('a remembered tempo is applied on load (snapped to 5 BPM); none or an invalid one gives 100%', async () => {
     const base = songOf(FOUR_BARS);
-    const h = make({ songs: { slow: { ...base, tempoPct: 70 }, odd: { ...base, tempoPct: 72 }, wild: { ...base, tempoPct: 900 }, bad: { ...base, tempoPct: Number.NaN }, plain: base } });
+    const h = make({ songs: { even: { ...base, tempoPct: 75 }, slow: { ...base, tempoPct: 70 }, odd: { ...base, tempoPct: 72 }, wild: { ...base, tempoPct: 900 }, bad: { ...base, tempoPct: Number.NaN }, plain: base } });
+    await h.transport.load('even');
+    expect(h.store().tempoPct).toBe(75); // ♩ 90 is on the grid: unchanged
     await h.transport.load('slow');
-    expect(h.store().tempoPct).toBe(70);
+    expect(bpmOf(h)).toBe(85); // a legacy 70%: ♩ 84 → ♩ 85
     await h.transport.load('odd');
-    expect(h.store().tempoPct).toBe(70);
+    expect(bpmOf(h)).toBe(85);
     await h.transport.load('wild');
     expect(h.store().tempoPct).toBe(150);
     await h.transport.load('bad');
@@ -237,12 +272,12 @@ describe('transport clock (AD-7)', () => {
     expect(h.store().tempoPct).toBe(100);
   });
 
-  it('plays a song with a remembered 70% at 70%: notes start at startBeat × 60/(bpm × 0.7)', async () => {
+  it('plays a song with a remembered 75% at 75%: notes start at startBeat × 60/(bpm × 0.75)', async () => {
     const song = songOf(FOUR_BARS);
-    const h = make({ song: { ...song, tempoPct: 70 } });
+    const h = make({ song: { ...song, tempoPct: 75 } });
     const t0 = await started(h);
     h.advance(1);
-    const spb = 60 / (song.tempos[0]!.bpm * 0.7);
+    const spb = 60 / (song.tempos[0]!.bpm * 0.75);
     expect(h.played[1]?.t).toBeCloseTo(t0 + song.notes[1]!.startBeat * spb, 6);
   });
 
@@ -251,7 +286,7 @@ describe('transport clock (AD-7)', () => {
     const h = make({ saveTempo });
     await h.transport.load('s');
     for (let i = 0; i < 6; i++) h.transport.nudgeTempo(-1);
-    h.transport.setTempo(10); // clamped to 25 before it is saved
+    h.transport.setTempo(10); // clamped to 25% (♩ 30) before it is saved
     h.transport.setTempo(75);
     expect(saveTempo).not.toHaveBeenCalled();
     expect(h.timeouts()).toEqual([expect.objectContaining({ ms: TEMPO_SAVE_DELAY_MS })]);
@@ -268,17 +303,17 @@ describe('transport clock (AD-7)', () => {
     const saveTempo = vi.fn();
     const h = make({ saveTempo });
     await h.transport.load('a');
-    h.transport.setTempo(80);
+    h.transport.setTempo(75);
     await h.transport.load('b');
-    expect(saveTempo).toHaveBeenLastCalledWith('a', 80);
+    expect(saveTempo).toHaveBeenLastCalledWith('a', 75);
     expect(h.timeouts()).toEqual([]);
-    h.transport.setTempo(60);
+    h.transport.setTempo(50);
     h.transport.unload();
-    expect(saveTempo).toHaveBeenLastCalledWith('b', 60);
+    expect(saveTempo).toHaveBeenLastCalledWith('b', 50);
     await h.transport.load('c');
-    h.transport.setTempo(90);
+    h.transport.setTempo(125);
     h.transport.flushTempo();
-    expect(saveTempo).toHaveBeenLastCalledWith('c', 90);
+    expect(saveTempo).toHaveBeenLastCalledWith('c', 125);
     expect(saveTempo).toHaveBeenCalledTimes(3);
     h.runTimeouts();
     h.transport.unload();
@@ -287,11 +322,11 @@ describe('transport clock (AD-7)', () => {
 
   it('loading a song (its remembered tempo) and changes before it is ready are not saved', async () => {
     const saveTempo = vi.fn();
-    const h = make({ saveTempo, song: { ...songOf(FOUR_BARS), tempoPct: 70 } });
+    const h = make({ saveTempo, song: { ...songOf(FOUR_BARS), tempoPct: 75 } });
     const loading = h.transport.load('s');
     h.transport.setTempo(50);
     await loading;
-    expect(h.store().tempoPct).toBe(70);
+    expect(h.store().tempoPct).toBe(75);
     h.runTimeouts();
     h.transport.unload();
     expect(saveTempo).not.toHaveBeenCalled();
@@ -771,8 +806,8 @@ describe('transport wait mode (story 8)', () => {
     await h.transport.load('s');
     h.transport.setMode('wait');
     h.transport.play();
-    h.transport.setTempo(80);
-    expect(h.store()).toMatchObject({ tempoPct: 80, playing: true });
+    h.transport.setTempo(75);
+    expect(h.store()).toMatchObject({ tempoPct: 75, playing: true });
     expect(h.timers()).toBe(0);
   });
 });
@@ -1081,7 +1116,7 @@ describe('transport read-only state for the Song readout (story 29)', () => {
     h.transport.toggleMetronome();
     h.transport.play();
     await flush();
-    expect(h.store()).toMatchObject({ countingIn: true, countInBeats: 4, countInBeat: 1, countInBpm: 108 }); // 90% of 120
+    expect(h.store()).toMatchObject({ countingIn: true, countInBeats: 4, countInBeat: 1, countInBpm: 110 }); // 90% of 120 = ♩ 108 → ♩ 110
     const seen: number[] = [];
     for (let i = 0; i < 120 && h.store().countingIn; i++) {
       h.advance(TICK_MS / 1000);

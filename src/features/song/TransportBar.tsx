@@ -1,8 +1,8 @@
 /**
  * The Song dock (DESIGN.md → Transport dock; EXPERIENCE.md → Transport dock,
  * Tempo stepper, Mode switch): one floating dark `role="toolbar"` with
- * arrow-key navigation. Left to right: Về đầu bài | play | tempo −, "100%"
- * over "♩ 96", + | Nghe · Chờ · Theo nhịp | the loop toggle, the metronome,
+ * arrow-key navigation. Left to right: Về đầu bài | play | tempo −, "♩ 96"
+ * over the "Gốc ♩ 96" reset, + | Nghe · Chờ · Theo nhịp | the loop toggle, the metronome,
  * "Tiếng sáo" (Theo nhịp only) and, while the mic is live in Chờ or Theo
  * nhịp, the mic chip with its level meter. Every icon has an accessible name
  * and a tooltip with its shortcut. While the song loads every control is
@@ -17,7 +17,7 @@ import { ErrorNotice } from '../../app/error-boundary';
 import { useT, type TFunction } from '../../app/i18n';
 import { waitPractice } from '../../app/practice';
 import { transport, useTransportStore, type TransportMode, type TransportState } from '../../app/transport';
-import { TEMPO_MAX_PCT, TEMPO_MIN_PCT } from '../../core/timing';
+import { TEMPO_DEFAULT_PCT, tempoBpm, tempoRangePct } from '../../core/timing';
 import { Button, CloseIcon, Dialog, LevelMeter, LoopIcon, MetronomeIcon, MicIcon, MoreIcon, PauseIcon, PlayIcon, StopIcon, Toolbar } from '../../ui';
 import { useLevelMeter, useMicLive } from './use-live-mic';
 
@@ -26,6 +26,10 @@ const PLUS = '+';
 const PHONE_QUERY = '(max-width: 767.98px)';
 const REPEAT_DELAY_MS = 400;
 const REPEAT_EVERY_MS = 120;
+/** The song's base tempo when the dock has none yet (the parser's default for a file without a tempo mark). */
+const FALLBACK_BPM = 100;
+/** Float noise allowed when comparing a tempo ratio with its bounds. */
+const PCT_EPS = 1e-6;
 
 /** The keys named in the dock tooltips (EXPERIENCE.md → Interaction Primitives). */
 const KEYS = { play: 'Space', stop: 'Esc', slower: '[', faster: ']', loop: 'L', metronome: 'M', listen: '1', wait: '2', tempo: '3' } as const;
@@ -264,6 +268,11 @@ export function TransportBar({ bpm }: { bpm?: number }) {
   const togglePlay = () => (s.mode === 'listen' ? transport.togglePlay() : waitPractice.togglePlay());
   const slower = t('song.transport.slower');
   const faster = t('song.transport.faster');
+  // Tempo is learner-facing in BPM only: the ratio stays internal (story 36).
+  const base = bpm ?? FALLBACK_BPM;
+  const range = tempoRangePct(base);
+  const baseBpm = Math.round(base);
+  const atBase = Math.abs(s.tempoPct - TEMPO_DEFAULT_PCT) < PCT_EPS;
 
   return (
     <>
@@ -284,14 +293,28 @@ export function TransportBar({ bpm }: { bpm?: number }) {
         </button>
         <Sep />
         <div className="dock__tempo" role="group" aria-label={t('song.transport.tempo')}>
-          <StepButton label={slower} tooltip={tip(t, slower, KEYS.slower)} glyph={MINUS} direction={-1} disabled={disabled || s.tempoPct <= TEMPO_MIN_PCT} describedBy={describedBy} />
+          <StepButton label={slower} tooltip={tip(t, slower, KEYS.slower)} glyph={MINUS} direction={-1} disabled={disabled || s.tempoPct <= range.minPct + PCT_EPS} describedBy={describedBy} />
           <span className="dock__tempo-value">
             <output className="dock__pct" aria-live="polite" data-testid="transport-tempo">
-              {t('song.transport.tempoValue', { pct: s.tempoPct })}
+              {t('song.transport.tempoValue', { bpm: Math.round(tempoBpm(base, s.tempoPct)) })}
             </output>
-            {bpm !== undefined && <span className="dock__bpm">{t('library.tempo', { bpm: Math.round((bpm * s.tempoPct) / 100) })}</span>}
+            <button
+              type="button"
+              className="dock__original"
+              aria-label={t('song.transport.originalAria', { bpm: baseBpm })}
+              aria-describedby={describedBy}
+              // aria-disabled (not disabled) at the base: it keeps focus and its place in the toolbar's roving order.
+              aria-disabled={atBase || undefined}
+              disabled={disabled}
+              onClick={() => {
+                if (!atBase) transport.resetTempo();
+              }}
+              data-testid="transport-tempo-original"
+            >
+              {t('song.transport.original', { bpm: baseBpm })}
+            </button>
           </span>
-          <StepButton label={faster} tooltip={tip(t, faster, KEYS.faster)} glyph={PLUS} direction={1} disabled={disabled || s.tempoPct >= TEMPO_MAX_PCT} describedBy={describedBy} />
+          <StepButton label={faster} tooltip={tip(t, faster, KEYS.faster)} glyph={PLUS} direction={1} disabled={disabled || s.tempoPct >= range.maxPct - PCT_EPS} describedBy={describedBy} />
         </div>
         <Sep />
         <ModeSwitch t={t} mode={s.mode} {...common} />

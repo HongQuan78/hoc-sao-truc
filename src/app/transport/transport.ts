@@ -25,6 +25,8 @@ import {
   barLengthOf,
   beatToTime,
   clampTempo,
+  nudgeTempoPct,
+  snapTempoPct,
   countInClicks,
   loopRange,
   lowerBound,
@@ -39,7 +41,6 @@ import {
   spanSeconds,
   tempoAt,
   TEMPO_DEFAULT_PCT,
-  TEMPO_STEP_PCT,
   timeToBeat,
   wrapAnchor,
   type Anchor,
@@ -125,9 +126,15 @@ export type Transport = {
   seek(key: NoteKey): void;
   /** One note back or forward while stopped. */
   step(direction: -1 | 1): void;
-  /** Remembered per song: the change is saved once a burst of changes settles (see `TransportDeps.saveTempo`). */
+  /**
+   * A tempo ratio of the song's base (first tempo mark), snapped to the 5 BPM grid (`snapTempoPct`).
+   * Remembered per song: the change is saved once a burst of changes settles (see `TransportDeps.saveTempo`).
+   */
   setTempo(pct: number): void;
+  /** −/+ one 5 BPM step (`nudgeTempoPct`). */
   nudgeTempo(direction: -1 | 1): void;
+  /** Back to the song's own tempo (100 %). */
+  resetTempo(): void;
   setLoop(loop: BarLoop | null): void;
   /** `L`: a loop on the current bar, or clear the loop. */
   toggleBarLoop(): void;
@@ -551,8 +558,11 @@ export function createTransport(deps: TransportDeps): Transport {
     moveTo(next);
   }
 
+  /** The loaded song's base BPM (its first tempo mark); NaN with no song, so the tempo helpers only clamp. */
+  const baseBpm = (): number => song?.tempos[0]?.bpm ?? Number.NaN;
+
   function setTempo(pct: number): void {
-    const tempoPct = clampTempo(pct);
+    const tempoPct = snapTempoPct(baseBpm(), pct);
     if (tempoPct === get().tempoPct) return;
     set({ tempoPct });
     queueTempo(tempoPct);
@@ -674,8 +684,8 @@ export function createTransport(deps: TransportDeps): Transport {
     const clicks = songClicks(r.value.bars).map((c) => ({ startBeat: c.beat, accent: c.accent }));
     song = { ...r.value, notes, endBeat: songEndBeat(r.value.bars, notes), clicks };
     atEnd = false;
-    // The remembered tempo: clamped, and 100 % when the song never had one (or it is invalid).
-    const tempoPct = r.value.tempoPct === undefined ? TEMPO_DEFAULT_PCT : clampTempo(r.value.tempoPct);
+    // The remembered tempo: snapped to the 5 BPM grid, and 100 % when the song never had one (or it is invalid).
+    const tempoPct = r.value.tempoPct === undefined ? TEMPO_DEFAULT_PCT : snapTempoPct(baseBpm(), clampTempo(r.value.tempoPct));
     set({ songStatus: 'ready', bars: r.value.bars, positionBeat: 0, currentNoteKey: noteFrom(0)?.noteKey ?? null, tempoPct });
   }
 
@@ -714,7 +724,8 @@ export function createTransport(deps: TransportDeps): Transport {
     seek,
     step,
     setTempo,
-    nudgeTempo: (direction) => setTempo(get().tempoPct + direction * TEMPO_STEP_PCT),
+    nudgeTempo: (direction) => setTempo(nudgeTempoPct(baseBpm(), get().tempoPct, direction)),
+    resetTempo: () => setTempo(TEMPO_DEFAULT_PCT),
     setLoop,
     toggleBarLoop,
     cycleLoop,

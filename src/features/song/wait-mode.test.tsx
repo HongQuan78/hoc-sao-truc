@@ -245,14 +245,14 @@ describe('Song in Chờ (CAP-8)', () => {
     expect(live.textContent).toBe('Quãng tám');
   });
 
-  it('"Thử chậm hơn?" sits on its bar; tapping it sets tempo −20 and dismisses it (no seek)', async () => {
+  it('"Thử chậm hơn?" sits on its bar; tapping it sets tempo −20 points (snapped to 5 BPM) and dismisses it (no seek)', async () => {
     await openSong();
     act(() => usePracticeStore.setState({ chips: [{ bar: '0:0', measureIndex: 0, measureLabel: '1' }] }));
-    const chip = await screen.findByRole('button', { name: 'Ô nhịp 1 sai nhiều. Thử chậm hơn: giảm nhịp độ 20%' });
+    const chip = await screen.findByRole('button', { name: 'Ô nhịp 1 sai nhiều. Thử chậm hơn: giảm nhịp độ' });
     expect(chip.textContent).toBe('Thử chậm hơn?');
     const seek = vi.spyOn(transport, 'seek');
     fireEvent.click(chip);
-    expect(useTransportStore.getState().tempoPct).toBe(80);
+    expect(useTransportStore.getState().tempoPct).toBeCloseTo((75 * 100) / 96, 9); // 80% of ♩ 96 = ♩ 76.8 → ♩ 75
     expect(seek).not.toHaveBeenCalled();
   });
 
@@ -273,10 +273,10 @@ describe('Song in Chờ (CAP-8)', () => {
     await openSong();
     const wrong = (noteKey: string) => ({ sessionId: 's', noteKey, measureIndex: 0, expectedMidi: 74, measuredMidi: 76, centsFromTarget: null, state: 'wrong' as const, onsetMs: 0 });
     act(() => usePracticeStore.setState({ runId: 'r1', noteKeys: ['0:0:0', '0:1:0'], results: { '0:0:0': wrong('0:0:0'), '0:1:0': wrong('0:1:0') } }));
-    const chip = await screen.findByRole('button', { name: 'Ô nhịp 1 sai nhiều. Thử chậm hơn: giảm nhịp độ 20%' });
+    const chip = await screen.findByRole('button', { name: 'Ô nhịp 1 sai nhiều. Thử chậm hơn: giảm nhịp độ' });
     expect(screen.getByTestId('sheet-badges').querySelectorAll('.sheet-mark')).toHaveLength(0);
     fireEvent.click(chip);
-    expect(useTransportStore.getState().tempoPct).toBe(80);
+    expect(useTransportStore.getState().tempoPct).toBeCloseTo((75 * 100) / 96, 9); // 80% of ♩ 96 = ♩ 76.8 → ♩ 75
     expect(screen.queryByTestId('sheet-chip')).toBeNull();
     expect(screen.getByTestId('sheet-badges').querySelectorAll('.sheet-mark--wrong')).toHaveLength(2);
     act(() => usePracticeStore.setState({ noteKeys: ['0:0:0', '0:1:0', '0:2:0'], results: { ...usePracticeStore.getState().results, '0:2:0': wrong('0:2:0') } }));

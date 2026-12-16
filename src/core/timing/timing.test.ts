@@ -19,7 +19,12 @@ import {
   songClicks,
   songEndBeat,
   spanSeconds,
+  nudgeTempoPct,
+  snapTempoPct,
   tempoAt,
+  tempoBpm,
+  tempoRangePct,
+  TEMPO_STEP_BPM,
   TEMPO_MAX_PCT,
   TEMPO_MIN_PCT,
   timeToBeat,
@@ -37,12 +42,79 @@ describe('core/timing tempo and anchors (AD-7)', () => {
     expect(secondsPerBeat(100, 25)).toBeCloseTo(2.4, 12);
   });
 
-  it('clamps tempo to 25–150% on the 5% grid', () => {
+  it('clamps tempo to 25–150% without a grid', () => {
     expect(clampTempo(0)).toBe(TEMPO_MIN_PCT);
     expect(clampTempo(500)).toBe(TEMPO_MAX_PCT);
-    expect(clampTempo(72)).toBe(70);
-    expect(clampTempo(73)).toBe(75);
+    expect(clampTempo(72)).toBe(72);
     expect(clampTempo(Number.NaN)).toBe(100);
+  });
+
+  describe('tempo in BPM (story 36)', () => {
+    const bpmOf = (base: number, pct: number) => Math.round(tempoBpm(base, pct) * 1e6) / 1e6;
+
+    it('default: the base passes through at 100%, even off the 5 BPM grid', () => {
+      expect(TEMPO_STEP_BPM).toBe(5);
+      expect(snapTempoPct(96, 100)).toBe(100);
+      expect(tempoBpm(96, 100)).toBe(96);
+    });
+
+    it('steps to the next multiple of 5 BPM (96 → 100 / 95)', () => {
+      expect(bpmOf(96, nudgeTempoPct(96, 100, 1))).toBe(100);
+      expect(bpmOf(96, nudgeTempoPct(96, 100, -1))).toBe(95);
+      const at95 = nudgeTempoPct(96, 100, -1);
+      expect(bpmOf(96, nudgeTempoPct(96, at95, -1))).toBe(90);
+      expect(bpmOf(96, nudgeTempoPct(96, at95, 1))).toBe(100);
+    });
+
+    it('range: ♩ 25 – ♩ 140 on base 96, and stays at the bounds', () => {
+      const r = tempoRangePct(96);
+      expect(bpmOf(96, r.minPct)).toBe(25);
+      expect(bpmOf(96, r.maxPct)).toBe(140);
+      expect(nudgeTempoPct(96, r.minPct, -1)).toBe(r.minPct);
+      expect(nudgeTempoPct(96, r.maxPct, 1)).toBe(r.maxPct);
+      expect(bpmOf(96, snapTempoPct(96, 10))).toBe(25);
+      expect(bpmOf(96, snapTempoPct(96, 900))).toBe(140);
+      let pct = 100;
+      for (let i = 0; i < 40; i++) pct = nudgeTempoPct(96, pct, -1);
+      expect(pct).toBe(r.minPct);
+    });
+
+    it('chip: 80% of base 96 is ♩ 76.8 → ♩ 75', () => {
+      expect(bpmOf(96, snapTempoPct(96, 80))).toBe(75);
+    });
+
+    it('legacy 5%-grid prefs snap to BPM (70% of 96 → ♩ 65); invalid → 100%', () => {
+      expect(bpmOf(96, snapTempoPct(96, 70))).toBe(65);
+      expect(snapTempoPct(96, Number.NaN)).toBe(100);
+    });
+
+    it('no tempo mark: base 100 steps 105 / 95', () => {
+      expect(nudgeTempoPct(100, 100, 1)).toBeCloseTo(105, 9);
+      expect(nudgeTempoPct(100, 100, -1)).toBeCloseTo(95, 9);
+      expect(tempoRangePct(100)).toEqual({ minPct: 25, maxPct: 150 });
+    });
+
+    it('tiny base 12: steps among 5 / 10 / 15 plus 12', () => {
+      expect(bpmOf(12, nudgeTempoPct(12, 100, 1))).toBe(15);
+      expect(bpmOf(12, nudgeTempoPct(12, 100, -1))).toBe(10);
+      const r = tempoRangePct(12);
+      expect(bpmOf(12, r.minPct)).toBe(5);
+      expect(bpmOf(12, r.maxPct)).toBe(15);
+      expect(bpmOf(12, snapTempoPct(12, 30))).toBe(5);
+    });
+
+    it('when no multiple of 5 fits, only the base is allowed', () => {
+      // base 3: 25–150% is 0.75–4.5 BPM.
+      expect(tempoRangePct(3)).toEqual({ minPct: 100, maxPct: 100 });
+      expect(snapTempoPct(3, 50)).toBe(100);
+      expect(nudgeTempoPct(3, 100, 1)).toBe(100);
+      expect(nudgeTempoPct(3, 100, -1)).toBe(100);
+    });
+
+    it('without a valid base it only clamps the ratio', () => {
+      expect(snapTempoPct(0, 72)).toBe(72);
+      expect(nudgeTempoPct(Number.NaN, 100, 1)).toBe(105);
+    });
   });
 
   it.each([25, 50, 75, 100, 125, 150])('beat ↔ time round-trips at %i%%', (pct) => {

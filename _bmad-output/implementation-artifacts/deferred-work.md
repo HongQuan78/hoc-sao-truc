@@ -138,3 +138,7 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/35-dark-theme-for-direction-c-and-redesign-sign-off.md`
   summary: The A/B loop-flag letters (`.sheet__handle`, white 10.5px/700 on `primary` #0F9D6B) are text at about 3.5:1, below AA 4.5:1, in both themes; the contrast gate only lists `on-primary` on `primary` as a 3:1 icon pair.
   evidence: Story 35 edge-case review (base.css `.sheet__handle` color on-primary, flag fill primary; DESIGN.md loop-region "white 10.5px/700 letter"). Pre-existing since story 28. Fix options: a `primary-strong` flag fill, or larger letters (≥ 18.66px bold), or treat the letter as non-text with an accessible name on the handle; it needs a design call.
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/36-tempo-in-bpm.md`
+  summary: The Lần luyện history rows show no tempo, though EXPERIENCE.md (Right panel → Lần luyện) asks for "tempo in BPM" on each past session.
+  evidence: Story 36 blind review. Pre-existing: `PracticeHistory.tsx` never rendered tempo; PracticeSession already stores `tempoPct`, so the row can show `♩ round(base × tempoPct / 100)`.

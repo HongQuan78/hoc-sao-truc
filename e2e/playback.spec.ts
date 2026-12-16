@@ -34,9 +34,9 @@ test('playback: play a starter song, the cursor advances, an A–B loop wraps', 
   await expect(cursor).toHaveAttribute('data-key', '0:0:0');
   await expect(cursor).toBeVisible();
 
-  // Faster playback keeps the test short: ] five times → 125%.
+  // Faster playback keeps the test short: ] five times → ♩ 120 (♩ 96 → 100, 105, 110, 115, 120).
   for (let i = 0; i < 5; i++) await page.keyboard.press(']');
-  await expect(page.getByTestId('transport-tempo')).toHaveText('125%');
+  await expect(page.getByTestId('transport-tempo')).toHaveText('♩ 120');
 
   await page.getByTestId('transport-play').click();
   await expect(page.getByRole('button', { name: 'Tạm dừng', exact: true })).toBeVisible({ timeout: 20_000 });

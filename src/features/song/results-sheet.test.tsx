@@ -171,8 +171,8 @@ describe('Results sheet (story 30)', () => {
     expect(card.queryByTestId('results-bar-thumb')).toBeNull();
     expect(card.queryByTestId('results-bar-detail')).toBeNull();
     const tags = within(dlg.getByTestId('results-tags'));
-    expect(tags.queryByText(/^50%/)).toBeNull();
-    expect(tags.queryByText(/^90%/)).toBeNull();
+    expect(tags.queryByText(/^♩/)).toBeNull();
+    expect(tags.queryByText(/%/)).toBeNull();
     expect(dlg.queryByText(/^vào nốt lệch không quá/)).toBeNull();
   });
 
@@ -202,13 +202,14 @@ describe('Results sheet (story 30)', () => {
     expect(within(cards[1]).queryByText('khó nhất')).toBeNull();
   });
 
-  it('Theo nhịp: tags show the tempo and bpm; Đúng nhịp has a value and the on-time window; no Chờ caption', async () => {
+  it('Theo nhịp: tags show the tempo in BPM only (no %); Đúng nhịp has a value and the on-time window; no Chờ caption', async () => {
     await openSong();
     const bpm = useLibraryStore.getState().scores.find((s) => s.id === 'starter:trong-com')!.originalTempoBpm;
     const dlg = showRun([row('0:0:0', 'correct', 74, 74)], { mode: 'tempo', tempoPct: 90 });
     const tags = within(dlg.getByTestId('results-tags'));
     expect(tags.getByText('Theo nhịp')).toBeTruthy();
-    expect(tags.getByText(`90% · ♩ ${Math.round((bpm * 90) / 100)}`)).toBeTruthy();
+    expect(tags.getByText(`♩ ${Math.round((bpm * 90) / 100)}`)).toBeTruthy();
+    expect(dlg.getByTestId('results-tags').textContent).not.toMatch(/%/);
     expect(dlg.getByTestId('results-ontime').textContent).toBe('100%');
     expect(dlg.getByText(`vào nốt lệch không quá ${Math.round(DEFAULT_SCORING_CONFIG.onTimeMs(90))} ms`)).toBeTruthy();
     expect(dlg.queryByText('Chế độ Chờ không chấm nhịp')).toBeNull();

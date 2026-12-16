@@ -26,11 +26,73 @@ export type BarLike = { startBeat: number; lengthBeat: number; beats: number; be
 
 export type Click = { beat: number; accent: boolean };
 
-/** Snaps to the 5% grid inside 25–150%. */
+/** Clamps a tempo ratio to 25–150% (no grid: the BPM grid is `snapTempoPct`'s). Invalid → 100%. */
 export function clampTempo(pct: number): number {
   if (!Number.isFinite(pct)) return TEMPO_DEFAULT_PCT;
-  const snapped = Math.round(pct / TEMPO_STEP_PCT) * TEMPO_STEP_PCT;
-  return Math.min(TEMPO_MAX_PCT, Math.max(TEMPO_MIN_PCT, snapped));
+  return Math.min(TEMPO_MAX_PCT, Math.max(TEMPO_MIN_PCT, pct));
+}
+
+/** The learner steps the tempo in BPM: −/+ and `[` `]` move 5 BPM. */
+export const TEMPO_STEP_BPM = 5;
+
+/** Tolerance for float noise when a ratio maps back to BPM. */
+const BPM_EPS = 1e-6;
+
+const ceilStep = (bpm: number): number => Math.ceil(bpm / TEMPO_STEP_BPM - BPM_EPS) * TEMPO_STEP_BPM;
+const floorStep = (bpm: number): number => Math.floor(bpm / TEMPO_STEP_BPM + BPM_EPS) * TEMPO_STEP_BPM;
+const validBase = (base: number): boolean => Number.isFinite(base) && base > 0;
+
+/** The BPM heard at ratio `pct` of the song's base tempo. */
+export const tempoBpm = (base: number, pct: number): number => (base * pct) / 100;
+
+/** The grid's BPM bounds: 25–150% of `base`, rounded inward to the step; null when no step fits. */
+function bpmBounds(base: number): { min: number; max: number } | null {
+  const min = ceilStep((base * TEMPO_MIN_PCT) / 100);
+  const max = floorStep((base * TEMPO_MAX_PCT) / 100);
+  return min > max ? null : { min, max };
+}
+
+/** The ratio of `bpm` clamped to the grid's bounds (100% when no step fits). */
+function pctOfBpm(base: number, bpm: number): number {
+  const b = bpmBounds(base);
+  if (!b) return TEMPO_DEFAULT_PCT;
+  return (Math.min(b.max, Math.max(b.min, bpm)) * 100) / base;
+}
+
+/** The allowed ratios for a song of `base` BPM: the grid's bounds, always including 100% (the base itself). */
+export function tempoRangePct(base: number): { minPct: number; maxPct: number } {
+  if (!validBase(base)) return { minPct: TEMPO_MIN_PCT, maxPct: TEMPO_MAX_PCT };
+  const b = bpmBounds(base);
+  if (!b) return { minPct: TEMPO_DEFAULT_PCT, maxPct: TEMPO_DEFAULT_PCT };
+  return { minPct: Math.min(TEMPO_DEFAULT_PCT, (b.min * 100) / base), maxPct: Math.max(TEMPO_DEFAULT_PCT, (b.max * 100) / base) };
+}
+
+/**
+ * The ratio whose BPM is the nearest 5 BPM step, inside 25–150% of `base`
+ * rounded inward. Exactly 100% (the base) always passes; invalid → 100%.
+ * Without a valid base it only clamps.
+ */
+export function snapTempoPct(base: number, pct: number): number {
+  if (!Number.isFinite(pct)) return TEMPO_DEFAULT_PCT;
+  if (!validBase(base)) return clampTempo(pct);
+  if (Math.abs(pct - TEMPO_DEFAULT_PCT) < EPS) return TEMPO_DEFAULT_PCT;
+  const bpm = tempoBpm(base, clampTempo(pct));
+  return pctOfBpm(base, Math.round(bpm / TEMPO_STEP_BPM) * TEMPO_STEP_BPM);
+}
+
+/**
+ * One − / + step: the next 5 BPM multiple below (`-1`) or above (`1`) the
+ * current BPM (96 → 95 / 100), inside the range; at a bound it stays.
+ * Without a valid base it steps 5 points of ratio.
+ */
+export function nudgeTempoPct(base: number, pct: number, direction: -1 | 1): number {
+  const from = Number.isFinite(pct) ? pct : TEMPO_DEFAULT_PCT;
+  if (!validBase(base)) return clampTempo(from + direction * TEMPO_STEP_PCT);
+  const b = bpmBounds(base);
+  if (!b) return TEMPO_DEFAULT_PCT;
+  const bpm = tempoBpm(base, from);
+  if (direction > 0 ? bpm >= b.max - BPM_EPS : bpm <= b.min + BPM_EPS) return from;
+  return pctOfBpm(base, direction > 0 ? floorStep(bpm) + TEMPO_STEP_BPM : ceilStep(bpm) - TEMPO_STEP_BPM);
 }
 
 /** Seconds per quarter beat = 60 / (bpm × pct/100). */

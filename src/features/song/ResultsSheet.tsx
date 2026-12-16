@@ -25,6 +25,7 @@ import { latencyCalibration } from '../../app/practice/latency-calibration';
 import { hrefs } from '../../app/router';
 import { useTransportStore } from '../../app/transport';
 import { onTimeTopic } from '../../core/hints';
+import { tempoBpm } from '../../core/timing';
 import type { NoteState } from '../../core/schemas';
 import type { RunMetrics } from '../../core/scoring';
 import { Dialog, FEEDBACK_STYLE, NoteBadge, type FeedbackTone } from '../../ui';
@@ -113,13 +114,8 @@ function ResultsTags({ summary, snapshot, bpm }: { summary: RunSummary; snapshot
     <>
       <ul className="tags" aria-label={t('song.results.tags')} data-testid="results-tags">
         <li className="tag">{t(`song.mode.${summary.mode}`)}</li>
-        {tempoPct !== null && (
-          <li className="tag">
-            {bpm === undefined
-              ? t('song.results.tempoPct', { pct: tempoPct })
-              : t('song.results.tempoTag', { pct: tempoPct, bpm: Math.round((bpm * tempoPct) / 100) })}
-          </li>
-        )}
+        {/* Tempo shows as BPM only (story 36): without the song's base tempo there is no tag. */}
+        {tempoPct !== null && bpm !== undefined && <li className="tag">{t('song.results.tempoTag', { bpm: Math.round(tempoBpm(bpm, tempoPct)) })}</li>}
         <li className="tag" data-testid="results-scope">
           {scopeText(t, summary, bars)}
         </li>
