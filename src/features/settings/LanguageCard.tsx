@@ -3,16 +3,17 @@ import { useT } from '../../app/i18n';
 import { useSettingsStore } from '../../app/stores/settings-store';
 import { useSettingsWriter } from '../../app/stores/use-settings-writer';
 import type { Address } from '../../core/schemas';
-import { ChoiceGroup, SettingsCard } from './SettingsCard';
+import { PersonIcon } from '../../ui';
+import { ChoiceGroup, SettingsRow, SettingsSection } from './SettingsCard';
 
 const ADDRESSES: readonly Address[] = ['ban', 'anh', 'chi', 'bac', 'em'];
 
 /**
- * "Ngôn ngữ & xưng hô": UI language, and the form of address that fills every
- * `{address}` slot. The address group shows only in Vietnamese (in English
+ * "Xưng hô & ngôn ngữ": the form of address that fills every `{address}` slot,
+ * and the UI language. The address row shows only in Vietnamese (in English
  * every form reads "you").
  */
-export function LanguageCard() {
+export function LanguageCard({ id }: { id: string }) {
   const t = useT();
   const language = useSettingsStore((s) => s.settings.language);
   const address = useSettingsStore((s) => s.settings.address);
@@ -32,43 +33,49 @@ export function LanguageCard() {
   };
 
   return (
-    <SettingsCard id="settings-language" title={t('settings.language.title')} error={error}>
-      <ChoiceGroup
-        legend={t('settings.language.language')}
-        value={language}
-        options={[
-          { value: 'vi', label: t('settings.language.vi') },
-          { value: 'en', label: t('settings.language.en') },
-        ]}
-        onPick={(next) => void write(() => ({ language: next }))}
-      />
+    <SettingsSection id={id} testId="settings-language" title={t('settings.section.language')} icon={<PersonIcon />} error={error}>
       {language === 'vi' && (
-        <div className="stack">
-          <span id="settings-address-label" className="type-label">
-            {t('settings.language.address')}
-          </span>
-          <div className="choice-group" role="radiogroup" aria-labelledby="settings-address-label">
-            {ADDRESSES.map((a, i) => (
-              <button
-                key={a}
-                ref={(el) => {
-                  radios.current[i] = el;
-                }}
-                type="button"
-                className="choice"
-                role="radio"
-                aria-checked={address === a}
-                tabIndex={address === a ? 0 : -1}
-                onClick={() => pick(a)}
-                onKeyDown={(e) => onKeyDown(e, i)}
-              >
-                {t(`address.${a}`)}
-              </button>
-            ))}
-          </div>
-          <p className="type-caption muted">{t('settings.language.addressHint')}</p>
-        </div>
+        <SettingsRow
+          label={t('settings.language.address')}
+          help={t('settings.language.addressHint')}
+          control={(ids) => (
+            <div className="settings-seg settings-seg--wide" role="radiogroup" aria-labelledby={ids.labelId} aria-describedby={ids.helpId}>
+              {ADDRESSES.map((a, i) => (
+                <button
+                  key={a}
+                  ref={(el) => {
+                    radios.current[i] = el;
+                  }}
+                  type="button"
+                  className="settings-seg__option"
+                  role="radio"
+                  aria-checked={address === a}
+                  tabIndex={address === a ? 0 : -1}
+                  onClick={() => pick(a)}
+                  onKeyDown={(e) => onKeyDown(e, i)}
+                >
+                  {t(`address.${a}`)}
+                </button>
+              ))}
+            </div>
+          )}
+        />
       )}
-    </SettingsCard>
+      <SettingsRow
+        label={t('settings.language.language')}
+        help={t('settings.language.languageHelp')}
+        control={(ids) => (
+          <ChoiceGroup
+            ids={ids}
+            value={language}
+            options={[
+              { value: 'vi', label: t('settings.language.vi') },
+              { value: 'en', label: t('settings.language.en') },
+            ]}
+            onPick={(next) => void write(() => ({ language: next }))}
+          />
+        )}
+      />
+    </SettingsSection>
   );
 }

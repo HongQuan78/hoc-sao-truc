@@ -35,7 +35,10 @@ beforeEach(async () => {
   await useProfileStore.getState().create({ name: 'Sáo Rê', tong: 'D', holes: 6 });
 });
 
+const originalScrollIntoView = Element.prototype.scrollIntoView;
+
 afterEach(() => {
+  Element.prototype.scrollIntoView = originalScrollIntoView;
   useStorageStore.getState().db?.close();
   useStorageStore.setState({ db: null });
 });
@@ -58,7 +61,9 @@ describe('Settings → "Sáo của bạn" (CAP-13)', () => {
 
   it('adds a flute without switching to it, then switches', async () => {
     render(<SettingsScreen />);
-    fireEvent.change(screen.getByLabelText('Tông của sáo mới'), { target: { value: 'G' } });
+    const tongs = screen.getByRole('group', { name: 'Tông của sáo mới' });
+    fireEvent.click(within(tongs).getByRole('button', { name: 'Sol' }));
+    expect(within(tongs).getByRole('button', { name: 'Sol' }).getAttribute('aria-pressed')).toBe('true');
     await act(async () => fireEvent.click(screen.getByTestId('flute-add')));
     await settle(() => expect(items()).toHaveLength(2));
     const rê = useProfileStore.getState().profiles.find((p) => p.tong === 'D')!;
@@ -111,6 +116,14 @@ describe('Settings → "Sáo của bạn" (CAP-13)', () => {
     const rê = useProfileStore.getState().profiles[0];
     expect(rê.tong).toBe('D');
     expect(useSettingsStore.getState().settings.activeProfileId).toBe(rê.id);
+  });
+
+  it('a failed add shows ErrorNotice on the section', async () => {
+    render(<SettingsScreen />);
+    useStorageStore.getState().db!.close();
+    await act(async () => fireEvent.click(screen.getByTestId('flute-add')));
+    await settle(() => expect(within(screen.getByTestId('flute-profiles')).getByRole('alert').getAttribute('data-code')).toBeTruthy());
+    expect(items()).toHaveLength(1);
   });
 
   it('two quick taps on + move A4 by 1 Hz', async () => {
@@ -357,6 +370,34 @@ describe('Settings → Độ trễ (story 17)', () => {
     la.state.stop = () => {};
   });
 
+  it('Esc mid-run closes the dialog, stops the clicks and writes nothing', async () => {
+    const stop = vi.fn();
+    la.state.stop = stop;
+    try {
+      render(<SettingsScreen />);
+      fireEvent.click(lat().getByRole('button', { name: 'Hiệu chỉnh' }));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await act(async () => fireEvent.click(lat().getByRole('button', { name: 'Bắt đầu' })));
+      const t0 = la.state.clock + 2.4;
+      const pad = lat().getByTestId('settings-latency-pad');
+      for (let k = 0; k < 7; k++) {
+        la.state.clock = t0 + k * 0.6 + 0.09;
+        act(() => fireEvent.pointerDown(pad));
+      }
+      act(() => fireEvent.keyDown(document, { key: 'Escape' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(stop).toHaveBeenCalled();
+      expect(useCalibrationStore.getState().phase).toEqual({ kind: 'idle' });
+      la.state.clock = t0 + 7 * 0.6 + 1;
+      await act(async () => vi.advanceTimersByTime(10_000));
+      vi.useRealTimers();
+      expect(useSettingsStore.getState().settings.device).toMatchObject({ micOffsetMs: null, tapOffsetMs: 0 });
+      expect((await storedSettings())?.device.micOffsetMs ?? null).toBeNull();
+    } finally {
+      la.state.stop = () => {};
+    }
+  });
+
   it('leaving Settings mid-run stops the clicks, releases audio and writes nothing', async () => {
     await useSettingsStore.getState().update({ device: { ...DEFAULT_SETTINGS.device, micOffsetMs: 107, tapOffsetMs: 95 } });
     const stop = vi.fn();
@@ -419,5 +460,238 @@ describe('Settings → Độ trễ (story 17)', () => {
     expect(lat().getByRole('button', { name: 'Bắt đầu' })).toBeTruthy();
     expect(scroll).toHaveBeenCalled();
     expect(useCalibrationStore.getState().openRequested).toBe(false);
+  });
+});
+
+describe('Settings → layout, index and deep links (story 33)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.location.hash = '';
+  });
+
+  it('the index lists every section in order; the first is current', () => {
+    render(<SettingsScreen />);
+    const nav = screen.getByRole('navigation', { name: 'Các mục cài đặt' });
+    const items = within(nav).getAllByRole('button');
+    expect(items.map((b) => b.textContent)).toEqual([
+      'Sáo của bạn',
+      'Tên nốt & thế bấm',
+      'Giao diện',
+      'Xưng hô & ngôn ngữ',
+      'Micro & độ trễ',
+      'Dữ liệu & giới thiệu',
+    ]);
+    expect(items[0].getAttribute('aria-current')).toBe('true');
+    expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeTruthy();
+    expect(screen.getByText('Mọi thay đổi được lưu ngay trên máy của bạn.')).toBeTruthy();
+    for (const name of ['Tên nốt & thế bấm', 'Giao diện', 'Xưng hô & ngôn ngữ', 'Micro & độ trễ', 'Dữ liệu & giới thiệu']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeTruthy();
+    }
+  });
+
+  it('clicking "Dữ liệu & giới thiệu" scrolls to it, focuses its heading, marks it current and keeps the route', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    window.location.hash = '#/settings';
+    render(<SettingsScreen />);
+    const nav = screen.getByRole('navigation', { name: 'Các mục cài đặt' });
+    const item = within(nav).getByRole('button', { name: 'Dữ liệu & giới thiệu' });
+    fireEvent.click(item);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Dữ liệu & giới thiệu' }));
+    expect(scroll.mock.contexts[0]).toBe(screen.getByTestId('settings-data'));
+    expect(item.getAttribute('aria-current')).toBe('true');
+    expect(within(nav).getByRole('button', { name: 'Sáo của bạn' }).hasAttribute('aria-current')).toBe(false);
+    expect(window.location.hash).toBe('#/settings');
+  });
+
+  it('scroll-spy: the last section whose top has passed the top bar is current', () => {
+    let fire: () => void = () => {};
+    class FakeObserver {
+      constructor(cb: () => void) {
+        fire = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    render(<SettingsScreen />);
+    const tops: Record<string, number> = {
+      'flute-profiles': -900,
+      'settings-section-naming': -400,
+      'settings-section-appearance': 80,
+      'settings-section-language': 500,
+      'settings-section-mic': 900,
+      'settings-section-data': 1400,
+    };
+    for (const [id, top] of Object.entries(tops)) {
+      document.getElementById(id)!.getBoundingClientRect = () => ({ top }) as DOMRect;
+    }
+    act(() => fire());
+    const nav = screen.getByRole('navigation', { name: 'Các mục cài đặt' });
+    expect(within(nav).getByRole('button', { name: 'Giao diện' }).getAttribute('aria-current')).toBe('true');
+    expect(within(nav).getByRole('button', { name: 'Sáo của bạn' }).hasAttribute('aria-current')).toBe(false);
+  });
+
+  describe('scroll-spy at the end of the page', () => {
+    let fire: () => void = () => {};
+    const restore: (() => void)[] = [];
+    const stub = (obj: object, key: string, value: number) => {
+      const had = Object.getOwnPropertyDescriptor(obj, key);
+      Object.defineProperty(obj, key, { value, configurable: true });
+      restore.push(() => {
+        if (had) Object.defineProperty(obj, key, had);
+        else delete (obj as Record<string, unknown>)[key];
+      });
+    };
+    beforeEach(() => {
+      class FakeObserver {
+        constructor(cb: () => void) {
+          fire = cb;
+        }
+        observe() {}
+        disconnect() {}
+      }
+      vi.stubGlobal('IntersectionObserver', FakeObserver);
+      Element.prototype.scrollIntoView = vi.fn();
+      stub(window, 'scrollY', 2000);
+      stub(window, 'innerHeight', 900);
+      stub(document.documentElement, 'scrollHeight', 2900);
+    });
+    afterEach(() => {
+      restore.splice(0).forEach((f) => f());
+      vi.useRealTimers();
+    });
+
+    it('with no pick, the last section is current', () => {
+      render(<SettingsScreen />);
+      act(() => fire());
+      const nav = screen.getByRole('navigation', { name: 'Các mục cài đặt' });
+      expect(within(nav).getByRole('button', { name: 'Dữ liệu & giới thiệu' }).getAttribute('aria-current')).toBe('true');
+    });
+
+    it('a picked section in view stays current once its scroll settles', async () => {
+      render(<SettingsScreen />);
+      document.getElementById('settings-section-mic')!.getBoundingClientRect = () => ({ top: 300, bottom: 600 }) as DOMRect;
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const nav = screen.getByRole('navigation', { name: 'Các mục cài đặt' });
+      fireEvent.click(within(nav).getByRole('button', { name: 'Micro & độ trễ' }));
+      await act(async () => vi.advanceTimersByTime(500));
+      act(() => fire());
+      expect(within(nav).getByRole('button', { name: 'Micro & độ trễ' }).getAttribute('aria-current')).toBe('true');
+      expect(within(nav).getByRole('button', { name: 'Dữ liệu & giới thiệu' }).hasAttribute('aria-current')).toBe(false);
+    });
+  });
+
+  it('#/settings?section=flute focuses "Sáo của bạn" and drops the query; an unknown key does nothing', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    window.location.hash = '#/settings?section=flute';
+    const view = render(<SettingsScreen />);
+    expect(document.activeElement?.id).toBe('flute-profiles-title');
+    expect(window.location.hash).toBe('#/settings');
+    view.unmount();
+
+    window.location.hash = '#/settings?section=nope';
+    render(<SettingsScreen />);
+    expect(document.activeElement?.id).not.toBe('flute-profiles-title');
+    expect(window.location.hash).toBe('#/settings?section=nope');
+  });
+
+  it('shows the section skeleton while settings load', async () => {
+    useSettingsStore.setState({ loaded: false });
+    render(<SettingsScreen />);
+    expect(await screen.findByTestId('settings-skeleton')).toBeTruthy();
+    expect(screen.queryByTestId('flute-profiles')).toBeNull();
+  });
+
+  it('"Hiệu chỉnh" opens the "Gõ theo nhịp" dialog; Esc closes it and returns focus', () => {
+    useCalibrationStore.setState({ ...INITIAL_CALIBRATION_STATE });
+    render(<SettingsScreen />);
+    const open = screen.getByRole('button', { name: 'Hiệu chỉnh' });
+    open.focus();
+    fireEvent.click(open);
+    const dialog = screen.getByRole('dialog', { name: 'Gõ theo nhịp' });
+    expect(within(dialog).getByTestId('settings-latency-panel').getAttribute('data-phase')).toBe('idle');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(open);
+  });
+});
+
+describe('Settings → Dữ liệu & giới thiệu (story 33)', () => {
+  const data = () => within(card('settings-data'));
+  const withStorage = (storage: Partial<StorageManager> | undefined, extra: Record<string, unknown> = {}) =>
+    vi.stubGlobal('navigator', { userAgent: 'test-agent', storage, ...extra });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('without navigator.storage: both fallbacks, no request button, nothing throws', async () => {
+    withStorage(undefined);
+    render(<SettingsScreen />);
+    await settle(() => expect(data().getByTestId('settings-storage-used').textContent).toBe('Trình duyệt không cho biết dung lượng'));
+    await settle(() => expect(data().getByTestId('settings-persist').getAttribute('data-state')).toBe('unsupported'));
+    expect(data().getByText('Trình duyệt này không hỗ trợ')).toBeTruthy();
+    expect(data().queryByTestId('settings-persist-request')).toBeNull();
+  });
+
+  it('a rejecting estimate reads as unknown', async () => {
+    withStorage({ estimate: () => Promise.reject(new Error('no')) });
+    render(<SettingsScreen />);
+    await settle(() => expect(data().getByTestId('settings-storage-used').getAttribute('data-state')).toBe('unknown'));
+  });
+
+  it('storage used: "Đang dùng 2,4 MB" with the usage bar', async () => {
+    withStorage({ estimate: async () => ({ usage: 2_400_000, quota: 40_000_000 }), persisted: async () => true, persist: async () => true });
+    render(<SettingsScreen />);
+    await settle(() => expect(data().getByText('Đang dùng 2,4 MB')).toBeTruthy());
+    const bar = data().getByTestId('settings-storage-used').querySelector('.settings-data__bar i') as HTMLElement;
+    expect(bar.style.width).toBe('6%');
+  });
+
+  it('persistent storage on: the "Đã bật" tag', async () => {
+    withStorage({ persisted: async () => true, persist: async () => true });
+    render(<SettingsScreen />);
+    await settle(() => expect(data().getByTestId('settings-persist').getAttribute('data-state')).toBe('on'));
+    expect(data().getByText('Đã bật')).toBeTruthy();
+    expect(data().queryByTestId('settings-persist-request')).toBeNull();
+  });
+
+  it('persistent storage off: the request turns it on', async () => {
+    const persist = vi.fn(async () => true);
+    withStorage({ persisted: async () => false, persist });
+    render(<SettingsScreen />);
+    await settle(() => expect(data().getByTestId('settings-persist').getAttribute('data-state')).toBe('off'));
+    expect(data().getByText('Chưa bật')).toBeTruthy();
+    await act(async () => fireEvent.click(data().getByRole('button', { name: 'Bật lưu trữ lâu dài' })));
+    await settle(() => expect(data().getByTestId('settings-persist').getAttribute('data-state')).toBe('on'));
+    expect(persist).toHaveBeenCalledOnce();
+  });
+
+  it('a refused request explains that the data is still on this device', async () => {
+    withStorage({ persisted: async () => false, persist: async () => false });
+    render(<SettingsScreen />);
+    await settle(() => expect(data().getByTestId('settings-persist-request')).toBeTruthy());
+    await act(async () => fireEvent.click(data().getByTestId('settings-persist-request')));
+    await settle(() => expect(data().getByTestId('settings-persist').getAttribute('data-state')).toBe('denied'));
+    expect(data().getByText('Trình duyệt chưa cho phép. Dữ liệu vẫn nằm trên máy này.')).toBeTruthy();
+  });
+
+  it('a failed copy says so', async () => {
+    withStorage(undefined, { clipboard: { writeText: () => Promise.reject(new Error('denied')) } });
+    render(<SettingsScreen />);
+    await act(async () => fireEvent.click(data().getByTestId('settings-report')));
+    await settle(() => expect(data().getByRole('status').textContent).toBe('Không sao chép được. Hãy thử lại.'));
+  });
+
+  it('version, privacy note and "Báo lỗi" copies diagnostics without sending anything', async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    withStorage(undefined, { clipboard: { writeText } });
+    render(<SettingsScreen />);
+    expect(data().getByTestId('settings-version').textContent).toBe(`Phiên bản ${__APP_VERSION__}`);
+    expect(data().getByRole('heading', { name: 'Gió Trúc' })).toBeTruthy();
+    expect(data().getByTestId('settings-privacy').textContent).toBe('Âm thanh micro chỉ được xử lý ngay trên máy, không ghi âm, không tải lên.');
+    await act(async () => fireEvent.click(data().getByTestId('settings-report')));
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(JSON.parse(writeText.mock.calls[0][0])).toMatchObject({ appVersion: __APP_VERSION__ });
+    await settle(() => expect(data().getByRole('status').textContent).toBe('Đã sao chép. Thông tin này chỉ nằm trên máy bạn.'));
   });
 });

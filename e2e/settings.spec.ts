@@ -102,11 +102,11 @@ test('settings: large text at 390 px has no horizontal overflow on Settings and 
   await page.goto('/#/settings');
   await expect(page.getByTestId('settings-appearance')).toBeVisible({ timeout: 30_000 });
   const before = await html(page);
-  expect(before.bodySize).toBe('16px');
   await page.getByTestId('settings-appearance').getByRole('button', { name: 'Chữ lớn' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-text', 'large');
   const settings = await html(page);
-  expect(settings.bodySize).toBe('20px');
+  // Chữ lớn enlarges the body text; the exact ramp lives in tokens (the Direction C body is 14px).
+  expect(parseFloat(settings.bodySize)).toBeGreaterThan(parseFloat(before.bodySize));
   expect(settings.overflow).toBeLessThanOrEqual(0);
   await page.screenshot({ path: 'test-results/settings-large-390.png', fullPage: true });
 
@@ -188,5 +188,41 @@ test('settings: Độ trễ shows "Tự động", then a calibrated device after
   await expect(page.getByTestId('settings-latency-tap')).toHaveText('0 ms', { timeout: 30_000 });
   await expect(page.getByTestId('settings-latency-mic')).toHaveText(/^Tự động/);
   await expect(card.getByRole('button', { name: 'Đặt lại' })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test('settings: the index at 1440 × 900 lands on "Dữ liệu & giới thiệu"; tông tiles add a flute', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seedProfile(page);
+  await page.goto('/#/settings');
+  const nav = page.getByRole('navigation', { name: 'Các mục cài đặt' });
+  await expect(nav.getByRole('button')).toHaveText(
+    ['Sáo của bạn', 'Tên nốt & thế bấm', 'Giao diện', 'Xưng hô & ngôn ngữ', 'Micro & độ trễ', 'Dữ liệu & giới thiệu'],
+    { timeout: 30_000 },
+  );
+  await expect(nav.getByRole('button', { name: 'Sáo của bạn' })).toHaveAttribute('aria-current', 'true');
+
+  // The new flute's tông is a tile group (no native select).
+  const tongs = page.getByRole('group', { name: 'Tông của sáo mới' });
+  await tongs.getByRole('button', { name: 'Sol' }).click();
+  await expect(tongs.getByRole('button', { name: 'Sol' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('flute-add').click();
+  await expect(page.getByTestId('flute-profile')).toHaveCount(2);
+
+  await nav.getByRole('button', { name: 'Dữ liệu & giới thiệu' }).click();
+  const heading = page.getByRole('heading', { level: 2, name: 'Dữ liệu & giới thiệu' });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(nav.getByRole('button', { name: 'Dữ liệu & giới thiệu' })).toHaveAttribute('aria-current', 'true');
+  expect(page.url()).toMatch(/#\/settings$/);
+
+  const data = page.getByTestId('settings-data');
+  await expect(data.getByTestId('settings-storage-used')).toHaveText(/^(Đang dùng \d+,\d MB|Trình duyệt không cho biết dung lượng)$/);
+  await expect(data.getByTestId('settings-persist')).toHaveAttribute('data-state', /^(on|off|unsupported)$/);
+  await expect(data.getByTestId('settings-version')).toHaveText(/^Phiên bản \d+\.\d+\.\d+/);
+  expect((await html(page)).overflow).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: 'test-results/settings-1440.png', fullPage: true });
   expect(errors).toEqual([]);
 });

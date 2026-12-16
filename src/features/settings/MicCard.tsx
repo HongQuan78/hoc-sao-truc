@@ -2,15 +2,13 @@ import { useT } from '../../app/i18n';
 import { useSettingsStore } from '../../app/stores/settings-store';
 import { useSettingsWriter } from '../../app/stores/use-settings-writer';
 import { GATE_LEVELS, nearestGateLevel } from '../../core/settings/noise-gate';
-import { SettingsCard } from './SettingsCard';
-
-/** Stepper glyphs; the buttons' accessible names come from the catalog. */
-const MINUS = '−';
-const PLUS = '+';
+import { ErrorNotice } from '../../app/error-boundary';
+import { SettingsRow, Stepper } from './SettingsCard';
 
 /**
- * "Micro": the noise gate as a 5-level stepper (Rất nhạy … Rất chặt). The
- * engine follows Settings.noiseGateRms through the config bridge (AD-2).
+ * "Ngưỡng ồn" row of "Micro & độ trễ": the noise gate as a 5-level stepper
+ * (Rất nhạy … Rất chặt) over a 5-step scale. The engine follows
+ * Settings.noiseGateRms through the config bridge (AD-2).
  */
 export function MicCard() {
   const t = useT();
@@ -25,36 +23,35 @@ export function MicCard() {
     });
 
   return (
-    <SettingsCard id="settings-mic" title={t('settings.mic.title')} error={error}>
-      <div className="row">
-        <span className="type-label" id="settings-gate-label">
-          {t('settings.mic.gate')}
-        </span>
-        <span className="stepper">
-          <button
-            type="button"
-            className="icon-button button--secondary"
-            aria-label={t('settings.mic.gateDown')}
-            disabled={level <= 0}
-            onClick={() => step(-1)}
-          >
-            {MINUS}
-          </button>
-          <output className="type-numeric stepper__value" aria-labelledby="settings-gate-label" data-testid="settings-gate">
-            {t(`settings.mic.level.${GATE_LEVELS[level].id}`)}
-          </output>
-          <button
-            type="button"
-            className="icon-button button--secondary"
-            aria-label={t('settings.mic.gateUp')}
-            disabled={level >= GATE_LEVELS.length - 1}
-            onClick={() => step(1)}
-          >
-            {PLUS}
-          </button>
-        </span>
-      </div>
-      <p className="type-caption muted">{t('settings.mic.gateHint')}</p>
-    </SettingsCard>
+    <SettingsRow
+      testId="settings-mic"
+      label={t('settings.mic.gate')}
+      help={t('settings.mic.gateHint')}
+      control={(ids) => (
+        <div className="settings-gate">
+          <Stepper
+            value={t(`settings.mic.level.${GATE_LEVELS[level].id}`)}
+            valueTestId="settings-gate"
+            valueLabelledBy={ids.labelId}
+            downLabel={t('settings.mic.gateDown')}
+            upLabel={t('settings.mic.gateUp')}
+            canDown={level > 0}
+            canUp={level < GATE_LEVELS.length - 1}
+            onStep={step}
+          />
+          <span className="settings-gate__scale" aria-hidden="true">
+            {GATE_LEVELS.map((g, i) => (
+              <i key={g.id} data-on={i <= level} />
+            ))}
+          </span>
+          <span className="settings-gate__ends" aria-hidden="true">
+            <span>{t('settings.mic.gateDown')}</span>
+            <span>{t('settings.mic.gateUp')}</span>
+          </span>
+        </div>
+      )}
+    >
+      {error && <ErrorNotice error={error} />}
+    </SettingsRow>
   );
 }
