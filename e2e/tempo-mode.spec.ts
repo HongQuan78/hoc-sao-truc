@@ -96,9 +96,9 @@ test('tempo mode: the headphone hint once, a full run, Results with on-time %, h
   await page.keyboard.press('3');
   await expect(page.getByRole('button', { name: 'Theo nhịp' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Tiếng sáo' })).toBeVisible();
-  // Fastest tempo keeps the run short: ] ten times → 150%.
+  // Fastest tempo keeps the run short: ] ten times → ♩ 140 (150% of ♩ 96, rounded down to 5 BPM).
   for (let i = 0; i < 10; i++) await page.keyboard.press(']');
-  await expect(page.getByTestId('transport-tempo')).toHaveText('150%');
+  await expect(page.getByTestId('transport-tempo')).toHaveText('♩ 140');
   await page.evaluate(() => (globalThis as unknown as { __fakePitch: FakePitch }).__fakePitch.follow(true));
 
   // First Theo nhịp play: the hint, then play continues.
@@ -116,6 +116,9 @@ test('tempo mode: the headphone hint once, a full run, Results with on-time %, h
   await expect(sheet.getByTestId('results-ontime')).toHaveText(/^\d+%$/);
   await expect(sheet.getByTestId('results-pct')).toHaveText(/^\d+%$/);
   await expect(sheet.getByText('Chế độ Chờ không chấm nhịp')).toHaveCount(0);
+  // The tempo tag is BPM only (story 36).
+  await expect(sheet.getByTestId('results-tags')).toContainText('♩ 140');
+  await expect(sheet.getByTestId('results-tags')).not.toContainText('%');
   // One stored tempo session with its mic offset and on-time %, and an onset on every row the fake played.
   await expect.poll(() => storedRun(page)).toMatchObject({ sessions: 1, mode: 'tempo', hasOffset: true, onTimeSet: true });
   const stored = await storedRun(page);

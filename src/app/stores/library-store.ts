@@ -54,7 +54,7 @@ export type LibraryState = {
   remove: (id: string) => Promise<Result<void, AppError>>;
   /** Hides a starter song from the starters list, or shows it again. History is kept. */
   setHidden: (id: string, hidden: boolean) => Promise<Result<void, AppError>>;
-  /** Remembers the song's tempo (clamped by `clampTempo`). */
+  /** Remembers the song's tempo ratio (clamped to 25–150% by `clampTempo`; the transport has already snapped it to the BPM grid). */
   saveTempo: (id: string, pct: number) => Promise<Result<void, AppError>>;
   /** The ExpectedNotes for the score's current transpose: cached, or rebuilt on a key mismatch. */
   expectedNotes: (scoreId: string) => Promise<Result<ExpectedNote[], AppError>>;

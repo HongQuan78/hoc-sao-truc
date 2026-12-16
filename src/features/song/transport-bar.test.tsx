@@ -9,6 +9,7 @@ import { useSettingsStore } from '../../app/stores/settings-store';
 import { useStorageStore } from '../../app/stores/storage-store';
 import { INITIAL_TRANSPORT_STATE, transport, useTransportStore } from '../../app/transport';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
+import { tempoBpm } from '../../core/timing';
 import { SongScreen } from './SongScreen';
 
 /** The sheet renderer and the Tone voices are mocked at the adapter boundary. */
@@ -101,6 +102,11 @@ async function openSong() {
 
 const toolbar = () => screen.getByRole('toolbar', { name: 'Điều khiển phát nhạc' });
 const key = (k: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(window, { key: k, ...init });
+/** "Trống cơm" is marked ♩ = 96. */
+const BASE_BPM = 96;
+/** The played BPM (float noise rounded away). */
+const bpmNow = () => Math.round(tempoBpm(BASE_BPM, useTransportStore.getState().tempoPct) * 1e6) / 1e6;
+const pctOf = (bpm: number) => (bpm * 100) / BASE_BPM;
 
 describe('Song transport bar (CAP-7)', () => {
   it('one toolbar with play, stop, tempo, metronome and A–B; a single tab stop moved by arrow keys', async () => {
@@ -108,11 +114,16 @@ describe('Song transport bar (CAP-7)', () => {
     const bar = within(toolbar());
     const play = bar.getByRole('button', { name: 'Phát' });
     const stop = bar.getByRole('button', { name: 'Về đầu bài' });
-    bar.getByRole('button', { name: 'Chậm hơn 5%' });
-    bar.getByRole('button', { name: 'Nhanh hơn 5%' });
+    bar.getByRole('button', { name: 'Chậm hơn 5 BPM' });
+    bar.getByRole('button', { name: 'Nhanh hơn 5 BPM' });
     bar.getByRole('button', { name: 'Máy đếm nhịp' });
     bar.getByRole('button', { name: 'Đặt điểm A của đoạn lặp ở ô nhịp đang phát' });
-    expect(screen.getByTestId('transport-tempo').textContent).toBe('100%');
+    expect(screen.getByTestId('transport-tempo').textContent).toBe('♩ 96');
+    // The reset reads the song's own tempo and is disabled while already there.
+    const original = bar.getByRole('button', { name: 'Về nhịp độ gốc ♩ 96' });
+    expect(original.textContent).toBe('Gốc ♩ 96');
+    expect(original.getAttribute('aria-disabled')).toBe('true');
+    expect(toolbar().textContent).not.toMatch(/%/);
     const stops = within(toolbar()).getAllByRole('button').filter((b) => b.tabIndex === 0);
     // Dock order: "Về đầu bài", then play (DESIGN.md → Transport dock).
     expect(stops).toEqual([stop]);
@@ -149,9 +160,9 @@ describe('Song transport bar (CAP-7)', () => {
     await openSong();
     key(']');
     key(']');
-    expect(screen.getByTestId('transport-tempo').textContent).toBe('110%');
+    expect(screen.getByTestId('transport-tempo').textContent).toBe('♩ 105');
     key('[');
-    expect(useTransportStore.getState().tempoPct).toBe(105);
+    expect(bpmNow()).toBe(100);
     key('m');
     expect(screen.getByRole('button', { name: 'Máy đếm nhịp' }).getAttribute('aria-pressed')).toBe('true');
     key('ArrowRight');
@@ -172,7 +183,7 @@ describe('Song transport bar (CAP-7)', () => {
     document.body.appendChild(input);
     fireEvent.keyDown(input, { key: ']' });
     input.remove();
-    expect(useTransportStore.getState().tempoPct).toBe(105);
+    expect(bpmNow()).toBe(100);
 
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
     expect(useTransportStore.getState().preparing || useTransportStore.getState().playing).toBe(true);
@@ -181,11 +192,12 @@ describe('Song transport bar (CAP-7)', () => {
 
   it('the − / + buttons step the tempo; the A–B button cycles set A → set B → clear', async () => {
     await openSong();
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Chậm hơn 5%' }), { button: 0 });
-    fireEvent.pointerUp(screen.getByRole('button', { name: 'Chậm hơn 5%' }));
-    expect(useTransportStore.getState().tempoPct).toBe(95);
-    fireEvent.click(screen.getByRole('button', { name: 'Nhanh hơn 5%' }), { detail: 0 }); // keyboard activation
-    expect(useTransportStore.getState().tempoPct).toBe(100);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Chậm hơn 5 BPM' }), { button: 0 });
+    fireEvent.pointerUp(screen.getByRole('button', { name: 'Chậm hơn 5 BPM' }));
+    expect(bpmNow()).toBe(95); // 96 → the next multiple of 5 below
+    expect(screen.getByTestId('transport-tempo').textContent).toBe('♩ 95');
+    fireEvent.click(screen.getByRole('button', { name: 'Nhanh hơn 5 BPM' }), { detail: 0 }); // keyboard activation
+    expect(bpmNow()).toBe(100);
 
     const loop = screen.getByTestId('transport-loop');
     fireEvent.click(loop);
@@ -198,13 +210,61 @@ describe('Song transport bar (CAP-7)', () => {
     expect(loop.textContent).toBe('Đặt điểm A');
   });
 
-  it('the tempo is remembered per song: set 70%, leave, reload, reopen → the stepper shows 70% again', async () => {
+  it('"Gốc ♩ 96" resets to the song\'s own tempo and is saved', async () => {
+    await openSong();
+    for (let i = 0; i < 6; i++) key('[');
+    expect(bpmNow()).toBe(70);
+    const original = screen.getByRole('button', { name: 'Về nhịp độ gốc ♩ 96' });
+    expect(original.hasAttribute('aria-disabled')).toBe(false);
+    fireEvent.click(original);
+    expect(useTransportStore.getState().tempoPct).toBe(100);
+    expect(screen.getByTestId('transport-tempo').textContent).toBe('♩ 96');
+    expect(original.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(original); // a no-op at the base
+    expect(useTransportStore.getState().tempoPct).toBe(100);
+    transport.flushTempo();
+    const db = useStorageStore.getState().db!;
+    await waitFor(async () => expect(await db.SongPref.get('starter:trong-com')).toEqual({ scoreId: 'starter:trong-com', tempoPct: 100 }));
+  });
+
+  it('keyboard reset on "Gốc": focus stays on it and the toolbar keeps exactly one tab stop', async () => {
+    await openSong();
+    key(']');
+    const original = screen.getByRole('button', { name: 'Về nhịp độ gốc ♩ 96' });
+    act(() => original.focus());
+    expect(document.activeElement).toBe(original);
+    fireEvent.click(original, { detail: 0 }); // keyboard activation
+    expect(useTransportStore.getState().tempoPct).toBe(100);
+    expect(original.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(original);
+    const stops = within(toolbar()).getAllByRole('button').filter((b) => b.tabIndex === 0);
+    expect(stops).toEqual([original]);
+    // Arrow keys move on from it, not back.
+    fireEvent.keyDown(original, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Nhanh hơn 5 BPM' }));
+  });
+
+  it('− disables at ♩ 25 and + at ♩ 140 (25–150% of ♩ 96, rounded inward to 5 BPM)', async () => {
+    await openSong();
+    const minus = screen.getByRole('button', { name: 'Chậm hơn 5 BPM' }) as HTMLButtonElement;
+    const plus = screen.getByRole('button', { name: 'Nhanh hơn 5 BPM' }) as HTMLButtonElement;
+    act(() => transport.setTempo(1));
+    expect(screen.getByTestId('transport-tempo').textContent).toBe('♩ 25');
+    expect(minus.disabled).toBe(true);
+    expect(plus.disabled).toBe(false);
+    act(() => transport.setTempo(1000));
+    expect(screen.getByTestId('transport-tempo').textContent).toBe('♩ 140');
+    expect(plus.disabled).toBe(true);
+    expect(minus.disabled).toBe(false);
+  });
+
+  it('the tempo is remembered per song: set ♩ 70, leave, reload, reopen → the stepper shows ♩ 70 again', async () => {
     const view = await openSong();
     for (let i = 0; i < 6; i++) key('[');
-    expect(useTransportStore.getState().tempoPct).toBe(70);
+    expect(bpmNow()).toBe(70);
     view.unmount(); // leaving flushes the pending write
     const db = useStorageStore.getState().db!;
-    await waitFor(async () => expect(await db.SongPref.get('starter:trong-com')).toEqual({ scoreId: 'starter:trong-com', tempoPct: 70 }));
+    await waitFor(async () => expect((await db.SongPref.get('starter:trong-com'))?.tempoPct).toBeCloseTo(pctOf(70), 9));
 
     // Reload: fresh stores hydrated from the same database.
     const name = db.name;
@@ -212,8 +272,8 @@ describe('Song transport bar (CAP-7)', () => {
     useLibraryStore.setState({ scores: [], starters: {}, prefs: {}, loaded: false });
     await bootStorage(name);
     await openSong();
-    expect(useTransportStore.getState().tempoPct).toBe(70);
-    expect(screen.getByTestId('transport-tempo').textContent).toContain('70');
+    expect(bpmNow()).toBe(70);
+    expect(screen.getByTestId('transport-tempo').textContent).toBe('♩ 70');
   });
 
   it('a pending tempo is saved when the page is hidden (pagehide), without leaving the song', async () => {
@@ -221,7 +281,7 @@ describe('Song transport bar (CAP-7)', () => {
     key('[');
     window.dispatchEvent(new Event('pagehide'));
     const db = useStorageStore.getState().db!;
-    await waitFor(async () => expect(await db.SongPref.get('starter:trong-com')).toEqual({ scoreId: 'starter:trong-com', tempoPct: 95 }));
+    await waitFor(async () => expect((await db.SongPref.get('starter:trong-com'))?.tempoPct).toBeCloseTo(pctOf(95), 9));
   });
 
   it('a failed tempo write records storage.write and leaves the tempo and playback state alone', async () => {
@@ -232,20 +292,21 @@ describe('Song transport bar (CAP-7)', () => {
     key('[');
     transport.flushTempo();
     await waitFor(() => expect(recentErrorCodes()).toContain('storage.write'));
-    expect(useTransportStore.getState()).toMatchObject({ tempoPct: 95, songStatus: 'ready', error: null, scoreId: 'starter:trong-com' });
+    expect(useTransportStore.getState()).toMatchObject({ songStatus: 'ready', error: null, scoreId: 'starter:trong-com' });
+    expect(bpmNow()).toBe(95);
     expect(useLibraryStore.getState().prefs['starter:trong-com']).toBeUndefined();
     useStorageStore.setState({ db });
   });
 
   it('holding + up to the limit stops repeating once the button disables', async () => {
     await openSong();
-    act(() => transport.setTempo(145));
+    act(() => transport.setTempo(140)); // ♩ 134.4 → ♩ 135, one step below the ♩ 140 limit
     vi.useFakeTimers();
     try {
       const spy = vi.spyOn(transport, 'nudgeTempo');
-      const plus = screen.getByRole('button', { name: 'Nhanh hơn 5%' });
+      const plus = screen.getByRole('button', { name: 'Nhanh hơn 5 BPM' });
       fireEvent.pointerDown(plus, { button: 0 });
-      expect(useTransportStore.getState().tempoPct).toBe(150);
+      expect(bpmNow()).toBe(140);
       expect((plus as HTMLButtonElement).disabled).toBe(true);
       act(() => vi.advanceTimersByTime(3000));
       expect(spy).toHaveBeenCalledTimes(1);

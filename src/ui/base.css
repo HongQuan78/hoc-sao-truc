@@ -762,6 +762,10 @@ a {
   text-align: left;
   cursor: pointer;
 }
+.dock .dock__original[aria-disabled='true'] {
+  color: var(--color-on-inverse-surface-faint);
+  cursor: default;
+}
 .menu__item[data-tone='destructive'] {
   color: var(--color-feedback-wrong-text);
 }
@@ -4968,10 +4972,19 @@ a {
   font: var(--type-numeric-weight) var(--type-numeric-size) / var(--type-numeric-line-height) var(--type-numeric-family);
   font-variant-numeric: tabular-nums;
 }
-.dock__bpm {
-  color: var(--color-on-inverse-surface-faint);
+/* "Gốc ♩ 96": resets to the song's own tempo; faint (disabled) while already there. */
+.dock .dock__original {
+  min-width: var(--spacing-target-min);
+  min-height: var(--spacing-target-min);
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--rounded-sm);
+  background: transparent;
+  color: var(--color-on-inverse-surface-muted);
   font: var(--type-numeric-sm-weight) var(--type-numeric-sm-size) / var(--type-numeric-sm-line-height) var(--type-numeric-sm-family);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
 }
 .dock__modes {
   display: inline-flex;
@@ -5007,6 +5020,10 @@ a {
 @media (hover: hover) {
   .dock__icon:hover:not(:disabled, [aria-pressed='true']),
   .dock__toggle:hover:not(:disabled, [aria-pressed='true'], [data-state='on']) {
+    background: var(--color-inverse-surface-container);
+    color: var(--color-on-inverse-surface);
+  }
+  .dock__original:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--color-inverse-surface-container);
     color: var(--color-on-inverse-surface);
   }
