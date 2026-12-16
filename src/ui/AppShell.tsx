@@ -18,6 +18,11 @@ export type AppShellProps = {
   topBar: Omit<AppTopBarProps, 'variant'>;
   /** Full-width notices under the top bar (update ready, storage prompt). */
   banners?: ReactNode;
+  /**
+   * Storage blocked or superseded: the content area dims and becomes `inert`
+   * until reload, so nothing writes over the other tab's data. The top bar and banners stay live.
+   */
+  dimmed?: boolean;
   /** True while the screen is loading (sets `aria-busy` on main). */
   busy?: boolean;
   children: ReactNode;
@@ -30,7 +35,7 @@ export type AppShellProps = {
  * panel around it), so the shell's content box is a plain element and the
  * skip link goes to the screen's `#main`.
  */
-export function AppShell({ layout, skipLinkLabel, topBar, banners, busy, children }: AppShellProps) {
+export function AppShell({ layout, skipLinkLabel, topBar, banners, dimmed = false, busy, children }: AppShellProps) {
   const main = useRef<HTMLElement | null>(null);
   const withBottomBar = layout === 'page';
   const workspace = layout === 'workspace';
@@ -59,6 +64,8 @@ export function AppShell({ layout, skipLinkLabel, topBar, banners, busy, childre
         className="app-shell__main"
         tabIndex={-1}
         aria-busy={busy || undefined}
+        inert={dimmed || undefined}
+        data-dimmed={dimmed || undefined}
       >
         {layout === 'page' || layout === 'setup' ? <div className="page">{children}</div> : children}
       </Content>

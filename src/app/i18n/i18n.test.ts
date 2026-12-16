@@ -33,8 +33,9 @@ describe('i18n catalogs', () => {
     }
   });
 
-  it('defines app.update.ready', () => {
-    expect(catalogs.vi['app.update.ready']).toBeTruthy();
+  it('defines the update toast copy', () => {
+    expect(catalogs.vi['app.update.title']).toBeTruthy();
+    expect(catalogs.vi['app.update.body']).toBeTruthy();
   });
 });
 

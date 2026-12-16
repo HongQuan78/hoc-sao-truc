@@ -32,3 +32,27 @@ describe('toast store', () => {
     expect(current()?.action?.label).toBe('Tải lại');
   });
 });
+
+describe('toast store — keyed and sticky toasts (story 34)', () => {
+  it('a show with a key already queued replaces that item in place, keeping its id (no stacking)', () => {
+    toast.show({ message: 'a' });
+    const first = toast.show({ key: 'save-failed', sticky: true, message: 'Chưa lưu được.' });
+    const again = toast.show({ key: 'save-failed', sticky: true, message: 'Chưa lưu được.', detail: 'Hãy thử lại.' });
+    expect(again).toBe(first);
+    const queue = useToastStore.getState().queue;
+    expect(queue).toHaveLength(2);
+    expect(queue[1]).toMatchObject({ id: first, key: 'save-failed', sticky: true, detail: 'Hãy thử lại.' });
+  });
+
+  it('dismissKey removes the keyed toast, shown or waiting, and is a no-op without one', () => {
+    toast.show({ key: 'offline', message: 'Bạn đang ngoại tuyến.' });
+    toast.show({ key: 'update', message: 'Đã có phiên bản mới.' });
+    toast.dismissKey('update');
+    expect(useToastStore.getState().queue.map((t) => t.key)).toEqual(['offline']);
+    toast.dismissKey('offline');
+    expect(current()).toBeNull();
+    const before = useToastStore.getState();
+    toast.dismissKey('missing');
+    expect(useToastStore.getState()).toBe(before);
+  });
+});

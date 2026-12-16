@@ -164,10 +164,17 @@ describe('Library screen (CAP-3)', () => {
     useStorageStore.setState({ db: null });
     await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xoá' })));
     await waitFor(() => expect(toasts()).toHaveLength(1));
-    expect(toasts()[0].message).toBe('Chưa lưu được. Hãy thử lại. Nếu vẫn chưa được, bạn tải lại trang nhé.');
+    expect(`${toasts()[0].message} ${toasts()[0].detail}`).toBe('Chưa lưu được. Hãy thử lại. Nếu vẫn chưa được, bạn tải lại trang nhé.');
+    expect(toasts()[0].sticky).toBe(true);
+    expect(toasts()[0].action?.label).toBe('Thử lại');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(card('Bài giữ')).toBeTruthy();
     useStorageStore.setState({ db });
+    // "Thử lại" runs the delete again: it succeeds now, the card goes and so does the toast.
+    await act(async () => toasts()[0].action!.run());
+    await waitFor(() => expect(screen.queryByText('Bài giữ')).toBeNull());
+    await waitFor(() => expect(toasts()).toHaveLength(0));
+    expect((await db!.Score.toArray()).map((s) => s.title)).not.toContain('Bài giữ');
   });
 
   it('the card saved last scrolls into view with a highlight, once, cleared after HIGHLIGHT_MS', async () => {

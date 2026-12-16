@@ -10,7 +10,7 @@ export type PwaState = {
    * meanwhile (AD-15). Nothing sets it yet.
    */
   practiceActive: boolean;
-  /** True while a lesson is open; the update banner is suppressed meanwhile (AD-15). */
+  /** True while a lesson is open; the update toast waits meanwhile (AD-15). */
   lessonActive: boolean;
   dismissed: boolean;
   updateSW: UpdateServiceWorker | null;
@@ -37,5 +37,6 @@ export const usePwaStore = create<PwaState>()((set, get) => ({
   },
 }));
 
-export const selectShowUpdateBanner = (s: PwaState): boolean =>
+/** The update toast shows: a worker is waiting, not dismissed, and no run or lesson is active. */
+export const selectShowUpdateToast = (s: PwaState): boolean =>
   s.needRefresh && !s.practiceActive && !s.lessonActive && !s.dismissed;

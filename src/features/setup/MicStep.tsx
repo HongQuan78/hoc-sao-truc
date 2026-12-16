@@ -3,7 +3,7 @@ import { engine } from '../../app/audio-engine';
 import { useT } from '../../app/i18n';
 import { hrefs } from '../../app/router';
 import type { AppError } from '../../core/errors';
-import { MicDeniedHelp } from '../../app/mic';
+import { isMicIssue, MicIssueCard } from '../../app/mic';
 import { ErrorNotice } from '../../app/error-boundary';
 import { ButtonLink, MicIcon, ShieldIcon } from '../../ui';
 import { SetupFooter, StepHeading } from './step-parts';
@@ -13,8 +13,8 @@ const HOW_TO = ['setup.mic.howOne', 'setup.mic.howTwo', 'setup.mic.howThree'] as
 /**
  * Step 2: the mic, explained before the browser asks. The AudioContext is
  * created inside the "Bật micro" tap, through `engine.start()` (AD-2). A
- * failure never throws: it shows the i18n error (and, when denied, the
- * browser steps) with "Thử lại", and the Library stays reachable.
+ * failure never throws: it shows the shared mic issue card (with the browser
+ * tabs when denied) and "Thử lại", and the Library stays reachable.
  */
 export function MicStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
   const t = useT();
@@ -68,8 +68,8 @@ export function MicStep({ onNext, onBack }: { onNext: () => void; onBack: () => 
             <figcaption className="setup-caption">{t('setup.mic.permCaption')}</figcaption>
           </figure>
         </div>
-        {error && <ErrorNotice error={error} />}
-        {error?.code === 'mic.denied' && <MicDeniedHelp />}
+        {/* The footer's primary is the retry, so the card carries no actions of its own. */}
+        {error && (isMicIssue(error.code) ? <MicIssueCard code={error.code} /> : <ErrorNotice error={error} />)}
         <div className="setup-privacy">
           <span className="setup-privacy__icon" aria-hidden="true">
             <ShieldIcon />

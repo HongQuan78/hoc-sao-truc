@@ -437,10 +437,12 @@ describe('SetupScreen (CAP-1, Flow 0–1)', () => {
     await pickFlute();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Bật micro' })));
     expect(screen.getByRole('alert').getAttribute('data-code')).toBe('mic.denied');
+    expect(screen.getByTestId('mic-issue').dataset.code).toBe('mic.denied');
     const help = screen.getByTestId('mic-denied-help');
-    expect(help.textContent).toContain('Chrome hoặc Edge');
-    expect(help.textContent).toContain('Safari');
-    expect(help.textContent).toContain('Firefox');
+    expect(within(help).getAllByRole('tab').map((b) => b.textContent)).toEqual(['Chrome hoặc Edge', 'Safari', 'Firefox']);
+    expect(within(help).getAllByRole('tab', { selected: true })).toHaveLength(1);
+    // The footer carries the one "Thử lại"; the card adds none of its own.
+    expect(screen.getAllByRole('button', { name: 'Thử lại' })).toHaveLength(1);
     const skipStep = screen.getByTestId('setup-mic-later');
     expect(skipStep.textContent).toBe('Bỏ qua bước này');
     expect(skipStep.getAttribute('href')).toBe('#/library');
@@ -448,6 +450,17 @@ describe('SetupScreen (CAP-1, Flow 0–1)', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Thử lại' })));
     expect(h.engine.start).toHaveBeenCalledTimes(2);
     expect(step()).toBe('3');
+  });
+
+  it('no mic device: the shared mic issue card without browser tabs, and "Thử lại"', async () => {
+    h.engine.start.mockResolvedValueOnce({ ok: false, error: { code: 'mic.nodevice' } } as never);
+    await pickFlute();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Bật micro' })));
+    expect(screen.getByTestId('mic-issue').dataset.code).toBe('mic.nodevice');
+    expect(screen.getByRole('alert').getAttribute('data-code')).toBe('mic.nodevice');
+    expect(screen.getByRole('heading', { name: 'Chưa tìm thấy micro' })).toBeTruthy();
+    expect(screen.queryByTestId('mic-denied-help')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
   });
 
   it('calibration: the lowest note at +20c suggests 445,0 Hz and writes it only on confirm', async () => {

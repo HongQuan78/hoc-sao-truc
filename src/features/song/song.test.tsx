@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
@@ -195,11 +195,26 @@ describe('Song screen (CAP-6)', () => {
     expect(renderer.dispose).not.toHaveBeenCalled();
   });
 
-  it('unknown id: "Không tìm thấy bài" with a link back to the Library', () => {
+  it('unknown id: the not-found empty state with "Về thư viện", "Nhập bài" and the visible starter songs', async () => {
     render(<SongScreen params={{ id: 'nope' }} />);
-    expect(screen.getByRole('heading', { name: 'Không tìm thấy bài' })).toBeTruthy();
+    const state = screen.getByTestId('song-not-found');
+    expect(screen.getByRole('heading', { level: 1, name: 'Không tìm thấy bài' })).toBeTruthy();
+    expect(state.textContent).toContain('Bài này không có trong thư viện của bạn. Có thể bài đã bị xoá, hoặc đường dẫn chưa đúng.');
     expect(screen.getByRole('link', { name: 'Về thư viện' }).getAttribute('href')).toBe('#/library');
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập bài' }));
+    expect(useLibraryStore.getState().importRequest.open).toBe(true);
+    const starters = useLibraryStore.getState().starters;
+    const links = within(screen.getByRole('navigation', { name: 'Hoặc mở một bài mẫu' })).getAllByRole('link');
+    expect(links).toHaveLength(Math.min(3, Object.keys(starters).length));
+    expect(links[0].getAttribute('href')).toBe(`#/song/${encodeURIComponent(Object.keys(starters)[0])}`);
     expect(renderer.create).not.toHaveBeenCalled();
+  });
+
+  it('unknown id with every starter hidden: no "Hoặc mở một bài mẫu" row', async () => {
+    for (const id of Object.keys(useLibraryStore.getState().starters)) await useLibraryStore.getState().setHidden(id, true);
+    render(<SongScreen params={{ id: 'nope' }} />);
+    expect(screen.getByTestId('song-not-found')).toBeTruthy();
+    expect(screen.queryByText('Hoặc mở một bài mẫu')).toBeNull();
   });
 
   it('shows a loading state until the library is loaded', () => {
@@ -215,7 +230,18 @@ describe('Song screen (CAP-6)', () => {
     renderer.render.mockImplementation(async () => ({ ok: false as const, error: { code: 'sheet.render' as const, detail: 'boom' } }));
     await openSong();
     expect(await screen.findByText('Chưa vẽ được bản nhạc')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Về thư viện' }).getAttribute('href')).toBe('#/library');
+    const card = screen.getByTestId('sheet-error');
+    expect(card.getAttribute('role')).toBe('alert');
+    expect(card.getAttribute('data-code')).toBe('sheet.render');
+    expect(within(card).getByRole('button', { name: 'Thử tải lại' })).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'Về thư viện' }).getAttribute('href')).toBe('#/library');
+    // A failed copy says so in the card.
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.reject(new Error('no')) } });
+    await act(async () => fireEvent.click(within(card).getByRole('button', { name: 'Sao chép thông tin lỗi' })));
+    expect(within(card).getByText('Không sao chép được. Hãy thử lại.')).toBeTruthy();
+    vi.unstubAllGlobals();
+    // The dock and the panel stay usable around the card.
+    expect(screen.getByRole('toolbar')).toBeTruthy();
   });
 
   it('malformed stored XML: the error card without calling the renderer', async () => {

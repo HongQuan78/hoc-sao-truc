@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { selectShowUpdateBanner, usePwaStore } from '../stores/pwa-store';
+import { selectShowUpdateToast, usePwaStore } from '../stores/pwa-store';
 import { registerPwa } from './register';
 
 type Options = { onNeedRefresh?: () => void };
@@ -23,16 +23,16 @@ afterEach(() => {
 });
 
 describe('registerPwa', () => {
-  it('a waiting worker raises the banner with the registered updateSW, without reloading', () => {
+  it('a waiting worker raises the update toast with the registered updateSW, without reloading', () => {
     vi.stubGlobal('navigator', { ...navigator, serviceWorker: {} });
     registerPwa();
     expect(mocks.options).toHaveLength(1);
-    expect(selectShowUpdateBanner(usePwaStore.getState())).toBe(false);
+    expect(selectShowUpdateToast(usePwaStore.getState())).toBe(false);
 
     mocks.options[0].onNeedRefresh?.();
 
     const state = usePwaStore.getState();
-    expect(selectShowUpdateBanner(state)).toBe(true);
+    expect(selectShowUpdateToast(state)).toBe(true);
     expect(state.updateSW).toBe(mocks.updateSW);
     expect(mocks.updateSW).not.toHaveBeenCalled();
     vi.unstubAllGlobals();

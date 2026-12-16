@@ -3,7 +3,7 @@ import { usePwaStore } from '../stores/pwa-store';
 
 /**
  * Registers the service worker in prompt mode (AD-15): a waiting worker only
- * raises the `app.update.ready` banner; the page reloads only when the learner taps it.
+ * raises the update toast; the page reloads only when the learner taps it.
  */
 export function registerPwa(): void {
   if (!('serviceWorker' in navigator)) return;

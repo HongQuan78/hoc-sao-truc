@@ -4,6 +4,8 @@ import { openDb } from '../../adapters/storage/db';
 import { createProfileRepo } from '../../adapters/storage/profile-repo';
 import { createSettingsRepo } from '../../adapters/storage/settings-repo';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
+import { SAVE_FAILED_KEY } from '../toast/save-failed';
+import { useToastStore } from '../toast/toast-store';
 import { useProfileStore } from './profile-store';
 import { useSettingsStore } from './settings-store';
 import { useStorageStore } from './storage-store';
@@ -26,7 +28,12 @@ beforeEach(async () => {
 afterEach(() => {
   useStorageStore.getState().db?.close();
   useStorageStore.setState({ db: null, issue: null });
+  useToastStore.setState({ queue: [], held: false });
+  vi.restoreAllMocks();
 });
+
+const toasts = () => useToastStore.getState().queue;
+const flush = () => new Promise((r) => setTimeout(r, 0));
 
 const D = { name: 'Sáo Rê', tong: 'D', holes: 6 } as const;
 const G = { name: 'Sáo Sol', tong: 'G', holes: 6 } as const;
@@ -95,11 +102,20 @@ describe('profile store + repo (AD-4, AD-8)', () => {
 
   it('a failed write returns storage.write and leaves the store unchanged', async () => {
     const db = useStorageStore.getState().db!;
-    vi.spyOn(db.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('QuotaExceededError'));
+    const put = vi.spyOn(db.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('QuotaExceededError'));
     const r = await useProfileStore.getState().create(D);
     expect(r).toMatchObject({ ok: false, error: { code: 'storage.write' } });
     expect(useProfileStore.getState().profiles).toEqual([]);
     expect(useSettingsStore.getState().settings.activeProfileId).toBeNull();
+    // One save-failed toast; "Thử lại" writes the same row again.
+    expect(toasts().map((t) => t.key)).toEqual([SAVE_FAILED_KEY]);
+    const calls = put.mock.calls.length;
+    toasts()[0].action!.run();
+    await flush();
+    await vi.waitFor(() => expect(put.mock.calls.length).toBe(calls + 1));
+    expect(put.mock.calls.at(-1)?.[0]).toMatchObject({ name: 'Sáo Rê', tong: 'D' });
+    await vi.waitFor(() => expect(toasts()).toHaveLength(0));
+    expect(useProfileStore.getState().profiles.map((p) => p.name)).toEqual(['Sáo Rê']);
   });
 
   it('without a database every write is storage.write, never a throw', async () => {
@@ -138,11 +154,32 @@ describe('profile store + repo (AD-4, AD-8)', () => {
     const d = await useProfileStore.getState().create(D);
     const g = await useProfileStore.getState().create(G, { activate: false });
     if (!d.ok || !g.ok) throw new Error();
-    vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'delete').mockRejectedValueOnce(new Error('disk'));
+    const del = vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'delete').mockRejectedValueOnce(new Error('disk'));
     expect(await useProfileStore.getState().remove(g.value.id)).toMatchObject({ ok: false, error: { code: 'storage.write' } });
     expect(useProfileStore.getState().profiles.map((p) => p.id)).toContain(g.value.id);
     const stored = await createProfileRepo(useStorageStore.getState().db!).list();
     expect(stored.ok && stored.value.map((p) => p.id)).toContain(g.value.id);
+    // One save-failed toast; "Thử lại" runs the same delete again.
+    expect(toasts().map((t) => t.key)).toEqual([SAVE_FAILED_KEY]);
+    toasts()[0].action!.run();
+    await vi.waitFor(() => expect(useProfileStore.getState().profiles.map((p) => p.id)).toEqual([d.value.id]));
+    expect(del).toHaveBeenLastCalledWith(g.value.id);
+    await vi.waitFor(() => expect(toasts()).toHaveLength(0));
+  });
+
+  it('a failed move of the active pointer: the toast retries the whole delete, not just the pointer', async () => {
+    const d = await useProfileStore.getState().create(D);
+    const g = await useProfileStore.getState().create(G);
+    if (!d.ok || !g.ok) throw new Error();
+    expect(useSettingsStore.getState().settings.activeProfileId).toBe(g.value.id);
+    vi.spyOn(useStorageStore.getState().db!.Settings, 'put').mockRejectedValueOnce(new Error('disk'));
+    expect(await useProfileStore.getState().remove(g.value.id)).toMatchObject({ ok: false, error: { code: 'storage.write' } });
+    expect(useProfileStore.getState().profiles.map((p) => p.id)).toContain(g.value.id);
+    expect(toasts()).toHaveLength(1);
+    toasts()[0].action!.run();
+    await vi.waitFor(() => expect(useProfileStore.getState().profiles.map((p) => p.id)).toEqual([d.value.id]));
+    expect(useSettingsStore.getState().settings.activeProfileId).toBe(d.value.id);
+    await vi.waitFor(() => expect(toasts()).toHaveLength(0));
   });
 
   it('stepA4 queues quick steps so each one counts', async () => {
