@@ -39,7 +39,7 @@ test('playback: play a starter song, the cursor advances, an A–B loop wraps', 
   await expect(page.getByTestId('transport-tempo')).toHaveText('125%');
 
   await page.getByTestId('transport-play').click();
-  await expect(page.getByRole('button', { name: 'Tạm dừng' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Tạm dừng', exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(cursor).not.toHaveAttribute('data-key', '0:0:0', { timeout: 10_000 });
   const advancing = await watchKeys(page, 1500);
   expect(advancing.length).toBeGreaterThan(1);
@@ -57,7 +57,7 @@ test('playback: play a starter song, the cursor advances, an A–B loop wraps', 
 
   // Esc stops and returns to A.
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Phát' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Phát', exact: true })).toBeVisible();
 
   expect(requests.filter((u) => /\/samples\/flute\/[A-G]s?\d\.wav$/.test(u)).length).toBeGreaterThan(0);
   expect(requests.every((u) => u.startsWith('http://127.0.0.1') || u.startsWith('data:') || u.startsWith('blob:'))).toBe(true);
@@ -91,13 +91,13 @@ test('playback: a drag across two bars sets the loop (band, handles, A–B label
   expect(handle.width).toBeGreaterThanOrEqual(44);
 
   await page.getByTestId('transport-play').click();
-  await expect(page.getByRole('button', { name: 'Tạm dừng' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Tạm dừng', exact: true })).toBeVisible({ timeout: 20_000 });
   const looped = await watchKeys(page, 5000);
   expect(new Set(looped.map(measureOf))).toEqual(new Set([0, 1]));
   const wraps = looped.filter((k, i) => i > 0 && measureOf(k) < measureOf(looped[i - 1]));
   expect(wraps.length).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Phát' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Phát', exact: true })).toBeVisible();
   const cursorBefore = await cursorKey(page);
 
   // Drag the B handle into bar 3: the loop grows to 1–3.

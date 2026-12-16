@@ -126,3 +126,15 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/33-settings-redesign-with-data-and-about.md`
   summary: Large text scales the body from 14px to 20px (≈1.43×) instead of 125%, because the large-text token ramp sets `--type-body-md-size: 20px` from the old 16px base.
   evidence: Found while repairing `e2e/settings.spec.ts:99` in story 33; DESIGN/EXPERIENCE say "Chữ lớn" is 125%. Pre-existing token issue, untouched by story 33; the e2e now only asserts "larger than before".
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/35-dark-theme-for-direction-c-and-redesign-sign-off.md`
+  summary: Library card previews, the import preview, the Nhạc lý hero and the lesson staves are still the `MiniStaff` whole-note strip (first ~8 noteheads, no key or time signature, stems, beams or barlines), while key-library.html and key-lesson.html show them engraved to the one sheet standard (DESIGN.md → Sheet engraving standard).
+  evidence: Story 35 sign-off (library row). Story 27 used MiniStaff "until story 28 replaces them"; story 28 kept other staves out of scope, so the replacement was never scheduled. Structural (a new engraving path for small previews).
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/35-dark-theme-for-direction-c-and-redesign-sign-off.md`
+  summary: In Đêm the ink `button-primary` (`inverse-surface-dark` #1F232B) sits about 1.2:1 from the dark surfaces, so the one main action (Results "Luyện lại ô khó", Lesson "Tiếp", Welcome "Bắt đầu", "Nhập bài") reads like a secondary button.
+  evidence: Story 35 sign-off captures (`test-results/signoff/*--dem.png`). Not a WCAG failure (the label is 15:1 on its fill), so the "values move only when contrast fails" rule kept it. Decide at the human Đêm review: a lighter ink twin, or a jade/inverted primary in Đêm.
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/35-dark-theme-for-direction-c-and-redesign-sign-off.md`
+  summary: The A/B loop-flag letters (`.sheet__handle`, white 10.5px/700 on `primary` #0F9D6B) are text at about 3.5:1, below AA 4.5:1, in both themes; the contrast gate only lists `on-primary` on `primary` as a 3:1 icon pair.
+  evidence: Story 35 edge-case review (base.css `.sheet__handle` color on-primary, flag fill primary; DESIGN.md loop-region "white 10.5px/700 letter"). Pre-existing since story 28. Fix options: a `primary-strong` flag fill, or larger letters (≥ 18.66px bold), or treat the letter as non-text with an accessible name on the handle; it needs a design call.

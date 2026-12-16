@@ -4,6 +4,8 @@
  * writes (key 'flutepractice.paint-hint', value {"theme":"system"|"light"|"dark","largeText":boolean}).
  * Keep the key and shape in step with paint-hint.ts. It is a classic, blocking
  * script in <head>, an external file because the CSP forbids inline script.
+ * It also points every <meta name="theme-color"> at the resolved surface
+ * (story 35; keep the colours in step with THEME_COLOR in src/app/theme/theme.ts).
  * Any missing, malformed or unreadable hint leaves the defaults (no error);
  * the app then applies the stored Settings once IndexedDB hydrates.
  */
@@ -31,6 +33,8 @@
   }
   var root = document.documentElement;
   root.setAttribute('data-theme', dark ? 'dark' : 'light');
+  var metas = document.querySelectorAll('meta[name="theme-color"]');
+  for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#0E1014' : '#FFFFFF');
   if (large) root.setAttribute('data-text', 'large');
   else root.removeAttribute('data-text');
 })();
