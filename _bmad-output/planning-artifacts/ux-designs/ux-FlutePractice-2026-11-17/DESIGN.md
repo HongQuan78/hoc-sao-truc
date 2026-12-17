@@ -3,7 +3,7 @@ name: Gió Trúc
 description: Visual identity for Gió Trúc (repo name FlutePractice), a free, browser-based practice room for self-taught sáo trúc (Vietnamese bamboo flute) learners. Laptop-first public release, Direction C "Sản phẩm hiện đại".
 status: final
 created: 2026-11-17
-updated: 2026-12-06
+updated: 2026-12-17
 sources:
   - Kế hoạch Web App Học Sáo.md
   - _bmad-output/brainstorming/brainstorm-beyond-mvp-sao-truc-beginners-2026-11-10/brainstorm.html
@@ -884,6 +884,21 @@ All music in the product, including the Song sheet, card previews, lesson illust
 - **Welcome hero** `[ASSUMPTION]`. A two-column layout centred in the page container:
   - Left: the lockup, a `display` headline, a `body-lg` lead, three short value rows (icon + `body-md`), the ink "Bắt đầu" (`button-primary-lg`) and a ghost "Bỏ qua, xem bài mẫu" (skip, see the sample songs).
   - Right: a raised sheet-paper preview of "Trống cơm" with fingering diagrams and one jade cursor, drawn with the real engraving components.
+
+### Accounts, community and editor (2026-12-17)
+
+Built from the components above; new parts only. `[ASSUMPTION]` throughout until the key-screen mocks are reviewed.
+
+- **Top bar additions.** A fifth `nav-tab` "Cộng đồng" (people icon). "Nhập bài" becomes the ink **"Thêm bài"** button with a chevron that opens a `menu`. The **account control** sits last: guests get a `button-ghost` "Đăng nhập"; signed-in users get an **initials avatar** (32px circle, `{colors.primary-container}` fill, `{colors.primary-strong}` initial in `label` weight 600, 1px `{colors.outline}` ring). Offline, the avatar drops to `{colors.surface-container}` with `{colors.on-surface-variant}` initial.
+- **Auth card** (`auth-card`). A 440px `{rounded.2xl}` card at level 1 centred on `{colors.surface-stage}`, lockup above it. Inside: `headline-md` title, one `body-md` lead, the **Google button** (`button-secondary` full width with the multicolour Google "G" mark at 18px, the only third-party mark in the product), an "hoặc" divider (1px lines with the word in `caption`), then fields and an ink `button-primary` full width. Fields: 44px, `{rounded.lg}`, 1px `{colors.outline}`, label above in `label`; error state is a `{colors.feedback-wrong}` border plus the message in `{colors.feedback-wrong-text}` `body-sm` with an icon.
+- **Progress card** (moving your songs). A 480px level-4 card over a scrim, an icon tile, `title`, a 6px jade progress bar on `{colors.surface-container}`, and one caption line.
+- **Post card** (`post-card`). The song-card anatomy, with "bởi {displayName}" under the title and a stats row of a 16px heart and a 16px speech-bubble icon with `numeric-sm` counts in `{colors.on-surface-variant}`.
+- **Post panel tab** "Bài đăng". Author row (initials avatar 28px, display name in `title`, date in `caption`); the **like toggle** (`toggle-button` with a heart icon: outline at rest, `{colors.primary-strong}` filled heart and tinted container when on, count beside it); "Lưu về bài của tôi" as the panel's ink primary; then the **comment list** (each item: 24px avatar, name in `label` 600, time in `caption`, body in `body-md`, 12px vertical rhythm, 1px dividers) and the **composer** pinned at the panel bottom (auto-growing textarea up to 6 lines, ink "Gửi" button, counter in `caption`).
+- **Published tag.** `tag-positive` "Đã đăng"; the stale variant is an amber-free neutral tag "Có thay đổi chưa đăng" with a text action.
+- **Note-input bar** (`note-input-bar`). A 48px bordered strip on `{colors.surface}` across the top of the stage: the "Nhập nốt" toggle (jade when on), a segmented group of seven **duration buttons** drawn as real note glyphs (SMuFL, `staff-ink`), then dot, rest, tie, ♭ ♮ ♯, triplet and "Lời" as icon buttons; each button shows its key as a `kbd` in its tooltip.
+- **Editor canvas.** The sheet paper and engraving standard unchanged. **Selection:** selected notes and their stems turn `{colors.primary-strong}` with a `{colors.cursor-wash}` rounded box behind; a range selection is a `{colors.loop-region}` box without flags. **Input caret:** a 0.22sp jade vertical bar with a small duration glyph above the staff showing the next note's value; a ghost notehead in `{colors.primary}` at 40% follows the pitch that would be entered. **Lyrics:** one line below the note labels and fingering row, `body-md` in `staff-ink`, the lyric being typed on a `{colors.primary-container}` chip.
+- **Palette** (`palette`). In the right panel: collapsible groups with a `label` header and a chevron; items are 40px square tiles with the engraved symbol, a tooltip with its name and shortcut. Unavailable items for the selection are hidden, not disabled.
+- **Save state.** In the editor sub-header: "Đã lưu · bản 3" in `caption` with a check, "Chưa lưu" with a 6px amber dot `[ASSUMPTION]`, "Chưa lưu được — mất kết nối" in `{colors.feedback-wrong-text}`.
 
 Visual references, if a mock disagrees with this document, this document wins:
 - `mockups/direction-c-san-pham-hien-dai.html`, the chosen direction;

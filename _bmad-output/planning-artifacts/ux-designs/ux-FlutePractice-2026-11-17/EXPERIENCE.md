@@ -2,7 +2,7 @@
 name: Gió Trúc
 status: final
 created: 2026-11-17
-updated: 2026-12-06
+updated: 2026-12-17
 design: DESIGN.md
 sources:
   - Kế hoạch Web App Học Sáo.md
@@ -23,7 +23,7 @@ sources:
 - **Product.** Gió Trúc is the public name. "FlutePractice" survives only as the repository name. It is a free, browser-based practice room for self-taught sáo trúc learners.
 - **Form factor.** A responsive web app, installable as a PWA. **For this public release it is laptop and desktop first** (designed at 1440 × 900, fully specified down to 1024px wide). The tablet and phone layouts are **deferred, not redesigned**: the existing rules stay in force (see Responsive & Platform) until a later pass.
 - **Stack context.** React + TypeScript + Vite. The score is rendered with OpenSheetMusicDisplay, audio uses Web Audio and AudioWorklet, and storage is IndexedDB. There is no UI component library; components follow `DESIGN.md`, whose frontmatter generates `src/ui/tokens.css` (`npm run tokens`). `DESIGN.md` defines the look; this document defines the behaviour.
-- **Data posture** (unchanged). There are no accounts. Everything lives in the browser, microphone audio is never recorded or uploaded, and the app works offline once loaded.
+- **Data posture** (2026-12-17). Accounts are optional. A guest's data lives in the browser; a signed-in learner's songs and history live only on the server and need a connection (see Online-phase Additions). Microphone audio is never recorded or uploaded. Tuner, Nhạc lý and starter songs work offline for everyone.
 - **Language** (unchanged). Vietnamese is the default and English is a toggle. All strings are externalised. Note names follow their own setting, separate from the UI language.
 - **Quality bar.** On a first visit, Gió Trúc should read as a real product. The current UI, as of 2026-12-06, is the reference for what to move away from (see Inspiration & Anti-patterns).
 
@@ -347,6 +347,120 @@ The user approved these four additions for the public release (see `.memlog.md`)
 | **Settings → Dữ liệu & giới thiệu** | Shows storage used (bar + MB), the persistent-storage state (with a button to ask for it when it is off), "Báo lỗi" (opens a prefilled issue or email link, sends nothing automatically `[ASSUMPTION]`), the app version and a "Quyền riêng tư" note saying that audio never leaves the device. No analytics are added. | `mockups/key-settings.html` |
 | **Multi-part MusicXML picker** | A MusicXML file with more than one part (or voice) gets the same "Chọn bè giai điệu" step as MIDI before the preview. Each part is listed with its name, range and note count, and the one that fits the flute best is preselected `[ASSUMPTION]`. A file with one part skips the step. | `mockups/key-import.html` |
 
+## Online-phase Additions (2026-12-17)
+
+Accounts, a server library, Community and the sheet editor (SPEC CAP-15–CAP-20, stories 40–49). Laptop first, same Direction C system: no new visual language, only new surfaces built from existing components plus the few listed in `DESIGN.md` → Accounts, community and editor. Data rules come from `ARCHITECTURE-SPINE.md` (AD-8, AD-14, AD-17, AD-19, AD-21). Copy is draft `[ASSUMPTION]` until reviewed in each story.
+
+### New surfaces
+
+| Surface | Route | Reached from | Purpose |
+|---|---|---|---|
+| **Sign in** (Đăng nhập) | `#/signin` | Top-bar "Đăng nhập", the guest prompt, the verification link | A centred card: "Tiếp tục với Google", divider "hoặc", email, password, "Quên mật khẩu?", and "Chưa có tài khoản? Đăng ký". Lockup-only shell, like Welcome. |
+| **Sign up** (Đăng ký) | `#/signup` | Sign in, the guest prompt, guest Results | Google first, then display name, email, password (rule shown before typing, not after failing). Ends on **"Kiểm tra email"**: the address, "Gửi lại" (resend, 60s cooldown) and "Sai email? Đăng ký lại". |
+| **Reset password** | `#/reset` | "Quên mật khẩu?", the reset mail link | Step 1 asks for the email and always answers "Nếu email này có tài khoản, mình đã gửi link đặt lại." (never reveals whether an account exists). Step 2, from the link, sets the new password and signs in. |
+| **Moving your songs** `[ASSUMPTION]` | Overlay after the first sign-in on a device with guest data | Automatic (spine AD-18) | A non-dismissable progress card over the dimmed app: "Đang chuyển {n} bài và lịch sử luyện tập vào tài khoản…" with a progress bar. Done → toast "Đã chuyển {n} bài vào tài khoản." Failure → a toast "Chưa chuyển xong — bài vẫn còn trên máy, mình sẽ thử lại lần sau." While moving, "Bài của bạn" shows card skeletons. |
+| **Community** (Cộng đồng) | `#/community` | Top-bar tab 5, `C` | Newest-first grid of **post cards** (4-up at 1440), infinite scroll with "Xem thêm" as fallback. No search or filters in this phase `[ASSUMPTION]`. Open to guests. |
+| **Post** (Bài đăng) | `#/post/:id` | A post card | The Song workspace (sheet, dock with Nghe · Chờ · Theo nhịp, Results) with a fourth panel tab **Bài đăng** first: author display name, published date, "Thích" with count, **"Lưu về bài của tôi"** (the one primary), then comments. Runs here are never saved (spine AD-21); see State Patterns. |
+| **Editor** (Soạn bản nhạc) | `#/editor/:id`, `#/editor/new` | Song sub-header "Sửa bản nhạc", the card ⋯ menu, "Thêm bài" → "Viết bài mới" | A full-focus workspace like Song: sub-header (back, inline-editable title, save state, Hoàn tác / Làm lại, ink **"Lưu"**), the **note-input bar** above the stage, the sheet paper, the transport dock (play, tempo, metronome only) and a right panel with tabs **Ký hiệu** (palette) · **Bài** (title, key, time, tempo) · **Phiên bản** (revisions, read-only list). |
+| **New song dialog** | Over Library | "Thêm bài" → "Viết bài mới" | Titled "Viết bài mới": Tên bài, Giọng (choice tiles in two groups, "Hợp với Sáo Rê" first, then "Giọng khác"), Nhịp (2/4, 3/4, 4/4, 6/8 tiles), Tốc độ (♩ stepper, default 90 `[ASSUMPTION]`). "Tạo bài" opens the editor with four empty bars. |
+| **Publish dialog** | Over Song | Song sub-header "Đăng lên Cộng đồng" (own songs only) | Preview of the first system, title, the sentence "Mọi người sẽ thấy bài này với tên {displayName}.", and a required checkbox "Mình có quyền chia sẻ bản nhạc này (tự soạn, dân ca, hoặc đã được phép)." `[ASSUMPTION]` pending the spec's copyright question. "Đăng bài" → toast "Đã đăng lên Cộng đồng." with "Xem bài đăng". |
+
+### Shell changes
+
+- **Top bar.** Tabs become Bài nhạc · Máy đo nốt · Nhạc lý · **Cộng đồng** · Cài đặt. On the right: the flute chip, then the ink button **"Thêm bài"** (replaces "Nhập bài"), opening a menu "Nhập file…" / "Viết bài mới" `[ASSUMPTION]`, then the **account control**: a ghost "Đăng nhập" for guests, or a 32px initials avatar for signed-in users (no photos, spine AD-17).
+- **Account menu.** Name and email at the top, then "Bài của tôi" (Library), "Bài đã đăng" (Community filtered to mine `[ASSUMPTION]`), "Cài đặt", divider, "Đăng xuất". Signing out needs no confirm unless an editor has unsaved changes; it returns to Library as a guest with the toast "Đã đăng xuất."
+- **Guest gating.** For a guest, "Thêm bài", "Lưu về bài của tôi", "Thích", the comment box and "Sửa bản nhạc" stay visible and open the **guest prompt**, never a disabled control.
+- **Offline, signed in.** The "Ngoại tuyến" chip shows and the avatar greys out with the tooltip "Ngoại tuyến — bài của bạn sẽ hiện khi có mạng". Tuner, Nhạc lý and starter songs work on the default flute profile; nothing is saved.
+- **Settings** gains a **Tài khoản** section first for signed-in users: display name (editable), email (read-only), "Đổi mật khẩu" (email accounts only), "Đăng xuất". Account deletion waits for the spec's privacy decision.
+
+### Component patterns
+
+| Component | Use | Behavioural rules |
+|---|---|---|
+| Guest prompt | Any gated action | A dialog whose title names the action: "Đăng nhập để lưu bài", "…để thích bài này", "…để bình luận", "…để soạn bài". One line on why, "Tiếp tục với Google" and "Đăng nhập bằng email" (primary pair), ghost "Để sau". After signing in, the user returns to the same route and the action is **not** replayed automatically `[ASSUMPTION]`. |
+| Auth form | Sign in, sign up, reset | Labels above fields, errors inline under the field after blur or submit, never toasts. Password show/hide toggle. Submit shows a spinner in the button and keeps its width. "Email hoặc mật khẩu chưa đúng." for any failed sign-in. Unverified email: "Email chưa được xác nhận." with "Gửi lại email". Too many tries: "Thử lại sau ít phút nhé." |
+| Post card | Community | Same anatomy as the song card: art well with the engraved opening bars; title; "bởi {displayName}" in `body-sm`; meta row (key · time · ♩); footer with a heart icon and a comment icon, each with its count, as read-only stats, a full-width **"Luyện bài"** and ⋯ (Lưu về bài của tôi, and for the author: Cập nhật bài đăng, Gỡ bài đăng). Whole card opens the post. |
+| Reaction | Post panel | One **"Thích"** toggle with count `[ASSUMPTION]` (the spec leaves like vs emoji set open; the toggle can grow into a picker). Optimistic: count changes at once and rolls back with a toast on failure. |
+| Comments | Post panel | A "Bình luận ({n})" header, oldest first, the composer pinned at the bottom of the panel (label "Bình luận của bạn", placeholder "Viết bình luận…", hint "Ctrl + Enter để gửi"). Plain text, line breaks kept, links not linkified `[ASSUMPTION]`. 1000-character cap, counter appears from 900. `Ctrl+Enter` sends. Own comments have ⋯ → "Xoá" with confirm. Each comment: display name, relative time ("2 giờ trước"), body. |
+| Published state | Own Song sub-header | A tag "Đã đăng". When the song has a newer revision than the post: "Có thay đổi chưa đăng" plus "Cập nhật bài đăng", which republishes the latest revision into the same post. "Gỡ bài đăng" (card ⋯ or account → Bài đã đăng) asks to confirm and says comments and reactions are removed; saved copies stay with their owners. |
+| Note-input bar | Editor | A toolbar row above the stage (in lyric entry its right end shows "Space: nốt tiếp · - : nối âm tiết · Esc: xong"): the input-mode toggle **"Nhập nốt (N)"**, durations 1–7 as buttons with their key, dot, rest, tie, accidentals ♭ ♮ ♯, triplet, and "Lời (Ctrl+L)". The active duration is the filled segment. Every button shows its shortcut in its tooltip. |
+| Editor canvas | Editor | **Keyboard-first like MuseScore.** Outside input mode, arrows move the selection by note and `Ctrl+←/→` by bar; `Shift` extends it. In input mode, the next note goes at the input cursor (a jade caret on the staff). Each entered note plays briefly through the flute samples `[ASSUMPTION]`. Clicking a note selects it; double-click a lyric to edit it. Over-full bars split the note with a tie (spine AD-19). Note names and fingering under notes follow the Hiển thị settings, as on Song. |
+| Palette | Editor panel "Ký hiệu" | Collapsible groups: Trường độ, Dấu hoá, Nối & luyến, Liên ba, Giọng & nhịp, Tốc độ, Nhắc lại & volta, Cường độ, Lời. The panel bottom holds the key-hint strip: A–G with their names in the song's key ("Theo giọng Rê trưởng · F♯ C♯"). Clicking an item applies it to the selection; with nothing selected it explains "Chọn nốt trước". |
+| Save | Editor | Explicit: "Lưu" or `Ctrl+S` saves a new revision; beside "Lưu" the sub-header reads "Đã lưu · bản {n}" or "Chưa lưu". No autosave (each save is a revision) `[ASSUMPTION]`. Leaving with unsaved changes asks "Lưu thay đổi trước khi rời?" (Lưu / Không lưu / Huỷ). An app update never reloads an unsaved editor. |
+| Revisions | Editor panel "Phiên bản" | Read-only list: "Bản 3 · hôm nay 21:40", newest first, with the one played most recently marked. Restoring an old revision is out of scope `[ASSUMPTION]`. |
+
+### Interaction primitives (editor)
+
+Inside the editor, the global single-letter shortcuts (`T`, `B`, `N`, `C`, `1`–`3`, `L`, `M`) are off; `Space` plays or pauses from the selection.
+
+- `N`: enter or leave note input; `Esc`: leave input, then clear selection
+- `1`–`7`: duration (64th … whole, MuseScore order); `.`: dot; `0`: rest
+- `A`–`G`: note by letter, placed nearest the previous note; the palette shows the Đô Rê Mi name beside each letter for learners who read solfège
+- `↑` / `↓`: semitone; `Ctrl+↑` / `Ctrl+↓`: octave; `+`: tie; `S`: slur; `Ctrl+3`: triplet
+- `Ctrl+L`: lyric on the selected note; in lyric entry `Space` moves to the next note, `-` adds a syllable hyphen, `Esc` leaves
+- `Ctrl+Z` / `Ctrl+Y`: undo / redo; `Delete`: turn the selection into rests; `Ctrl+S`: save
+
+### State patterns
+
+| Surface | Loading | Empty | Error and edge states |
+|---|---|---|---|
+| **Sign in / up / reset** | Button spinner only. | — | Inline field errors (above). **Google popup blocked or cancelled:** stays on the page, "Đăng nhập Google chưa xong — thử lại nhé." **Link expired:** "Link đã hết hạn." with "Gửi link mới". |
+| **Library (guest)** | As today. | **"Bài của bạn" for a guest:** the empty-state well: "Đăng nhập để lưu bài của bạn và mở trên mọi máy." with "Đăng nhập". Starters stay. Guest songs from before the online phase show as today until they are moved. | — |
+| **Library (signed in, offline)** | — | "Bài của bạn cần kết nối mạng. Bài mẫu, Máy đo nốt và Nhạc lý vẫn dùng được." | — |
+| **Community** | Post-card skeletons. | "Chưa có bài đăng nào. Bạn có thể là người đầu tiên chia sẻ." with "Viết bài mới" (guest prompt for guests). | **Offline:** "Cộng đồng cần kết nối mạng." **Load failed:** inline retry at the end of the grid. |
+| **Post** | The Song skeleton plus a panel skeleton. | **No comments:** "Chưa có bình luận." | **Removed:** "Bài đăng này đã được gỡ." with "Về Cộng đồng". **Results, guest:** "Kết quả lần này không được lưu." with "Đăng ký để lưu bài và lần luyện". **Results, signed in:** "Lần luyện trên bài đăng không được lưu — lưu bài về để theo dõi tiến bộ." with "Lưu về bài của tôi". **Sending too fast:** "Bạn gửi hơi nhanh — đợi một chút rồi thử lại." |
+| **Editor** | The Song skeleton with the note-input bar. | **New song:** four empty bars, input mode on, the caret on bar 1, hint "Gõ A–G để thêm nốt, 1–7 để chọn trường độ." | **Save failed (offline):** keep editing, sub-header "Chưa lưu được — mất kết nối" with "Thử lại"; nothing is lost while the tab stays open. **File with several parts or voices:** notice "Bài này có nhiều bè — mình sẽ mở bè giai điệu để sửa." then a melody-only copy. **Starter song:** "Sửa bản nhạc" creates a copy in Bài của bạn first `[ASSUMPTION]`. |
+| **Any (session expired)** | — | — | Toast "Phiên đăng nhập đã hết — đăng nhập lại để lưu." The app returns to guest mode; an open editor keeps its unsaved changes and offers "Đăng nhập" `[ASSUMPTION]`. |
+
+### Accessibility additions
+
+- Auth forms: real `<label>`s, `autocomplete` (`email`, `current-password`, `new-password`), errors linked with `aria-describedby`, focus moves to the first invalid field on submit.
+- The editor is fully keyboard-operable; the selection and input caret are announced ("Rê, nốt đen, ô 3"); palette groups are a `tree`; the canvas exposes the current bar and note through a live region at most once per second.
+- Comments are a list with each author and time in the accessible name; the composer has a visible label and character counter announced from 900.
+
+### Key flows
+
+#### Flow 5: Keeping her songs (Chị Lan, laptop, 21:30, then the office PC next day)
+
+1. Lan has three imported songs and two weeks of history as a guest. Her Library shows "Đăng nhập để lưu bài của bạn và mở trên mọi máy." She clicks **Đăng nhập** → "Đăng ký".
+2. She types her name, email and a password; "Kiểm tra email" shows her address. She opens the mail on her phone and taps the link.
+3. The laptop tab shows Sign in with "Email đã được xác nhận." She signs in.
+4. The **moving** card appears: "Đang chuyển 3 bài và lịch sử luyện tập vào tài khoản…" — two seconds later the toast says "Đã chuyển 3 bài vào tài khoản." The initials "L" sit in the top bar.
+5. **Climax:** next day at lunch she signs in on the office PC. "Lý cây đa" is there with "Tốt nhất 72%".
+
+Failure: the Wi-Fi drops during the move. "Chưa chuyển xong — bài vẫn còn trên máy, mình sẽ thử lại lần sau." Next start, the move finishes on its own.
+
+#### Flow 6: Writing his teacher's song (Minh, 17, desktop, evening)
+
+1. Minh's club teacher gave him "Bèo dạt mây trôi" handwritten. He clicks **Thêm bài → Viết bài mới**, types the title, picks **Rê trưởng**, **2/4**, ♩ 72, and clicks "Tạo bài".
+2. The editor opens with input mode on. He presses `5` for a quarter note, then types `D` `E` `F` — each note sounds as it lands, and "Rê Mi Fa♯" appears under the notes.
+3. He wrote a G where the teacher wrote G♯: `←`, `↑`. A tied note across the bar line happens by itself when he types a half note on beat 2.
+4. `Ctrl+L`, he types the lyric "Bèo dạt mây trôi", `Space` between syllables. `Ctrl+S`: "Đã lưu · bản 1".
+5. He clicks back to the song, plays it in **Chờ** to check, finds a wrong bar, fixes it — "Đã lưu · bản 2".
+6. **Climax:** "Đăng lên Cộng đồng", he ticks "Mình có quyền chia sẻ…" (it's a dân ca), "Đăng bài". The toast offers "Xem bài đăng", and his song is first on Cộng đồng.
+
+Failure: he leaves with unsaved changes; "Lưu thay đổi trước khi rời?" saves him.
+
+#### Flow 7: Finding a song (Bác Hùng, 61, laptop, morning)
+
+1. Bác Hùng is not signed in. He opens **Cộng đồng** and sees "Bèo dạt mây trôi · bởi Minh".
+2. He opens the post, listens in **Nghe**, then practises in **Chờ**. Results: "Đúng 15/20 nốt. Kết quả lần này không được lưu." with "Đăng ký để lưu bài và lần luyện".
+3. He clicks it and chooses **"Tiếp tục với Google"**. He is back on the same post, signed in.
+4. He clicks **"Lưu về bài của tôi"** — toast "Đã lưu “Bèo dạt mây trôi” vào Bài của bạn." with "Mở bài". He taps **Thích** and writes "Cảm ơn cháu Minh, bài hay quá."
+5. **Climax:** from his own copy he practises again; this run shows in Lần luyện, and Minh sees one like and one comment on his post.
+
+Failure: he opens the post after Minh unpublished it: "Bài đăng này đã được gỡ." His saved copy, had he saved it, would still be in Bài của bạn.
+
+### Screen inventory additions
+
+| Surface | Route | Key-screen mock |
+|---|---|---|
+| Sign in, sign up, check email, guest prompt, moving your songs | `#/signin`, `#/signup` (+ overlays) | `mockups/key-auth.html` |
+| Community grid, post workspace with Bài đăng panel and comments, publish dialog, removed post, guest Results | `#/community`, `#/post/:id` | `mockups/key-community.html` |
+| Editor (input mode, palette, lyrics), new song dialog | `#/editor/:id`, `#/editor/new` | `mockups/key-editor.html` |
+| Reset password, account menu, Settings → Tài khoản, Published-state tags | — | Spine only `[ASSUMPTION]`: built from existing auth form, dialog, menu and settings section patterns. |
+
+
 ## Post-MVP Hooks
 
 Unchanged. These are not designed here; they are reserved slots so the IA doesn't block them later.
@@ -363,6 +477,12 @@ Unchanged. These are not designed here; they are reserved slots so the IA doesn'
 - `[ASSUMPTION]` That a starter library ships, and which songs are truly public domain.
 - Who writes and reviews the Nhạc lý lesson content.
 - Whether "Chậm rãi" and large-text mode should become a single "Chế độ người lớn tuổi" (senior mode) toggle.
+
+**New on 2026-12-17:**
+- Reactions: a single "Thích" is drawn; the spec may choose an emoji set.
+- The publish copyright checkbox and its wording wait for the spec's moderation and copyright decision.
+- Account deletion and data export in Settings → Tài khoản wait for the privacy decision.
+- Community search and filters, and restoring an old revision, are out of scope for this phase.
 
 **New on 2026-12-06:**
 - **The phone and tablet pass is deferred.** These audit findings stay unresolved until it happens: S1 (the phone sheet is clipped), S2 (the sheet slides sideways during phone playback), S6 (wasted width on phone engraving), L7 (drag instructions inside the phone import dialog), P7 (unlabelled icons in the phone "⋯" dialog) and the phone half of L2 (the sticky hover pill on the bottom bar; the rule "hover only on hover-capable devices" already covers it).
