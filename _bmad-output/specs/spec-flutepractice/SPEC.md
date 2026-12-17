@@ -60,8 +60,8 @@ The work has two drivers: a pain and a vision. Beginners learning sáo trúc (Vi
   - **intent:** A learner can manage flute profiles, A4, note naming, noise gate, latency calibration (tapping along with the metronome), theme (light or dark), language (VI or EN), large text and form of address (xưng hô).
   - **success:** Every setting persists across sessions and takes effect without a reload. Signed-in settings follow the learner to other devices, except per-device ones (mic and tap offsets, hint flags). Guest settings stay on the device.
 - **CAP-14**
-  - **intent:** The app installs as a PWA. Starter songs, lessons, the Tuner and a guest's own data work without a network connection. A signed-in learner's songs and history need a connection.
-  - **success:** With the network disabled after the first load, a guest can open a starter song, practise it and see Results. A signed-in learner who goes offline sees the offline notice instead of their songs, and nothing breaks.
+  - **intent:** The app installs as a PWA. Starter songs, lessons, the Tuner and a guest's own data work without a network connection. A signed-in learner's songs and history need a connection. Offline, a signed-in learner still gets the Tuner, lessons and starter songs on a default flute profile, and nothing is saved.
+  - **success:** With the network disabled after the first load, a guest can open a starter song, practise it and see Results. A signed-in learner who starts offline sees the offline notice instead of their songs, can still tune and play a starter song, and nothing is written to the device.
 - **CAP-15**
   - **intent:** A visitor can sign up and sign in with email and password (with email verification and password reset) or with Google, and can sign out. Guests keep Community browsing, the Tuner, Nhạc lý and practice of community and starter songs. The library, import, editor, publishing, saving, reactions and comments need an account.
   - **success:** Sign-up by email, then verification, then sign-in works end to end, and so does Google sign-in. A reset link sets a new password. A guest who opens a signed-in-only feature gets a sign-in prompt, not an error.
@@ -91,7 +91,7 @@ The work has two drivers: a pain and a vision. Beginners learning sáo trúc (Vi
 
 - Audio is processed on the device only. It is never recorded or uploaded, for guests and signed-in users alike. HTTPS is required.
 - The app talks only to its own origin, API included. The only third party is Google sign-in. No analytics, telemetry, CDN or third-party scripts. All assets, including every starter song and lesson, are self-hosted and precached.
-- Accounts, an API and a database, self-hosted and each running in its own container. IndexedDB holds only guest data and per-device settings. A signed-in learner's data lives only in the server database, with no copy on the device and no sync.
+- Accounts, an API and a database, self-hosted and each running in its own container (stack in the adopted `ARCHITECTURE-SPINE.md`). IndexedDB holds only guest data and per-device settings. A signed-in learner's data lives only in the server database, with no copy on the device and no sync.
 - Blow-to-display latency is under 100 ms. The cursor runs at 60 fps. Pitch error is under ±5c in a quiet room.
 - Supported browsers: current Chrome, Edge and Firefox, plus Safari 16+ on macOS. iOS and iPadOS are not target platforms. The AudioContext starts only after a user tap. The app is usable on tablets and phones.
 - Desktop-first responsive UI. Vietnamese is the default; English is available.
@@ -136,7 +136,6 @@ The work has two drivers: a pain and a vision. Beginners learning sáo trúc (Vi
 - "All melody, full notation" means one melody staff (no second voice). The CAP-19 notation list is Claude's reading of "full".
 - Saving an edit creates a new revision of the song. Each practice run keeps the revision it was played on.
 - A post is a snapshot. Edits to the author's song don't change it until the author republishes. Saved copies are independent.
-- Self-hosted Postgres and an own API in Docker, no BaaS. This is inferred from "Docker to prepare for a database". The plan's Supabase option is set aside, and stack details belong to bmad-architecture.
 - A signed-in run that ends while offline still shows Results but isn't saved, and the offline notice says why.
 - If the same song is saved from two tabs, the later save wins as a new revision.
 - Tempo presets keep their ratios, rounded to 5 BPM: drill loop 70%, "Thử chậm hơn?" −20%, Chậm rãi 50%. Storage may keep the ratio internally (no schema change).

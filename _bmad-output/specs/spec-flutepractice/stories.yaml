@@ -215,3 +215,86 @@
   description: >-
     Replace the % tempo with BPM everywhere the learner sees or sets it (CAP-7): the dock stepper shows ♩ = N based on the song's own tempo (first tempo mark from import, else 100 BPM), steps 5 BPM per −/+ or [ ] with long-press repeat, within 25–150% of the song's tempo.
     Show the original as "Gốc ♩=N" with one-tap reset. Presets keep their ratios rounded to 5 BPM (drill loop 70%, "Thử chậm hơn?" −20%, Chậm rãi 50%), and the Lần luyện history shows BPM.
+- id: "37"
+  title: Storage ports and data mode
+  description: >-
+    Move every repository behind core/ports and app/data, the single owner of the data mode (unknown, guest, migrating, remote) with epochs, per spine AD-8; only app/data may import a storage adapter (lint).
+    Split device settings into their own DeviceSettings row (Dexie version 3, data-model.md) and add the offline-unknown mode that runs Tuner, lessons and starters on an in-memory default profile (CAP-14).
+  spec_checkpoint: true
+- id: "38"
+  title: Server workspace and Docker stack
+  description: >-
+    Add the server/ npm workspace (Fastify, Drizzle, migrations on start, health check) and compose.yaml with web (Caddy serving the app, /api proxy, security headers), api, db (Postgres 18.7) and Mailpit, so one command starts everything with dev seed data (CAP-21, spine AD-23, AD-24).
+    Add the service-worker /api navigation denylist and .env.example; no user-facing feature yet.
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    Done checkpoint: the human runs docker compose up on a clean machine with only Docker installed and confirms the app loads over local HTTPS.
+- id: "39"
+  title: CI for the full stack
+  description: >-
+    Extend .github/workflows/ci.yml with server (typecheck, lint, unit), integration (Postgres 18.7 service, migrations, API tests) and images (build web and api, no push) jobs beside check and e2e (CAP-22, spine Repo & CI convention).
+    No deploy job.
+  done_checkpoint: true
+  invoke_dev_with: >-
+    Done checkpoint: the human turns on branch protection for main requiring all CI jobs; Claude cannot change GitHub repository settings.
+- id: "40"
+  title: Email sign-up and sign-in
+  description: >-
+    Email and password accounts with verification, password reset and sign-out through Better Auth, the app/auth session store, one route guard with the guest sign-in prompt, and the guest/signed-in feature split (CAP-15, spine AD-17, AD-22).
+    Includes the CSRF origin hook, callback whitelist, rate limits and Mailpit-tested mail.
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    Screens follow the bmad-ux mockups for sign-up, sign-in, reset and the guest prompt; do not start until they exist.
+- id: "41"
+  title: Google sign-in
+  description: >-
+    Add the Google provider with the verified-email linking rule and return to the route the user started from (CAP-15, spine AD-17).
+    CI covers it with a stubbed provider.
+  done_checkpoint: true
+  invoke_dev_with: >-
+    Done checkpoint: the human creates Google OAuth credentials and signs in with a real Google account on the compose stack.
+- id: "42"
+  title: Account library on the server
+  description: >-
+    The remote adapter and owner-scoped API for profiles, songs with revisions, sessions, note results, lesson progress, settings and song preferences, so a signed-in learner's library, history and settings live only in the database and appear on every device (CAP-16; revised CAP-3, 4, 10, 13, 14; spine AD-16, AD-20).
+    The server re-parses every MusicXML write under the AD-25 limits and passes the hostile fixture set.
+  spec_checkpoint: true
+- id: "43"
+  title: First sign-in upload
+  description: >-
+    On the first sign-in on a device, upload the guest's profiles, songs, song preferences, sessions, results and lesson progress to the account, then clear them locally (CAP-16, spine AD-18).
+    One tab uploads under a lock, an interrupted upload resumes only for the same user, and nothing is lost or duplicated.
+- id: "44"
+  title: Editor core
+  description: >-
+    The pure EditableScore model with operations, undo/redo and lossless MusicXML round-trip, and an editor screen for notes, rests, durations, dots, accidentals and ties with playback and save as a new revision (CAP-19, spine AD-19, AD-20).
+    Benchmark re-render against the 150 ms budget on a 100-bar score.
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    Screens follow the bmad-ux editor mockups. Done checkpoint: the human reviews the benchmark result and the editing feel before full notation is built on it.
+- id: "45"
+  title: Editor full notation and lyrics
+  description: >-
+    Extend the editor to tuplets, slurs, key, time and tempo changes, repeats and voltas, dynamics and lyrics, and open songs with extra parts or voices as a melody-only copy (CAP-19, spine AD-19).
+- id: "46"
+  title: Create a song from scratch
+  description: >-
+    Start a blank song from title, key, time signature and tempo and write it in the editor; it saves as a normal song that practises in Wait mode and can be published (CAP-20).
+- id: "47"
+  title: Community publish, browse and save
+  description: >-
+    Publish, republish and unpublish a song as a Community post, a public Community page and post page, saving a copy into the learner's songs, and in-memory practice of a post for anyone (CAP-17, spine AD-21).
+    Public pages show people only by display name.
+  invoke_dev_with: >-
+    Screens follow the bmad-ux Community mockups.
+- id: "48"
+  title: Reactions and comments
+  description: >-
+    Signed-in users react to and comment on posts and can remove their own; comments are plain text and length-capped (CAP-18, spine AD-21).
+- id: "49"
+  title: Online success-signal end-to-end
+  description: >-
+    Automate SPEC's second success scenario against the compose stack: email sign-up with local songs uploaded, a song created with lyrics and published, a guest practising it, Google sign-up (stubbed), save, react and comment.
+  done_checkpoint: true
