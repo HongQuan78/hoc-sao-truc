@@ -1,5 +1,5 @@
-﻿# KEY MAPPING: stories are defined in _bmad-output/specs/spec-flutepractice/stories.yaml (no epics file).
-# Key {epic}-{id}-slug uses the stories.yaml id as the story number: epic 1 = MVP stories 1-23, epic 2 = UX redesign stories 24-35.
+# KEY MAPPING: stories are defined in _bmad-output/specs/spec-flutepractice/stories.yaml (no epics file).
+# Key {epic}-{id}-slug uses the stories.yaml id as the story number: epic 1 = MVP stories 1-23, epic 2 = UX redesign stories 24-35 plus story 36 (tempo in BPM), epic 3 = online phase stories 37-49.
 
 # STATUS DEFINITIONS:
 # ==================
@@ -32,7 +32,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-06-2026 22:40
-last_updated: 2026-12-16
+last_updated: 12-17-2026 10:00
 project: FlutePractice
 project_key: NOKEY
 tracking_system: file-system
@@ -77,4 +77,21 @@ development_status:
   2-33-settings-redesign-with-data-and-about: review
   2-34-global-states-errors-and-offline-indicator: review
   2-35-dark-theme-for-direction-c-and-redesign-sign-off: review
+  2-36-tempo-in-bpm: review
   epic-2-retrospective: optional
+
+  epic-3: backlog
+  3-37-storage-ports-and-data-mode: backlog
+  3-38-server-workspace-and-docker-stack: backlog
+  3-39-ci-for-the-full-stack: backlog
+  3-40-email-sign-up-and-sign-in: backlog
+  3-41-google-sign-in: backlog
+  3-42-account-library-on-the-server: backlog
+  3-43-first-sign-in-upload: backlog
+  3-44-editor-core: backlog
+  3-45-editor-full-notation-and-lyrics: backlog
+  3-46-create-a-song-from-scratch: backlog
+  3-47-community-publish-browse-and-save: backlog
+  3-48-reactions-and-comments: backlog
+  3-49-online-success-signal-end-to-end: backlog
+  epic-3-retrospective: optional
