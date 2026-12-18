@@ -574,7 +574,8 @@ describe('Lesson player (CAP-12) — matrix', () => {
     await waitFor(() => expect(screen.getByTestId('play-step').dataset.mode).toBe('choose'));
     expect(screen.getByTestId('mic-note')).toBeTruthy();
     // The per-browser help is the accordion: the detected browser first and open.
-    const help = screen.getByTestId('mic-denied-help');
+    // It follows the start promise, a tick after the engine's error state flips the step to choose.
+    const help = await screen.findByTestId('mic-denied-help');
     expect(help.dataset.variant).toBe('accordion');
     const items = help.querySelectorAll('details');
     expect(items.length).toBeGreaterThan(1);
