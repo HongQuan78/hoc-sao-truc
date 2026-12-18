@@ -6,7 +6,6 @@ import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
 import { INITIAL_TRANSPORT_STATE, transport, useTransportStore } from '../../app/transport';
 import type { PitchFrame } from '../../core/pitch';
 import { DEFAULT_SETTINGS, type AbSection } from '../../core/schemas';
@@ -94,6 +93,15 @@ vi.mock('../../adapters/score/osmd-renderer', () => ({
 }));
 
 import { SongScreen } from './SongScreen';
+import { closeData, data } from '../../app/data';
+import { appError } from '../../core/errors';
+import { err } from '../../core/result';
+
+/** Every stored session of the one song these tests play (newest first). */
+async function storedSessions() {
+  const r = await data.repos()!.practice.listForScore('starter:trong-com');
+  return r.ok ? r.value : [];
+}
 
 const HOP = 512 / 48000;
 let clock = 0;
@@ -125,8 +133,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
   vi.useRealTimers();
 });
 
@@ -356,11 +363,11 @@ describe('Results and history (CAP-10)', () => {
     expect(runHistory.getByTestId('history-current').textContent).toBe('Lần này');
     expect(runHistory.getByTestId('history-item').getAttribute('data-current')).toBe('true');
 
-    const db = useStorageStore.getState().db!;
-    const sessions = await db.PracticeSession.toArray();
+    const sessions = await storedSessions();
     expect(sessions).toHaveLength(1);
     expect(sessions[0]).toMatchObject({ scoreId: 'starter:trong-com', mode: 'wait', abSection: null, pctOnTime: null });
-    expect(await db.NoteResult.where('sessionId').equals(sessions[0].id).count()).toBe(total);
+    const rows = await data.repos()!.practice.rowsFor(sessions[0].id);
+    expect(rows.ok && rows.value).toHaveLength(total);
 
     const history = screen.getByTestId('practice-history');
     await waitFor(() => expect(within(history).getAllByTestId('history-item')).toHaveLength(1));
@@ -445,8 +452,7 @@ describe('Results and history (CAP-10)', () => {
 
   it('a failed save still opens Results, with the error notice; nothing is half-written', async () => {
     await openSong();
-    const db = useStorageStore.getState().db!;
-    const bulkAdd = vi.spyOn(db.NoteResult, 'bulkAdd').mockRejectedValue(new Error('QuotaExceededError'));
+    const saveRun = vi.spyOn(data.repos()!.practice, 'saveRun').mockResolvedValue(err(appError('storage.write', 'QuotaExceededError')));
     act(() => transport.setMode('wait'));
     await listen();
     finish();
@@ -454,14 +460,13 @@ describe('Results and history (CAP-10)', () => {
     const notice = await within(sheet()!).findByRole('alert');
     expect(notice.getAttribute('data-code')).toBe('storage.write');
     expect(within(notice).getByText('Chưa lưu được')).toBeTruthy();
-    expect(bulkAdd).toHaveBeenCalled();
-    expect(await db.PracticeSession.count()).toBe(0);
-    expect(await db.NoteResult.count()).toBe(0);
-    bulkAdd.mockRestore();
+    expect(saveRun).toHaveBeenCalled();
+    saveRun.mockRestore();
+    expect(await storedSessions()).toHaveLength(0);
   });
 
   it('history labels looped sessions by measureLabel: "Ô a–b", or "Ô a" for one bar; fields read apart', async () => {
-    const save = createRunSaver({ db: () => useStorageStore.getState().db });
+    const save = createRunSaver({ run: data.run });
     const saveLoop = async (runId: string, abSection: AbSection) => {
       const rows = [{ sessionId: runId, noteKey: '1:0:0', measureIndex: 1, expectedMidi: 74, measuredMidi: 74, centsFromTarget: 2, state: 'correct' as const, onsetMs: null }];
       const snapshot = { mode: 'wait' as const, profile: useProfileStore.getState().profiles[0], scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: 100, abSection, offsets: { micOffsetMs: 0, tapOffsetMs: 0 } };
@@ -486,7 +491,7 @@ describe('Results and history (CAP-10)', () => {
     play(transport.currentNote()!.midi);
     act(() => key('Escape'));
     expect(sheet()).toBeNull();
-    expect(await useStorageStore.getState().db!.PracticeSession.count()).toBe(0);
+    expect(await storedSessions()).toHaveLength(0);
     expect(await screen.findByTestId('history-empty')).toBeTruthy();
   });
 });

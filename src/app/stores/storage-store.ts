@@ -1,18 +1,18 @@
 import { create } from 'zustand';
 import type { AppError } from '../../core/errors';
-import type { FlutePracticeDb } from '../../adapters/storage/db';
 
 export type StorageState = {
-  db: FlutePracticeDb | null;
+  /** True while user data can be read and written (app/data has an adapter set). */
+  ready: boolean;
   /** Set on `blocked` / `versionchange` / open failure; the shell shows a reload prompt. */
   issue: AppError | null;
-  setDb: (db: FlutePracticeDb | null) => void;
+  setReady: (ready: boolean) => void;
   setIssue: (issue: AppError | null) => void;
 };
 
 export const useStorageStore = create<StorageState>()((set) => ({
-  db: null,
+  ready: false,
   issue: null,
-  setDb: (db) => set({ db }),
+  setReady: (ready) => set({ ready }),
   setIssue: (issue) => set({ issue }),
 }));

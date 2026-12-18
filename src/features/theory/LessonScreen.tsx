@@ -29,7 +29,7 @@ export function LessonScreen({ params }: { params: Record<string, string> }) {
   const t = useT();
   const slug = params.slug ?? '';
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const db = useStorageStore((s) => s.db);
+  const ready = useStorageStore((s) => s.ready);
   const storageIssue = useStorageStore((s) => s.issue);
   const progressLoaded = useTheoryStore((s) => s.loaded);
   // The active flute decides play steps (mic vs choose) when they mount, so wait for it too.
@@ -55,7 +55,7 @@ export function LessonScreen({ params }: { params: Record<string, string> }) {
 
   useEffect(() => {
     void useTheoryStore.getState().load();
-  }, [db, storageIssue]);
+  }, [ready, storageIssue]);
 
   useEffect(() => {
     let live = true;

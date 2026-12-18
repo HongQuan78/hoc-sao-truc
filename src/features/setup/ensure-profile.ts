@@ -1,16 +1,16 @@
 import { loadChart } from '../../app/content/fingering';
-import { renderToken, t } from '../../app/i18n';
+import { DEFAULT_HOLES, DEFAULT_TONG, defaultProfileName } from '../../app/stores/default-profile';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
 import type { AppError } from '../../core/errors';
-import { tongName, type Tong } from '../../core/music';
+import type { Tong } from '../../core/music';
 import { ok, type Result } from '../../core/result';
 import type { InstrumentProfile } from '../../core/schemas';
 
 /** Gió Trúc draws 6-hole fingerings only (10 holes are out of scope). */
-export const SETUP_HOLES = 6;
-/** The flute "Xem bài nhạc trước" / "Bỏ qua thiết lập" creates: Rê is the most common beginner flute. */
-export const DEFAULT_TONG: Tong = 'D';
+export const SETUP_HOLES = DEFAULT_HOLES;
+/** The flute "Xem bài nhạc trước" / "Bỏ qua thiết lập" creates (shared with the offline default, app/stores/default-profile). */
+export { DEFAULT_TONG };
 
 /**
  * Activates the profile for (tông, 6 holes), preferring the active one when it
@@ -31,7 +31,7 @@ export async function ensureProfile(tong: Tong): Promise<Result<InstrumentProfil
   }
   const naming = useSettingsStore.getState().settings.naming;
   return store.create({
-    name: t('settings.flute.defaultName', { tong: renderToken(t, tongName(tong, naming)) }),
+    name: defaultProfileName(tong, naming),
     tong,
     holes: SETUP_HOLES,
   });

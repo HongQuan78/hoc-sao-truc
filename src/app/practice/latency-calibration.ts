@@ -15,7 +15,7 @@ import type { AppError } from '../../core/errors';
 import type { Result } from '../../core/result';
 import { CALIBRATION_CLICKS, CALIBRATION_MATCH_MS, CALIBRATION_PATTERN, calibrateTaps, matchTaps, secondsPerBeat } from '../../core/timing';
 import { engine, type EngineTiming } from '../audio-engine';
-import { useSettingsStore } from '../stores/settings-store';
+import { useDeviceSettingsStore } from '../stores/device-settings-store';
 import { lessonAudio, type LessonAudio, type PatternRun } from '../theory/lesson-audio';
 import { micOffsetOf, type Timers } from './timed-session';
 
@@ -46,7 +46,7 @@ export type LatencyCalibrationDeps = {
   audio: Pick<LessonAudio, 'startPattern' | 'now' | 'release'>;
   timing: () => Pick<EngineTiming, 'inputLatencyS'> | null;
   timers: Timers;
-  /** Writes both offsets (through `useSettingsStore.update`). */
+  /** Writes both offsets (through `useDeviceSettingsStore.update`). */
   save: (offsets: CalibrationOffsets) => Promise<Result<unknown, AppError>>;
 };
 
@@ -172,8 +172,5 @@ export const latencyCalibration: LatencyCalibration = createLatencyCalibration({
     set: (fn, ms) => globalThis.setTimeout(fn, ms),
     clear: (id) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>),
   },
-  save: (offsets) => {
-    const { settings, update } = useSettingsStore.getState();
-    return update({ device: { ...settings.device, ...offsets } });
-  },
+  save: (offsets) => useDeviceSettingsStore.getState().update(offsets),
 });

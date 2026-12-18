@@ -16,7 +16,7 @@ type IdbOpen = { result: IdbDb; error: unknown; onsuccess: (() => void) | null; 
 
 /**
  * Stores a flute profile and makes it active, straight in IndexedDB. The
- * Settings row is an old one (no `device.headphoneHintSeen`): it must read as
+ * DeviceSettings row is a partial one (no `headphoneHintSeen`): it must read as
  * false, so the hint shows.
  */
 async function seedProfile(page: Page) {
@@ -29,7 +29,7 @@ async function seedProfile(page: Page) {
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
           const db = open.result;
-          const tx = db.transaction(['InstrumentProfile', 'Settings'], 'readwrite');
+          const tx = db.transaction(['InstrumentProfile', 'Settings', 'DeviceSettings'], 'readwrite');
           tx.objectStore('InstrumentProfile').put({ id: 'e2e-flute', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 440 });
           tx.objectStore('Settings').put({
             id: 'settings',
@@ -40,7 +40,11 @@ async function seedProfile(page: Page) {
             largeText: false,
             address: 'ban',
             noiseGateRms: 0.01,
-            device: { micOffsetMs: null, tapOffsetMs: 0 },
+          });
+          tx.objectStore('DeviceSettings').put({
+            id: 'device',
+            micOffsetMs: null,
+            tapOffsetMs: 0,
           });
           tx.oncomplete = () => {
             db.close();

@@ -180,8 +180,8 @@ describe('core/musicxml transpose + cache rows (AD-5)', () => {
     const up = transposeNotes(r.value.notes, 2);
     expect(up.map((n) => n.midi)).toEqual(r.value.notes.map((n) => n.midi + 2));
     expect(up.map((n) => n.noteKey)).toEqual(r.value.notes.map((n) => n.noteKey));
-    const rows = toExpectedNotes('s1', -3, r.value.notes);
-    expect(rows[0]).toMatchObject({ scoreId: 's1', transpose: -3, parserVersion: PARSER_VERSION, midi: 71 });
+    const rows = toExpectedNotes('s1', 1, -3, r.value.notes);
+    expect(rows[0]).toMatchObject({ scoreId: 's1', revision: 1, transpose: -3, parserVersion: PARSER_VERSION, midi: 71 });
     for (const row of rows) expect(validateExpectedNote(row).ok).toBe(true);
     expect(PARSER_VERSION).toBe(1);
   });

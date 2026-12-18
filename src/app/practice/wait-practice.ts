@@ -28,7 +28,7 @@ export type PracticeMic = Pick<AudioEngine, 'start' | 'resume' | 'state' | 'last
 /** "Thử chậm hơn?" lowers the tempo ratio by this many points; the transport snaps it to the 5 BPM grid and the range. */
 export const CHIP_TEMPO_STEP = 20;
 
-/** The once-per-device headphone hint flag (`Settings.device.headphoneHintSeen`). */
+/** The once-per-device headphone hint flag (`DeviceSettings.headphoneHintSeen`). */
 export type HeadphoneHintFlag = HintFlag;
 
 export type WaitPracticeDeps = Omit<WaitSessionDeps, 'source' | 'transport'> & {
@@ -40,7 +40,7 @@ export type WaitPracticeDeps = Omit<WaitSessionDeps, 'source' | 'transport'> & {
   transportStore: TransportStoreLike;
   timers?: Timers;
   headphoneHint?: HeadphoneHintFlag;
-  /** The once-per-device "audio looks late" Results suggestion (`Settings.device.latencyHintSeen`, story 17). */
+  /** The once-per-device "audio looks late" Results suggestion (`DeviceSettings.latencyHintSeen`, story 17). */
   latencyHint?: HintFlag;
 };
 

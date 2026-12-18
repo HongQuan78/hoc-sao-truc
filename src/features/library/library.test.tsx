@@ -7,7 +7,6 @@ import { bootStorage } from '../../app/storage/boot';
 import { splitLibrary, useLibraryStore, type StarterInfo } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
 import { useToastStore } from '../../app/toast';
 import { DEFAULT_SETTINGS, type Score } from '../../core/schemas';
 import { DEFAULT_SCORING_CONFIG, runMetrics } from '../../core/scoring';
@@ -15,8 +14,23 @@ import { buildMidi, THREE_TRACKS, type FixtureSong } from '../../test-fixtures/m
 import { FIXTURES } from '../../test-fixtures/musicxml/golden';
 import { ImportDialog } from './ImportDialog';
 import { HIGHLIGHT_MS, LibraryScreen } from './LibraryScreen';
+import { closeData, data, suspendData } from '../../app/data';
 
 let counter = 0;
+let dbName = '';
+const repos = () => data.repos()!;
+const storedScores = async () => {
+  const r = await repos().scores.list();
+  return r.ok ? r.value : [];
+};
+const storedPref = async (id: string) => {
+  const r = await repos().songPrefs.list();
+  return r.ok ? r.value.find((p) => p.scoreId === id) : undefined;
+};
+const storedScore = async (id: string) => {
+  const r = await repos().scores.get(id);
+  return r.ok ? r.value : null;
+};
 
 beforeEach(async () => {
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
@@ -30,13 +44,13 @@ beforeEach(async () => {
     lastImportedId: null,
   });
   useToastStore.setState({ queue: [], held: false });
-  await bootStorage(`library-ui-test-${++counter}`);
+  dbName = `library-ui-test-${++counter}`;
+  await bootStorage(dbName);
   await useProfileStore.getState().create({ name: 'Sáo Rê', tong: 'D', holes: 6 });
 });
 
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
   window.location.hash = '';
 });
 
@@ -149,8 +163,7 @@ describe('Library screen (CAP-3)', () => {
     await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xoá' })));
     await waitFor(() => expect(cards()).toHaveLength(4));
     expect(screen.queryByRole('dialog')).toBeNull();
-    const db = useStorageStore.getState().db!;
-    expect((await db.Score.toArray()).map((s) => s.title)).not.toContain('Bài cũ');
+    expect((await storedScores()).map((s) => s.title)).not.toContain('Bài cũ');
     // Focus moves to the section rather than falling to <body>.
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Bài của bạn' })));
   });
@@ -160,8 +173,7 @@ describe('Library screen (CAP-3)', () => {
     render(<LibraryScreen />);
     openMenu(card('Bài giữ'));
     fireEvent.click(within(card('Bài giữ')).getByRole('menuitem', { name: 'Xoá' }));
-    const db = useStorageStore.getState().db;
-    useStorageStore.setState({ db: null });
+    const restore = suspendData();
     await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xoá' })));
     await waitFor(() => expect(toasts()).toHaveLength(1));
     expect(`${toasts()[0].message} ${toasts()[0].detail}`).toBe('Chưa lưu được. Hãy thử lại. Nếu vẫn chưa được, bạn tải lại trang nhé.');
@@ -169,12 +181,12 @@ describe('Library screen (CAP-3)', () => {
     expect(toasts()[0].action?.label).toBe('Thử lại');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(card('Bài giữ')).toBeTruthy();
-    useStorageStore.setState({ db });
+    restore();
     // "Thử lại" runs the delete again: it succeeds now, the card goes and so does the toast.
     await act(async () => toasts()[0].action!.run());
     await waitFor(() => expect(screen.queryByText('Bài giữ')).toBeNull());
     await waitFor(() => expect(toasts()).toHaveLength(0));
-    expect((await db!.Score.toArray()).map((s) => s.title)).not.toContain('Bài giữ');
+    expect((await storedScores()).map((s) => s.title)).not.toContain('Bài giữ');
   });
 
   it('the card saved last scrolls into view with a highlight, once, cleared after HIGHLIGHT_MS', async () => {
@@ -219,7 +231,7 @@ describe('Library screen (CAP-3)', () => {
 describe('Library practice summary (CAP-10)', () => {
   /** A saved one-note Chờ run of `scoreId` at `at`, right or wrong. */
   async function saveRun(scoreId: string, runId: string, at: number, right: boolean) {
-    const save = createRunSaver({ db: () => useStorageStore.getState().db, now: () => at });
+    const save = createRunSaver({ run: data.run, now: () => at });
     const rows = [{ sessionId: runId, noteKey: '0:0:0', measureIndex: 0, expectedMidi: 74, measuredMidi: 74, centsFromTarget: 3, state: right ? ('correct' as const) : ('wrong' as const), onsetMs: null }];
     const run: FinishedRun = {
       runId,
@@ -269,17 +281,16 @@ describe('Hidden and retired starter songs (storage v2)', () => {
     expect(within(hiddenBox()!).getByText(order[1]!)).toBeTruthy();
 
     // Stored, and the song itself (score, deep link target) is untouched.
-    const db = useStorageStore.getState().db!;
     const id = useLibraryStore.getState().scores.find((s) => s.title === order[1])!.id;
-    expect(await db.SongPref.get(id)).toEqual({ scoreId: id, hidden: true });
-    expect(await db.Score.get(id)).toBeTruthy();
+    expect(await storedPref(id)).toEqual({ scoreId: id, hidden: true });
+    expect(await storedScore(id)).toBeTruthy();
 
     await act(async () => fireEvent.click(within(hiddenBox()!).getByRole('button', { name: 'Hiện lại' })));
     await waitFor(() => expect(hiddenBox()).toBeNull());
     expect(starterCards().map(titleOf)).toEqual(order);
     // Focus moves to the restored card's link.
     await waitFor(() => expect(document.activeElement).toBe(within(starterCards()[1]!).getByRole('link', { name: order[1]! })));
-    expect(await db.SongPref.get(id)).toBeUndefined();
+    expect(await storedPref(id)).toBeUndefined();
   });
 
   it('all three starters hidden: the starters list is empty and the link reads (3), after a reload too', async () => {
@@ -290,10 +301,9 @@ describe('Hidden and retired starter songs (storage v2)', () => {
     expect(within(hiddenBox()!).getByText('Hiện bài mẫu đã ẩn (3)')).toBeTruthy();
 
     // Reload: a fresh store hydrated from the same database.
-    const name = useStorageStore.getState().db!.name;
-    useStorageStore.getState().db!.close();
+    closeData();
     useLibraryStore.setState({ scores: [], starters: {}, prefs: {}, loaded: false });
-    await act(async () => bootStorage(name));
+    await act(async () => bootStorage(dbName));
     await waitFor(() => expect(hiddenBox()).toBeTruthy());
     expect(starterCards()).toHaveLength(0);
     expect(within(hiddenBox()!).getByText('Hiện bài mẫu đã ẩn (3)')).toBeTruthy();
@@ -302,8 +312,7 @@ describe('Hidden and retired starter songs (storage v2)', () => {
   it('a failed hide shows an error toast and changes nothing', async () => {
     render(<LibraryScreen />);
     const first = starterCards()[0]!;
-    const db = useStorageStore.getState().db;
-    useStorageStore.setState({ db: null });
+    const restore = suspendData();
     openMenu(first);
     await act(async () => fireEvent.click(within(first).getByRole('menuitem', { name: 'Ẩn' })));
     await waitFor(() => expect(toasts()).toHaveLength(1));
@@ -311,16 +320,16 @@ describe('Hidden and retired starter songs (storage v2)', () => {
     expect(starterCards()).toHaveLength(3);
     expect(hiddenBox()).toBeNull();
     expect(useLibraryStore.getState().prefs).toEqual({});
-    useStorageStore.setState({ db });
+    restore();
   });
 
   it('a retired starter is one of the learner\'s songs: "Bài mẫu cũ", its best score, and delete removes score, cache, history and prefs', async () => {
-    const db = useStorageStore.getState().db!;
     const trongCom = useLibraryStore.getState().scores.find((s) => s.id === 'starter:trong-com')!;
     const retired: Score = { ...trongCom, id: 'starter:bai-cu', title: 'Bài cũ đã bỏ', importedAt: 5 };
-    await db.Score.put(retired);
-    await db.ExpectedNote.put({ scoreId: retired.id, transpose: 0, parserVersion: 1, noteKey: '0:0:0', measureIndex: 0, measureLabel: '1', beatInMeasure: 0, startBeat: 0, durationBeat: 1, passIndex: 0, midi: 74 });
-    const save = createRunSaver({ db: () => useStorageStore.getState().db, now: () => new Date(2026, 10, 20, 9).getTime() });
+    await repos().scores.put(retired);
+    const noteKey = { scoreId: retired.id, revision: 1, transpose: 0, parserVersion: 1 };
+    await repos().expectedNotes.replace(noteKey, [{ ...noteKey, noteKey: '0:0:0', measureIndex: 0, measureLabel: '1', beatInMeasure: 0, startBeat: 0, durationBeat: 1, passIndex: 0, midi: 74 }]);
+    const save = createRunSaver({ run: data.run, now: () => new Date(2026, 10, 20, 9).getTime() });
     const rows = [{ sessionId: 'old-run', noteKey: '0:0:0', measureIndex: 0, expectedMidi: 74, measuredMidi: 74, centsFromTarget: 0, state: 'correct' as const, onsetMs: null }];
     const saved = await save({
       runId: 'old-run',
@@ -348,11 +357,11 @@ describe('Hidden and retired starter songs (storage v2)', () => {
     fireEvent.click(within(retiredCard).getByRole('menuitem', { name: 'Xoá' }));
     await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xoá' })));
     await waitFor(() => expect(titles()).not.toContain('Bài cũ đã bỏ'));
-    expect(await db.Score.get(retired.id)).toBeUndefined();
-    expect(await db.ExpectedNote.where('scoreId').equals(retired.id).count()).toBe(0);
-    expect(await db.PracticeSession.where('scoreId').equals(retired.id).count()).toBe(0);
-    expect(await db.NoteResult.where('sessionId').equals('old-run').count()).toBe(0);
-    expect(await db.SongPref.get(retired.id)).toBeUndefined();
+    expect(await storedScore(retired.id)).toBeNull();
+    expect(await repos().expectedNotes.get(noteKey)).toEqual({ ok: true, value: null });
+    expect(await repos().practice.listForScore(retired.id)).toEqual({ ok: true, value: [] });
+    expect(await repos().practice.rowsFor('old-run')).toEqual({ ok: true, value: [] });
+    expect(await storedPref(retired.id)).toBeUndefined();
     expect(useLibraryStore.getState().prefs[retired.id]).toBeUndefined();
   });
 
@@ -365,23 +374,22 @@ describe('Hidden and retired starter songs (storage v2)', () => {
     expect(screen.getByTestId('library-empty')).toBeTruthy();
     const r = await useLibraryStore.getState().remove('starter:ly-cay-da');
     expect(r.ok).toBe(false);
-    expect(await useStorageStore.getState().db!.Score.get('starter:ly-cay-da')).toBeTruthy();
+    expect(await storedScore('starter:ly-cay-da')).toBeTruthy();
   });
 
   it('a current starter still cannot be deleted', async () => {
     const r = await useLibraryStore.getState().remove('starter:trong-com');
     expect(r.ok).toBe(false);
-    expect(await useStorageStore.getState().db!.Score.get('starter:trong-com')).toBeTruthy();
+    expect(await storedScore('starter:trong-com')).toBeTruthy();
   });
 
   it('saveTempo stores the clamped ratio (no grid: the transport snaps to BPM) and keeps the hidden flag', async () => {
     const { saveTempo, setHidden } = useLibraryStore.getState();
-    const db = useStorageStore.getState().db!;
     await setHidden('starter:trong-com', true);
     await saveTempo('starter:trong-com', 72);
     expect(useLibraryStore.getState().prefs['starter:trong-com']).toEqual({ scoreId: 'starter:trong-com', tempoPct: 72, hidden: true });
     await saveTempo('starter:trong-com', 500);
-    expect(await db.SongPref.get('starter:trong-com')).toEqual({ scoreId: 'starter:trong-com', tempoPct: 150, hidden: true });
+    expect(await storedPref('starter:trong-com')).toEqual({ scoreId: 'starter:trong-com', tempoPct: 150, hidden: true });
     await saveTempo('starter:trong-com', Number.NaN);
     expect(useLibraryStore.getState().prefs['starter:trong-com']?.tempoPct).toBe(100);
   });
@@ -460,13 +468,12 @@ describe('Import dialog (CAP-3, CAP-5)', () => {
   it('a failed save keeps the dialog open with an error', async () => {
     await openWith(new File([FIXTURES['ties.musicxml']], 'ties.musicxml'));
     await screen.findByTestId('import-summary');
-    const db = useStorageStore.getState().db;
-    useStorageStore.setState({ db: null });
+    const restore = suspendData();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Lưu bài' })));
     expect(await screen.findByText('Chưa lưu được')).toBeTruthy();
     expect(useLibraryStore.getState().importRequest.open).toBe(true);
     expect(toasts()).toHaveLength(0);
-    useStorageStore.setState({ db });
+    restore();
   });
 
   it('one note below the flute: offers "Dịch giọng +2" / "Giữ nguyên" and saves the accepted transpose', async () => {
@@ -723,11 +730,9 @@ describe('MIDI import (CAP-4)', () => {
     expect(notes.ok && notes.value.map((n) => n.midi)).toEqual([74, 76, 78, 79, 81]);
 
     // Reload: a fresh store hydrated from the same database.
-    const name = useStorageStore.getState().db!.name;
-    useStorageStore.getState().db?.close();
-    useStorageStore.setState({ db: null });
+    closeData();
     useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
-    await bootStorage(name);
+    await bootStorage(dbName);
     render(<LibraryScreen />);
     const c = card('Ba bè');
     expect(within(c).getByTestId('experimental-chip').textContent).toBe('Thử nghiệm');

@@ -1,20 +1,10 @@
-import type { AppError } from '../../core/errors';
-import { err, ok, type Result } from '../../core/result';
+import type { SongPrefPatch, SongPrefRepo } from '../../core/ports';
+import { err, ok } from '../../core/result';
 import { validateSongPref, type SongPref } from '../../core/schemas';
 import { toStorageError, toWriteError, type FlutePracticeDb } from './db';
 
-/** The fields a learner can change; `undefined` clears that field. */
-export type SongPrefPatch = Partial<Pick<SongPref, 'tempoPct' | 'hidden'>>;
-
-export type SongPrefRepo = {
-  /** Every stored preference that passes the schema; invalid rows are skipped. */
-  list(): Promise<Result<SongPref[], AppError>>;
-  /**
-   * Reads the stored row, merges the patch, validates (AD-8) and writes it.
-   * A row left with neither field is deleted. Returns the stored row, or null when deleted.
-   */
-  patch(scoreId: string, patch: SongPrefPatch): Promise<Result<SongPref | null, AppError>>;
-};
+/** The port, re-exported for the adapter tests. */
+export type { SongPrefPatch, SongPrefRepo };
 
 /** Drops `undefined` fields so the stored row only carries what is set. */
 function compact(pref: SongPref): SongPref {

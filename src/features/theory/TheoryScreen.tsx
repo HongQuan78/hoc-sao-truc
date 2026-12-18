@@ -282,7 +282,7 @@ function TheorySkeleton() {
 export function TheoryScreen() {
   const t = useT();
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
-  const db = useStorageStore((s) => s.db);
+  const storageReady = useStorageStore((s) => s.ready);
   const storageIssue = useStorageStore((s) => s.issue);
   const progress = useTheoryStore((s) => s.progress);
   const progressLoaded = useTheoryStore((s) => s.loaded);
@@ -302,7 +302,7 @@ export function TheoryScreen() {
 
   useEffect(() => {
     void useTheoryStore.getState().load();
-  }, [db, storageIssue]);
+  }, [storageReady, storageIssue]);
 
   const suggestion = ready ? continueSuggestion(lessons, progress) : null;
   const currentSlug = suggestion?.inProgress ? suggestion.lesson.slug : null;

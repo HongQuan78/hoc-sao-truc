@@ -1,28 +1,23 @@
 import type { AppError } from '../../core/errors';
+import type { SyncedSettingsRepo } from '../../core/ports';
 import { err, ok, type Result } from '../../core/result';
 import { isRecord } from '../../core/schemas/validate';
 import { DEFAULT_SETTINGS, SETTINGS_ID, validateSettings, type Settings } from '../../core/schemas';
 import { toStorageError, toWriteError, type FlutePracticeDb } from './db';
 
-export type SettingsRepo = {
-  /**
-   * The stored record merged over the defaults (deep for `device` and
-   * `naming`), so a row written before a field existed reads it as its
-   * default (no Dexie version bump); the defaults when nothing is stored.
-   */
-  get(): Promise<Result<Settings, AppError>>;
-  /** Validates against the core schema before writing (AD-8). */
-  put(settings: Settings): Promise<Result<Settings, AppError>>;
-};
-
-/** A stored row over `DEFAULT_SETTINGS`; nested `device` and `naming` are merged field by field. */
+/**
+ * A stored row over `DEFAULT_SETTINGS`; nested `naming` is merged field by
+ * field, so a row written before a field existed reads it as its default (no
+ * Dexie version bump). A leftover `device` (moved to DeviceSettings in v3) is dropped.
+ */
 export function withDefaults(row: unknown): unknown {
   if (!isRecord(row)) return row;
-  const nested = (key: 'device' | 'naming') => (isRecord(row[key]) ? { ...DEFAULT_SETTINGS[key], ...row[key] } : (row[key] ?? DEFAULT_SETTINGS[key]));
-  return { ...DEFAULT_SETTINGS, ...row, device: nested('device'), naming: nested('naming') };
+  const { device: _device, ...rest } = row;
+  const naming = isRecord(rest.naming) ? { ...DEFAULT_SETTINGS.naming, ...rest.naming } : (rest.naming ?? DEFAULT_SETTINGS.naming);
+  return { ...DEFAULT_SETTINGS, ...rest, naming };
 }
 
-export function createSettingsRepo(db: FlutePracticeDb): SettingsRepo {
+export function createSettingsRepo(db: FlutePracticeDb): SyncedSettingsRepo {
   return {
     async get() {
       try {
@@ -32,7 +27,7 @@ export function createSettingsRepo(db: FlutePracticeDb): SettingsRepo {
         return err(toStorageError(e));
       }
     },
-    async put(settings) {
+    async put(settings: Settings): Promise<Result<Settings, AppError>> {
       const valid = validateSettings(settings);
       if (!valid.ok) return valid;
       try {

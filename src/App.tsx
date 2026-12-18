@@ -4,6 +4,7 @@
  * import features/ or ui/, so this is the one place that joins them.
  */
 import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { useDataMode } from './app/data';
 import { renderToken, useT } from './app/i18n';
 import { useOfflineToast, useOnline } from './app/network/online';
 import { useToastHold, useUpdateToast } from './app/pwa';
@@ -166,6 +167,8 @@ export function App() {
   const route = useRoute();
   const holdForSetup = useFirstRunRedirect(route);
   const importOpen = useLibraryStore((s) => s.importRequest.open);
+  // Offline signed-in device (AD-8): imports would only live in memory, so every import entry point is hidden.
+  const canImport = useDataMode() !== 'unknown';
   const onDrop = useCallback((file: File) => useLibraryStore.getState().openImport(file), []);
   const fluteLabel = useFluteChipLabel();
   const Screen = useScreen(route?.name ?? 'library');
@@ -192,7 +195,7 @@ export function App() {
           nav: { label: t('nav.label'), items },
           flute: fluteLabel ? { label: fluteLabel, href: hrefs.settingsSection('flute') } : null,
           status: online ? null : <OfflineChip label={t('shell.offline.chip')} />,
-          importAction: { label: t('shell.import'), onClick: openImport },
+          importAction: canImport ? { label: t('shell.import'), onClick: openImport } : null,
         }}
         banners={<StorageNotice />}
         dimmed={dimmed}
@@ -209,7 +212,7 @@ export function App() {
           <PageSkeleton />
         ) : null}
       </AppShell>
-      <DropZone title={t('import.drop')} hint={t('import.dropHint')} onFile={onDrop} />
+      {canImport && <DropZone title={t('import.drop')} hint={t('import.dropHint')} onFile={onDrop} />}
       {importOpen && (
         <Suspense fallback={null}>
           <ImportDialog />

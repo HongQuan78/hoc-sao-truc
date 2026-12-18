@@ -7,10 +7,10 @@ import { DEFAULT_SETTINGS, type FingeringChart, type InstrumentProfile } from '.
 import { bootStorage } from '../storage/boot';
 import { useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
-import { useStorageStore } from '../stores/storage-store';
 import { deriveEngineConfig, startConfigBridge } from './config-bridge';
 import { createAudioEngine } from './engine';
 import { engine as appEngine } from './index';
+import { closeData, data } from '../data';
 
 const profile = (id: string, tong: string, a4Hz: number): InstrumentProfile => ({
   id,
@@ -104,11 +104,10 @@ describe('the exported engine and the real settings store', () => {
       const r = await useSettingsStore.getState().update({ noiseGateRms: 0.02 });
       expect(r.ok).toBe(true);
       expect(appEngine.config.gateRms).toBe(0.02);
-      const stored = await useStorageStore.getState().db!.Settings.toArray();
-      expect(stored[0].noiseGateRms).toBe(0.02);
+      const stored = await data.repos()!.settings.get();
+      expect(stored.ok && stored.value.noiseGateRms).toBe(0.02);
     } finally {
-      useStorageStore.getState().db?.close();
-      useStorageStore.setState({ db: null });
+      closeData();
     }
   });
 });
@@ -120,8 +119,7 @@ describe('a gate stored before boot (story 19)', () => {
       // Session 1: store the gate, then close the database.
       await bootStorage(dbName);
       expect((await useSettingsStore.getState().update({ noiseGateRms: 0.04 })).ok).toBe(true);
-      useStorageStore.getState().db?.close();
-      useStorageStore.setState({ db: null });
+      closeData();
 
       // A fresh page: in-memory settings are back to the defaults.
       useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
@@ -132,8 +130,7 @@ describe('a gate stored before boot (story 19)', () => {
       expect(useSettingsStore.getState().settings.noiseGateRms).toBe(0.04);
       expect(appEngine.config.gateRms).toBe(0.04);
     } finally {
-      useStorageStore.getState().db?.close();
-      useStorageStore.setState({ db: null });
+      closeData();
     }
   });
 });

@@ -1,16 +1,10 @@
-import type { AppError } from '../../core/errors';
-import { err, ok, type Result } from '../../core/result';
+import type { LessonRepo } from '../../core/ports';
+import { err, ok } from '../../core/result';
 import { validateLessonProgress, type LessonProgress } from '../../core/schemas';
 import { toStorageError, toWriteError, type FlutePracticeDb } from './db';
 
-export type LessonRepo = {
-  /** One lesson's progress, or null when none is stored (or the row no longer validates). */
-  get(lessonId: string): Promise<Result<LessonProgress | null, AppError>>;
-  /** Every valid progress row, keyed by lesson slug; invalid rows are skipped. */
-  all(): Promise<Result<Record<string, LessonProgress>, AppError>>;
-  /** Validates against the core schema before writing (AD-8). */
-  put(progress: LessonProgress): Promise<Result<LessonProgress, AppError>>;
-};
+/** The port, re-exported for the adapter tests. */
+export type { LessonRepo };
 
 export function createLessonRepo(db: FlutePracticeDb): LessonRepo {
   return {

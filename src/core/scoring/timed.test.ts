@@ -12,6 +12,7 @@ function notesOf(midis: readonly number[], durationBeat = 1): ExpectedNote[] {
   return midis.map((midi, i) => ({
     scoreId: 's',
     transpose: 0,
+    revision: 1,
     parserVersion: 1,
     noteKey: `${Math.floor(i / 4)}:${i % 4}:0`,
     measureIndex: Math.floor(i / 4),

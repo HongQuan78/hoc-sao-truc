@@ -7,11 +7,11 @@ import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
 import { INITIAL_TRANSPORT_STATE, useTransportStore } from '../../app/transport';
 import { DEFAULT_SETTINGS, type NoteResult } from '../../core/schemas';
 import { DEFAULT_SCORING_CONFIG } from '../../core/scoring';
 import { SongScreen } from './SongScreen';
+import { closeData } from '../../app/data';
 
 /** Story 14 matrix rows "Lessons not loaded" and "Bad hints.json": the hint still opens, without what is missing. */
 const state = vi.hoisted(() => ({ lessons: 'pending' as 'pending' | 'failed', hintsValid: true }));
@@ -64,8 +64,7 @@ beforeEach(async () => {
   await useProfileStore.getState().create({ name: 'Sáo Rê', tong: 'D', holes: 6 });
 });
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
   usePracticeStore.setState({ ...INITIAL_PRACTICE_STATE });
 });
 

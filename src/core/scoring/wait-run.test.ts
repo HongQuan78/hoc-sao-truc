@@ -28,6 +28,7 @@ function notesOf(midis: number[], firstBar = 0): ExpectedNote[] {
     return {
       scoreId: 's',
       transpose: 0,
+      revision: 1,
       parserVersion: 1,
       noteKey: `${measureIndex}:${beatInMeasure}:0`,
       measureIndex,

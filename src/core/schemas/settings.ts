@@ -16,7 +16,14 @@ export type NamingSettings = {
   holeDiagram: boolean;
 };
 
+export const DEVICE_SETTINGS_ID = 'device';
+
+/**
+ * Per-device settings (CAP-13, AD-8): one IndexedDB row in every data mode,
+ * never sent to the server. Split out of `Settings` in IndexedDB version 3.
+ */
 export type DeviceSettings = {
+  id: typeof DEVICE_SETTINGS_ID;
   /** Null until calibrated; then the default is outputLatency + baseLatency (AD-7). */
   micOffsetMs: number | null;
   tapOffsetMs: number;
@@ -24,11 +31,37 @@ export type DeviceSettings = {
   headphoneHintSeen: boolean;
   /** The "audio looks late, calibrate?" Results suggestion has been shown on this device (story 17). */
   latencyHintSeen: boolean;
+  /** This device was last used signed in: starting offline enters the `unknown` data mode (AD-8). */
+  lastSignedIn: boolean;
 };
+
+export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
+  id: DEVICE_SETTINGS_ID,
+  micOffsetMs: null,
+  tapOffsetMs: 0,
+  headphoneHintSeen: false,
+  latencyHintSeen: false,
+  lastSignedIn: false,
+};
+
+export const validateDeviceSettings = validator<DeviceSettings>(
+  'DeviceSettings',
+  shape({
+    id: oneOf(DEVICE_SETTINGS_ID),
+    micOffsetMs: nullable(num),
+    tapOffsetMs: num,
+    headphoneHintSeen: bool,
+    latencyHintSeen: bool,
+    lastSignedIn: bool,
+  }),
+);
 
 export const SETTINGS_ID = 'settings';
 
-/** Single record (CAP-13). Sole owner of naming options and the active profile (AD-4). */
+/**
+ * Single record (CAP-13): the synced part of settings, sole owner of naming
+ * options and the active profile (AD-4). Per-device values are `DeviceSettings`.
+ */
 export type Settings = {
   id: typeof SETTINGS_ID;
   activeProfileId: string | null;
@@ -38,8 +71,6 @@ export type Settings = {
   largeText: boolean;
   address: Address;
   noiseGateRms: number;
-  /** Per-device; excluded from future sync (AD-8). */
-  device: DeviceSettings;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,7 +88,6 @@ export const DEFAULT_SETTINGS: Settings = {
   largeText: false,
   address: 'ban',
   noiseGateRms: 0.01,
-  device: { micOffsetMs: null, tapOffsetMs: 0, headphoneHintSeen: false, latencyHintSeen: false },
 };
 
 export const validateSettings = validator<Settings>(
@@ -77,6 +107,5 @@ export const validateSettings = validator<Settings>(
     largeText: bool,
     address: oneOf('ban', 'anh', 'chi', 'bac', 'em'),
     noiseGateRms: num,
-    device: shape({ micOffsetMs: nullable(num), tapOffsetMs: num, headphoneHintSeen: bool, latencyHintSeen: bool }),
   }),
 );

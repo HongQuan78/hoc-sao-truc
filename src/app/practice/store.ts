@@ -23,7 +23,7 @@ export type RunSnapshot = {
   /** The loop bars' measureIndex range when the run started; null without a loop (AD-14). */
   abSection: AbSection | null;
   /**
-   * micOffsetMs = Settings.device.micOffsetMs, else outputLatency + baseLatency
+   * micOffsetMs = DeviceSettings.micOffsetMs, else outputLatency + baseLatency
    * when the run started; applied only through `core/timing.align`.
    */
   offsets: { micOffsetMs: number; tapOffsetMs: number };

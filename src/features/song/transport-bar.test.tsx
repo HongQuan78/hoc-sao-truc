@@ -6,11 +6,11 @@ import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
 import { INITIAL_TRANSPORT_STATE, transport, useTransportStore } from '../../app/transport';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { tempoBpm } from '../../core/timing';
 import { SongScreen } from './SongScreen';
+import { closeData, data, suspendData } from '../../app/data';
 
 /** The sheet renderer and the Tone voices are mocked at the adapter boundary. */
 const renderer = vi.hoisted(() => ({
@@ -70,6 +70,12 @@ class FakeAudioContext extends EventTarget {
 
 const ok = <T,>(value: T) => ({ ok: true as const, value });
 let counter = 0;
+let dbName = '';
+/** The stored SongPref row of a song, or undefined. */
+const storedPref = async (id: string) => {
+  const r = await data.repos()!.songPrefs.list();
+  return r.ok ? r.value.find((p) => p.scoreId === id) : undefined;
+};
 const getUserMedia = vi.fn();
 
 beforeEach(async () => {
@@ -83,13 +89,13 @@ beforeEach(async () => {
   useLibraryStore.setState({ scores: [], starters: {}, prefs: {}, loaded: false });
   useTransportStore.setState({ ...INITIAL_TRANSPORT_STATE });
   transport.dropVoices();
-  await bootStorage(`transport-ui-test-${++counter}`);
+  dbName = `transport-ui-test-${++counter}`;
+  await bootStorage(dbName);
   await useProfileStore.getState().create({ name: 'Sáo Rê', tong: 'D', holes: 6 });
 });
 
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
   vi.unstubAllGlobals();
   delete (window as { matchMedia?: unknown }).matchMedia;
 });
@@ -223,8 +229,7 @@ describe('Song transport bar (CAP-7)', () => {
     fireEvent.click(original); // a no-op at the base
     expect(useTransportStore.getState().tempoPct).toBe(100);
     transport.flushTempo();
-    const db = useStorageStore.getState().db!;
-    await waitFor(async () => expect(await db.SongPref.get('starter:trong-com')).toEqual({ scoreId: 'starter:trong-com', tempoPct: 100 }));
+    await waitFor(async () => expect(await storedPref('starter:trong-com')).toEqual({ scoreId: 'starter:trong-com', tempoPct: 100 }));
   });
 
   it('keyboard reset on "Gốc": focus stays on it and the toolbar keeps exactly one tab stop', async () => {
@@ -263,14 +268,12 @@ describe('Song transport bar (CAP-7)', () => {
     for (let i = 0; i < 6; i++) key('[');
     expect(bpmNow()).toBe(70);
     view.unmount(); // leaving flushes the pending write
-    const db = useStorageStore.getState().db!;
-    await waitFor(async () => expect((await db.SongPref.get('starter:trong-com'))?.tempoPct).toBeCloseTo(pctOf(70), 9));
+    await waitFor(async () => expect((await storedPref('starter:trong-com'))?.tempoPct).toBeCloseTo(pctOf(70), 9));
 
     // Reload: fresh stores hydrated from the same database.
-    const name = db.name;
-    db.close();
+    closeData();
     useLibraryStore.setState({ scores: [], starters: {}, prefs: {}, loaded: false });
-    await bootStorage(name);
+    await bootStorage(dbName);
     await openSong();
     expect(bpmNow()).toBe(70);
     expect(screen.getByTestId('transport-tempo').textContent).toBe('♩ 70');
@@ -280,22 +283,20 @@ describe('Song transport bar (CAP-7)', () => {
     await openSong();
     key('[');
     window.dispatchEvent(new Event('pagehide'));
-    const db = useStorageStore.getState().db!;
-    await waitFor(async () => expect((await db.SongPref.get('starter:trong-com'))?.tempoPct).toBeCloseTo(pctOf(95), 9));
+    await waitFor(async () => expect((await storedPref('starter:trong-com'))?.tempoPct).toBeCloseTo(pctOf(95), 9));
   });
 
   it('a failed tempo write records storage.write and leaves the tempo and playback state alone', async () => {
     await openSong();
     clearErrorCodes();
-    const db = useStorageStore.getState().db;
-    useStorageStore.setState({ db: null });
+    const restore = suspendData();
     key('[');
     transport.flushTempo();
     await waitFor(() => expect(recentErrorCodes()).toContain('storage.write'));
     expect(useTransportStore.getState()).toMatchObject({ songStatus: 'ready', error: null, scoreId: 'starter:trong-com' });
     expect(bpmNow()).toBe(95);
     expect(useLibraryStore.getState().prefs['starter:trong-com']).toBeUndefined();
-    useStorageStore.setState({ db });
+    restore();
   });
 
   it('holding + up to the limit stops repeating once the button disables', async () => {

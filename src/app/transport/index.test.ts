@@ -8,8 +8,8 @@ import { FIXTURES } from '../../test-fixtures/musicxml/golden';
 import { bootStorage } from '../storage/boot';
 import { useLibraryStore } from '../stores/library-store';
 import { useSettingsStore } from '../stores/settings-store';
-import { useStorageStore } from '../stores/storage-store';
 import { INITIAL_TRANSPORT_STATE, START_DELAY_S, transport, useTransportStore } from './index';
+import { closeData } from '../data';
 
 /** The production transport and `loadSong`, with only the Tone voices and the AudioContext faked. */
 const voices = vi.hoisted(() => ({ playNote: vi.fn(), click: vi.fn(), stopAll: vi.fn(), dispose: vi.fn(), create: vi.fn() }));
@@ -52,8 +52,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   transport.unload();
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
   vi.unstubAllGlobals();
 });
 

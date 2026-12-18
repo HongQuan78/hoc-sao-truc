@@ -17,13 +17,13 @@ export type TransportStoreLike = {
   subscribe(fn: (state: TransportState, prev: TransportState) => void): () => void;
 };
 
-/** A once-per-device hint flag in `Settings.device` (headphone hint, latency hint). */
+/** A once-per-device hint flag in `DeviceSettings` (headphone hint, latency hint). */
 export type HintFlag = { seen(): boolean; markSeen(): void };
 
 export type PublishDeps = {
   transportStore: TransportStoreLike;
   saveRun: SaveRun;
-  /** `Settings.device.latencyHintSeen`: written when the suggestion is shown (story 17). */
+  /** `DeviceSettings.latencyHintSeen`: written when the suggestion is shown (story 17). */
   latencyHint?: HintFlag;
 };
 

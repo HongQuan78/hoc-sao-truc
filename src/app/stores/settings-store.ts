@@ -1,11 +1,10 @@
 import { create } from 'zustand';
-import { createSettingsRepo } from '../../adapters/storage/settings-repo';
-import { appError, type AppError } from '../../core/errors';
-import { err, type Result } from '../../core/result';
+import type { AppError } from '../../core/errors';
+import { type Result } from '../../core/result';
 import { DEFAULT_SETTINGS, type Settings } from '../../core/schemas';
+import { data } from '../data';
 import { recordErrorCode } from '../error-boundary/diagnostics';
 import { reportSaveFailed } from '../toast/save-failed';
-import { useStorageStore } from './storage-store';
 
 export type SettingsPatch = Partial<Omit<Settings, 'id'>>;
 
@@ -44,28 +43,16 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
 }));
 
 /**
- * One write of the patched record. A thrown error becomes a Result, so the
- * queue keeps moving; a failed write raises the save-failed toast, whose
- * "Thử lại" re-runs this patch.
+ * One write of the patched record. Never throws, so the queue keeps moving; a
+ * failed write raises the save-failed toast, whose "Thử lại" re-runs this patch.
+ * A write dropped by a data-mode switch (`auth.sessionChanged`) is not toasted.
  */
 async function persist(patch: SettingsPatch): Promise<Result<Settings, AppError>> {
-  const db = useStorageStore.getState().db;
-  const retry = () => useSettingsStore.getState().update(patch);
-  if (!db) {
-    recordErrorCode('storage.write');
-    reportSaveFailed(retry);
-    return err(appError('storage.write', 'no database'));
-  }
   const next: Settings = { ...useSettingsStore.getState().settings, ...patch };
-  let r: Result<Settings, AppError>;
-  try {
-    r = await createSettingsRepo(db).put(next);
-  } catch (e) {
-    r = err(appError('storage.write', String(e)));
-  }
+  const r = await data.run((repos) => repos.settings.put(next));
   if (!r.ok) {
     recordErrorCode(r.error.code);
-    if (r.error.code === 'storage.write') reportSaveFailed(retry);
+    if (r.error.code === 'storage.write') reportSaveFailed(() => useSettingsStore.getState().update(patch));
     return r;
   }
   useSettingsStore.setState({ settings: r.value });

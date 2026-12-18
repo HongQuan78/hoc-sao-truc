@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { createProfileRepo, type ProfileRepo } from '../../adapters/storage/profile-repo';
 import { appError, type AppError } from '../../core/errors';
 import { clampA4 } from '../../core/music';
 import { DEFAULT_A4_HZ } from '../../core/pitch';
@@ -7,8 +6,8 @@ import { err, ok, type Err, type Result } from '../../core/result';
 import type { HoleCount, InstrumentProfile, Settings } from '../../core/schemas';
 import { recordErrorCode } from '../error-boundary/diagnostics';
 import { reportSaveFailed } from '../toast/save-failed';
+import { data } from '../data';
 import { useSettingsStore } from './settings-store';
-import { useStorageStore } from './storage-store';
 
 export type NewProfile = { name: string; tong: string; holes: HoleCount };
 
@@ -35,11 +34,6 @@ export type ProfileState = {
 
 const byName = (a: InstrumentProfile, b: InstrumentProfile) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
-function repo(): Result<ProfileRepo, AppError> {
-  const db = useStorageStore.getState().db;
-  return db ? ok(createProfileRepo(db)) : err(appError('storage.write', 'no database'));
-}
-
 function failed<T>(r: Result<T, AppError>): r is Err<AppError> {
   if (!r.ok) recordErrorCode(r.error.code);
   return !r.ok;
@@ -48,8 +42,7 @@ function failed<T>(r: Result<T, AppError>): r is Err<AppError> {
 export const useProfileStore = create<ProfileState>()((set, get) => {
   /** A failed write raises the save-failed toast; its "Thử lại" writes the same row again. */
   async function write(profile: InstrumentProfile): Promise<Result<InstrumentProfile, AppError>> {
-    const rp = repo();
-    const r = rp.ok ? await rp.value.put(profile) : rp;
+    const r = await data.run((repos) => repos.profiles.put(profile));
     if (failed(r)) {
       if (r.error.code === 'storage.write') reportSaveFailed(() => write(profile));
       return r;
@@ -101,10 +94,11 @@ export const useProfileStore = create<ProfileState>()((set, get) => {
     remove: async (id) => {
       const { profiles } = get();
       if (profiles.length <= 1) return err(appError('storage.write', 'the last profile cannot be deleted'));
-      const rp = repo();
-      if (failed(rp)) {
-        if (rp.error.code === 'storage.write') reportSaveFailed(() => get().remove(id));
-        return rp;
+      if (!data.repos()) {
+        const none = err(appError('storage.write', 'no database'));
+        recordErrorCode(none.error.code);
+        reportSaveFailed(() => get().remove(id));
+        return none;
       }
       const settings = useSettingsStore.getState();
       const rest = profiles.filter((p) => p.id !== id);
@@ -117,7 +111,7 @@ export const useProfileStore = create<ProfileState>()((set, get) => {
           return moved;
         }
       }
-      const r = await rp.value.remove(id);
+      const r = await data.run((repos) => repos.profiles.remove(id));
       if (failed(r)) {
         if (r.error.code === 'storage.write') reportSaveFailed(() => get().remove(id));
         return r;

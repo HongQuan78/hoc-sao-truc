@@ -7,7 +7,7 @@ import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
+import { useDeviceSettingsStore } from '../../app/stores/device-settings-store';
 import { INITIAL_TRANSPORT_STATE, transport, useTransportStore } from '../../app/transport';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { runMetrics } from '../../core/scoring';
@@ -89,6 +89,7 @@ vi.mock('../../adapters/score/osmd-renderer', () => ({
 }));
 
 import { SongScreen } from './SongScreen';
+import { closeData, data } from '../../app/data';
 
 let counter = 0;
 
@@ -107,8 +108,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
   vi.useRealTimers();
 });
 
@@ -157,9 +157,9 @@ describe('Song in Theo nhịp (CAP-9)', () => {
     expect(useTransportStore.getState()).toMatchObject({ flute: false, metronome: true });
     expect(h.engine.start).toHaveBeenCalled();
     expect(h.engine.startOutput).toHaveBeenCalled();
-    await waitFor(() => expect(useSettingsStore.getState().settings.device.headphoneHintSeen).toBe(true));
-    const stored = await useStorageStore.getState().db!.Settings.get('settings');
-    expect(stored?.device.headphoneHintSeen).toBe(true);
+    await waitFor(() => expect(useDeviceSettingsStore.getState().device.headphoneHintSeen).toBe(true));
+    const stored = await data.repos()!.device.get();
+    expect(stored.ok && stored.value.headphoneHintSeen).toBe(true);
     act(() => transport.stop());
     await act(async () => fireEvent.click(toolbar().getByRole('button', { name: 'Phát' })));
     expect(screen.queryByRole('dialog', { name: 'Đeo tai nghe' })).toBeNull();
@@ -226,7 +226,7 @@ describe('Song in Theo nhịp (CAP-9)', () => {
 
   it('the real latency flag: a late Theo nhịp run writes device.latencyHintSeen; once set, a late run shows no suggestion (story 17)', async () => {
     // The headphone hint is not under test here.
-    await useSettingsStore.getState().update({ device: { ...DEFAULT_SETTINGS.device, headphoneHintSeen: true } });
+    await useDeviceSettingsStore.getState().update({ headphoneHintSeen: true });
     await openSong();
     act(() => transport.setMode('tempo'));
     const clock = { now: 1 };
@@ -252,9 +252,9 @@ describe('Song in Theo nhịp (CAP-9)', () => {
       expect(usePracticeStore.getState()).toMatchObject({ sheetOpen: true, summary: { mode: 'tempo', latencyHint: true } });
       expect(screen.getByTestId('results-latency-hint')).toBeTruthy();
       vi.useRealTimers();
-      await waitFor(() => expect(useSettingsStore.getState().settings.device.latencyHintSeen).toBe(true));
-      const stored = await useStorageStore.getState().db!.Settings.get('settings');
-      expect(stored?.device.latencyHintSeen).toBe(true);
+      await waitFor(() => expect(useDeviceSettingsStore.getState().device.latencyHintSeen).toBe(true));
+      const stored = await data.repos()!.device.get();
+      expect(stored.ok && stored.value.latencyHintSeen).toBe(true);
 
       // Seen: the same late run again shows no suggestion.
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame'] });

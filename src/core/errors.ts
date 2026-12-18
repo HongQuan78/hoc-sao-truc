@@ -19,6 +19,7 @@ export const ERROR_CODES = [
   'playback.samples',
   'playback.audio',
   'app.unknown',
+  'auth.sessionChanged',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

@@ -1,24 +1,11 @@
-import type { AppError } from '../../core/errors';
 import { appError } from '../../core/errors';
-import { err, ok, type Result } from '../../core/result';
+import type { PracticeRepo, PracticeSummary } from '../../core/ports';
+import { err, ok } from '../../core/result';
 import { validateNoteResult, validatePracticeSession, type NoteResult, type PracticeSession } from '../../core/schemas';
 import { toStorageError, toWriteError, type FlutePracticeDb } from './db';
 
-/** What a Library card shows for a song with history. */
-export type PracticeSummary = { scoreId: string; bestPct: number; lastAt: number };
-
-export type PracticeRepo = {
-  /** Validates the session and every row, then writes them in one transaction (AD-8). */
-  saveRun(session: PracticeSession, rows: readonly NoteResult[]): Promise<Result<PracticeSession, AppError>>;
-  /** The score's sessions, newest first; invalid rows are skipped. */
-  listForScore(scoreId: string): Promise<Result<PracticeSession[], AppError>>;
-  /** The rows of one session. */
-  rowsFor(sessionId: string): Promise<Result<NoteResult[], AppError>>;
-  /** Best % correct and last session date per score that has history. */
-  summaries(): Promise<Result<Record<string, PracticeSummary>, AppError>>;
-  /** Deletes the score's sessions and their rows, atomically. */
-  removeForScore(scoreId: string): Promise<Result<void, AppError>>;
-};
+/** The port, re-exported for the adapter tests. */
+export type { PracticeRepo, PracticeSummary };
 
 /**
  * Deletes a score's sessions and rows. Call inside a transaction that covers

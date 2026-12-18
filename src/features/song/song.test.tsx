@@ -5,9 +5,9 @@ import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { SongScreen } from './SongScreen';
+import { closeData } from '../../app/data';
 
 /** The renderer is mocked at the adapter boundary: jsdom can't lay a sheet out. */
 const renderer = vi.hoisted(() => ({
@@ -77,8 +77,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
 });
 
 const lastXml = (): string => renderer.render.mock.calls.at(-1)?.[0] as string;
@@ -122,7 +121,7 @@ describe('Song screen (CAP-6)', () => {
     expect(renderer.create).toHaveBeenCalledTimes(1);
 
     // App reload: a fresh boot reads the stored choice back.
-    useStorageStore.getState().db?.close();
+    closeData();
     useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
     await act(() => bootStorage(dbName));
     expect(useSettingsStore.getState().settings.naming.style).toBe('off');
@@ -186,8 +185,7 @@ describe('Song screen (CAP-6)', () => {
     await openSong();
     await waitFor(() => expect(screen.queryByTestId('sheet-skeleton')).toBeNull());
     const calls = renderer.render.mock.calls.length;
-    useStorageStore.getState().db?.close();
-    useStorageStore.setState({ db: null });
+    closeData();
     fireEvent.click(screen.getByRole('radio', { name: 'C D E' }));
     expect(await screen.findByText('Chưa lưu được')).toBeTruthy();
     expect(useSettingsStore.getState().settings.naming.style).toBe('solfege');
