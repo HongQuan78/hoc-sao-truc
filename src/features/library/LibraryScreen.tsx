@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useDataMode } from '../../app/data';
 import { useT } from '../../app/i18n';
 import { loadPracticeSummaries, type PracticeSummary } from '../../app/practice/history';
 import { isRetiredStarter, splitLibrary, useLibraryStore, type StarterInfo } from '../../app/stores/library-store';
 import type { AppError } from '../../core/errors';
 import type { Score } from '../../core/schemas';
-import { Button, ChevronIcon, PlusIcon, Skeleton, UploadIcon, useDelayedVisibility } from '../../ui';
+import { Button, ChevronIcon, Notice, PlusIcon, Skeleton, UploadIcon, useDelayedVisibility } from '../../ui';
 import { FormatChips } from './import-frame';
 import { SongCard, toastError } from './SongCard';
 
@@ -38,13 +39,13 @@ function cardOf(root: HTMLElement | null, id: string): HTMLElement | null {
   return [...marks].find((m) => m.dataset.scoreId === id)?.closest<HTMLElement>('[data-testid="song-card"]') ?? null;
 }
 
-function SectionHeader({ id, title, count }: { id: string; title: string; count: number }) {
+function SectionHeader({ id, title, count }: { id: string; title: string; count?: number }) {
   return (
     <div className="library__section-head">
       <h2 id={id} className="library__section-title" tabIndex={-1}>
         {title}
       </h2>
-      <span className="library__count">{count}</span>
+      {count !== undefined && <span className="library__count">{count}</span>}
     </div>
   );
 }
@@ -163,6 +164,8 @@ type FocusTarget = { kind: 'hidden' } | { kind: 'card'; id: string } | { kind: '
  * "Bài của bạn" (imports newest first, retired starters included, with a
  * "Nhập bài khác" tile, or the empty-state well). Card skeletons while the
  * library loads; the card just imported scrolls into view with a 2s highlight.
+ * A signed-in device that started offline (data mode `unknown`, AD-8) shows
+ * the starters and, in place of the learner's songs, a notice that they need the network.
  */
 export function LibraryScreen() {
   const t = useT();
@@ -174,6 +177,7 @@ export function LibraryScreen() {
   const showSkeleton = useDelayedVisibility(!loaded);
   const { starters, hidden, imports } = splitLibrary(scores, startersInfo, prefs);
   const practice = usePracticeSummaries(loaded);
+  const offlineAccount = useDataMode() === 'unknown';
 
   // A hidden or deleted card unmounts with the menu that was used: focus follows the song instead
   // (the hidden-starters toggle after a hide, the restored card after "Hiện lại", the section after a delete).
@@ -221,10 +225,12 @@ export function LibraryScreen() {
           <h1 className="library__title">{t('library.title')}</h1>
           <p className="library__lead">{t('library.lead')}</p>
         </div>
-        <p className="library__drop-hint fine-pointer-only">
-          <UploadIcon aria-hidden="true" />
-          {t('library.dropHint')}
-        </p>
+        {!offlineAccount && (
+          <p className="library__drop-hint fine-pointer-only" data-testid="library-drop-hint">
+            <UploadIcon aria-hidden="true" />
+            {t('library.dropHint')}
+          </p>
+        )}
       </header>
 
       {showSkeleton ? (
@@ -257,34 +263,43 @@ export function LibraryScreen() {
               )}
             </section>
 
-            <section className="library__section" aria-labelledby="library-mine">
-              <SectionHeader id="library-mine" title={t('library.mine')} count={imports.length} />
-              {imports.length > 0 ? (
-                <ul className="library__grid">
-                  {imports.map((s) => (
-                    <SongCard
-                      key={s.id}
-                      score={s}
-                      retired={isRetiredStarter(s, startersInfo)}
-                      practice={practice[s.id]}
-                      highlight={s.id === highlightId}
-                      onDelete={() => remove(s.id)}
-                    />
-                  ))}
-                  <li className="library__add-item">
-                    <button type="button" className="library-add" onClick={openImport}>
-                      <span className="library-add__icon" aria-hidden="true">
-                        <PlusIcon />
-                      </span>
-                      <span className="library-add__title">{t('library.importAnother')}</span>
-                      <span className="library-add__hint">{t('library.importAnotherHint')}</span>
-                    </button>
-                  </li>
-                </ul>
-              ) : (
-                <EmptyImports />
-              )}
-            </section>
+            {offlineAccount ? (
+              <section className="library__section" aria-labelledby="library-mine">
+                <SectionHeader id="library-mine" title={t('library.mine')} />
+                <Notice tone="warn" role="status" data-testid="library-offline-mine">
+                  <p>{t('library.offlineMine')}</p>
+                </Notice>
+              </section>
+            ) : (
+              <section className="library__section" aria-labelledby="library-mine">
+                <SectionHeader id="library-mine" title={t('library.mine')} count={imports.length} />
+                {imports.length > 0 ? (
+                  <ul className="library__grid">
+                    {imports.map((s) => (
+                      <SongCard
+                        key={s.id}
+                        score={s}
+                        retired={isRetiredStarter(s, startersInfo)}
+                        practice={practice[s.id]}
+                        highlight={s.id === highlightId}
+                        onDelete={() => remove(s.id)}
+                      />
+                    ))}
+                    <li className="library__add-item">
+                      <button type="button" className="library-add" onClick={openImport}>
+                        <span className="library-add__icon" aria-hidden="true">
+                          <PlusIcon />
+                        </span>
+                        <span className="library-add__title">{t('library.importAnother')}</span>
+                        <span className="library-add__hint">{t('library.importAnotherHint')}</span>
+                      </button>
+                    </li>
+                  </ul>
+                ) : (
+                  <EmptyImports />
+                )}
+              </section>
+            )}
           </>
         )
       )}

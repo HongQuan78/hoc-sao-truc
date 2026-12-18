@@ -49,3 +49,6 @@ export const validateScore = validator<Score>(
     contentVersion: optional(nonNegInt),
   }),
 );
+
+/** The revision a Score's derived notes are keyed by: a starter's contentVersion, 1 for a guest import (AD-8). */
+export const scoreRevision = (score: Pick<Score, 'contentVersion'>): number => score.contentVersion ?? 1;

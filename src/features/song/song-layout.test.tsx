@@ -6,7 +6,6 @@ import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
 import { INITIAL_TRANSPORT_STATE, transport, useTransportStore } from '../../app/transport';
 import type { PitchFrame } from '../../core/pitch';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
@@ -92,6 +91,7 @@ vi.mock('../../adapters/score/osmd-renderer', () => ({
 }));
 
 import { SongScreen } from './SongScreen';
+import { closeData } from '../../app/data';
 
 const emit = (f: PitchFrame) => {
   for (const fn of [...h.listeners]) fn(f);
@@ -115,8 +115,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
   vi.useRealTimers();
 });
 

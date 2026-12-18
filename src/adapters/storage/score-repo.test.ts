@@ -34,6 +34,7 @@ const score = (id: string, extra: Partial<Score> = {}): Score => ({
 
 const note = (scoreId: string, transpose: number, parserVersion: number, i: number): ExpectedNote => ({
   scoreId,
+  revision: 1,
   transpose,
   parserVersion,
   noteKey: `${i}:0:0`,
@@ -68,9 +69,9 @@ describe('adapters/storage score-repo', () => {
     const notes = createExpectedNoteRepo(db);
     await scores.put(score('a'));
     await scores.put(score('b'));
-    await notes.replace({ scoreId: 'a', transpose: 0, parserVersion: 1 }, [note('a', 0, 1, 0), note('a', 0, 1, 1)]);
+    await notes.replace({ scoreId: 'a', revision: 1, transpose: 0, parserVersion: 1 }, [note('a', 0, 1, 0), note('a', 0, 1, 1)]);
     await db.ExpectedNote.put(note('a', 2, 1, 0)); // a stale cache under another key
-    await notes.replace({ scoreId: 'b', transpose: 0, parserVersion: 1 }, [note('b', 0, 1, 0)]);
+    await notes.replace({ scoreId: 'b', revision: 1, transpose: 0, parserVersion: 1 }, [note('b', 0, 1, 0)]);
 
     expect((await scores.remove('a')).ok).toBe(true);
     expect(await db.Score.get('a')).toBeUndefined();
@@ -83,7 +84,7 @@ describe('adapters/storage expected-note-repo', () => {
   it('gets by exact cache key in time order, and misses on another transpose or parser version', async () => {
     const db = await freshDb();
     const repo = createExpectedNoteRepo(db);
-    const key = { scoreId: 's', transpose: 2, parserVersion: 1 };
+    const key = { scoreId: 's', revision: 1, transpose: 2, parserVersion: 1 };
     expect(await repo.get(key)).toEqual({ ok: true, value: null });
     const rows = [note('s', 2, 1, 1), note('s', 2, 1, 0), note('s', 2, 1, 10)];
     expect((await repo.replace(key, rows)).ok).toBe(true);
@@ -96,10 +97,10 @@ describe('adapters/storage expected-note-repo', () => {
   it('replace drops the old key for that score and refuses rows that do not carry the key', async () => {
     const db = await freshDb();
     const repo = createExpectedNoteRepo(db);
-    await repo.replace({ scoreId: 's', transpose: 0, parserVersion: 1 }, [note('s', 0, 1, 0)]);
-    await repo.replace({ scoreId: 's', transpose: 2, parserVersion: 1 }, [note('s', 2, 1, 0)]);
+    await repo.replace({ scoreId: 's', revision: 1, transpose: 0, parserVersion: 1 }, [note('s', 0, 1, 0)]);
+    await repo.replace({ scoreId: 's', revision: 1, transpose: 2, parserVersion: 1 }, [note('s', 2, 1, 0)]);
     expect(await db.ExpectedNote.count()).toBe(1);
-    const wrong = await repo.replace({ scoreId: 's', transpose: 0, parserVersion: 1 }, [note('s', 2, 1, 0)]);
+    const wrong = await repo.replace({ scoreId: 's', revision: 1, transpose: 0, parserVersion: 1 }, [note('s', 2, 1, 0)]);
     expect(wrong.ok).toBe(false);
     expect(await db.ExpectedNote.count()).toBe(1);
   });
@@ -108,7 +109,7 @@ describe('adapters/storage expected-note-repo', () => {
     const db = await freshDb();
     const repo = createExpectedNoteRepo(db);
     await db.ExpectedNote.put({ ...note('s', 0, 1, 0), durationBeat: 0 });
-    expect(await repo.get({ scoreId: 's', transpose: 0, parserVersion: 1 })).toEqual({ ok: true, value: null });
+    expect(await repo.get({ scoreId: 's', revision: 1, transpose: 0, parserVersion: 1 })).toEqual({ ok: true, value: null });
     expect((await repo.removeForScore('s')).ok).toBe(true);
     expect(await db.ExpectedNote.count()).toBe(0);
   });

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useDataMode } from '../../app/data';
 import { useT } from '../../app/i18n';
 import { usePracticeStore } from '../../app/practice';
 import { hrefs } from '../../app/router';
@@ -221,6 +222,7 @@ const NOT_FOUND_STARTERS = 3;
  */
 function SongNotFound() {
   const t = useT();
+  const canImport = useDataMode() !== 'unknown';
   const scores = useLibraryStore((s) => s.scores);
   const starters = useLibraryStore((s) => s.starters);
   const prefs = useLibraryStore((s) => s.prefs);
@@ -242,9 +244,11 @@ function SongNotFound() {
             <ButtonLink variant="primary-lg" href={hrefs.library()} icon={<LibraryIcon />}>
               {t('song.backToLibrary')}
             </ButtonLink>
-            <Button variant="secondary" className="button--primary-lg" icon={<UploadIcon />} onClick={() => useLibraryStore.getState().openImport()}>
-              {t('shell.import')}
-            </Button>
+            {canImport && (
+              <Button variant="secondary" className="button--primary-lg" icon={<UploadIcon />} onClick={() => useLibraryStore.getState().openImport()}>
+                {t('shell.import')}
+              </Button>
+            )}
           </div>
           {visible.length > 0 && (
             <nav className="center-state__alt" aria-labelledby="song-not-found-alt">

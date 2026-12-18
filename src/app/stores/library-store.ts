@@ -4,18 +4,16 @@
  */
 import { create } from 'zustand';
 import { parseXmlTree } from '../../adapters/score/xml-tree';
-import { createExpectedNoteRepo } from '../../adapters/storage/expected-note-repo';
-import { createScoreRepo, type ScoreRepo } from '../../adapters/storage/score-repo';
-import { createSongPrefRepo, type SongPrefPatch } from '../../adapters/storage/song-pref-repo';
 import { appError, type AppError } from '../../core/errors';
 import { parseScore, PARSER_VERSION, toExpectedNotes, type ParsedNote, type ScoreMeta } from '../../core/musicxml';
+import type { SongPrefPatch } from '../../core/ports';
 import { err, ok, type Err, type Result } from '../../core/result';
-import type { ExpectedNote, Score, SongContent, SongPref } from '../../core/schemas';
+import { scoreRevision, type ExpectedNote, type Score, type SongContent, type SongPref } from '../../core/schemas';
 import { clampTempo } from '../../core/timing';
 import { shippedStarterSlugs } from '../content/songs';
+import { data } from '../data';
 import { recordErrorCode } from '../error-boundary/diagnostics';
 import { requestPersistentStorage } from '../storage/persist';
-import { useStorageStore } from './storage-store';
 
 /** What a starter card shows beyond the Score itself. */
 export type StarterInfo = Pick<SongContent, 'slug' | 'difficulty' | 'originKey' | 'provisional'>;
@@ -65,11 +63,6 @@ export type LibraryState = {
 
 export const isStarterId = (id: string): boolean => id.startsWith('starter:');
 
-function repo(): Result<ScoreRepo, AppError> {
-  const db = useStorageStore.getState().db;
-  return db ? ok(createScoreRepo(db)) : err(appError('storage.write', 'no database'));
-}
-
 /** A starter whose slug is in the loaded content (shown in the starters list). */
 const isLoadedStarter = (id: string, starters: Record<string, StarterInfo>): boolean => Object.hasOwn(starters, id);
 
@@ -97,8 +90,6 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
   hydrate: (scores, starters, prefs = {}) => set({ scores, starters, prefs, loaded: true }),
 
   saveImport: async ({ musicXml, meta, notes, source = 'musicxml' }, transpose) => {
-    const db = useStorageStore.getState().db;
-    if (!db) return err(appError('storage.write', 'no database'));
     const score: Score = {
       id: crypto.randomUUID(),
       title: meta.title,
@@ -110,11 +101,14 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
       keyFifths: meta.keyFifths,
       importedAt: Date.now(),
     };
-    const stored = await createScoreRepo(db).put(score);
+    const stored = await data.run((repos) => repos.scores.put(score));
     if (failed(stored)) return stored;
-    const cached = await createExpectedNoteRepo(db).replace(
-      { scoreId: score.id, transpose, parserVersion: PARSER_VERSION },
-      toExpectedNotes(score.id, transpose, notes),
+    const revision = scoreRevision(score);
+    const cached = await data.run((repos) =>
+      repos.expectedNotes.replace(
+        { scoreId: score.id, revision, transpose, parserVersion: PARSER_VERSION },
+        toExpectedNotes(score.id, revision, transpose, notes),
+      ),
     );
     // The score is saved either way; a missing cache is rebuilt on first use.
     if (!cached.ok) recordErrorCode(cached.error.code);
@@ -127,9 +121,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
     if (isCurrentStarter(id, get().starters)) {
       return err(appError('storage.write', 'starter songs cannot be deleted'));
     }
-    const rp = repo();
-    if (failed(rp)) return rp;
-    const r = await rp.value.remove(id);
+    const r = await data.run((repos) => repos.scores.remove(id));
     if (failed(r)) return r;
     const { [id]: _gone, ...prefs } = get().prefs;
     set({ scores: get().scores.filter((s) => s.id !== id), prefs });
@@ -141,22 +133,19 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
   saveTempo: (id, pct) => patchPref(id, { tempoPct: clampTempo(pct) }),
 
   expectedNotes: async (scoreId) => {
-    const db = useStorageStore.getState().db;
-    if (!db) return err(appError('storage.write', 'no database'));
-    const score = await createScoreRepo(db).get(scoreId);
+    const score = await data.run((repos) => repos.scores.get(scoreId));
     if (failed(score)) return score;
     if (!score.value) return err(appError('content.schema', `no score ${scoreId}`));
-    const key = { scoreId, transpose: score.value.transpose, parserVersion: PARSER_VERSION };
-    const notes = createExpectedNoteRepo(db);
-    const hit = await notes.get(key);
+    const key = { scoreId, revision: scoreRevision(score.value), transpose: score.value.transpose, parserVersion: PARSER_VERSION };
+    const hit = await data.run((repos) => repos.expectedNotes.get(key));
     if (failed(hit)) return hit;
     if (hit.value) return ok(hit.value);
     const tree = parseXmlTree(score.value.musicXml);
     if (failed(tree)) return tree;
     const parsed = parseScore(tree.value, score.value.title);
     if (failed(parsed)) return parsed;
-    const rows = toExpectedNotes(scoreId, key.transpose, parsed.value.notes);
-    const cached = await notes.replace(key, rows);
+    const rows = toExpectedNotes(scoreId, key.revision, key.transpose, parsed.value.notes);
+    const cached = await data.run((repos) => repos.expectedNotes.replace(key, rows));
     if (failed(cached)) return ok(rows);
     return cached;
   },
@@ -169,13 +158,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
 
 /** Writes one SongPref change through the repository, then mirrors the stored row in `prefs`. */
 async function patchPref(id: string, patch: SongPrefPatch): Promise<Result<void, AppError>> {
-  const db = useStorageStore.getState().db;
-  if (!db) {
-    const e = err(appError('storage.write', 'no database'));
-    recordErrorCode(e.error.code);
-    return e;
-  }
-  const r = await createSongPrefRepo(db).patch(id, patch);
+  const r = await data.run((repos) => repos.songPrefs.patch(id, patch));
   if (failed(r)) return r;
   const { [id]: _old, ...rest } = useLibraryStore.getState().prefs;
   useLibraryStore.setState({ prefs: r.value ? { ...rest, [id]: r.value } : rest });

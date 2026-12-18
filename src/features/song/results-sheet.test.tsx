@@ -6,11 +6,11 @@ import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
 import { INITIAL_TRANSPORT_STATE, useTransportStore } from '../../app/transport';
 import { DEFAULT_SETTINGS, type AbSection, type NoteResult, type NoteState, type PracticeMode } from '../../core/schemas';
 import { DEFAULT_SCORING_CONFIG, mostMissedBars, runMetrics, type Verdict } from '../../core/scoring';
 import { SongScreen } from './SongScreen';
+import { closeData } from '../../app/data';
 
 /** Results layout (story 30), with the renderer mocked at the adapter boundary. */
 vi.mock('../../adapters/audio/voices', () => ({
@@ -50,8 +50,7 @@ beforeEach(async () => {
   await useProfileStore.getState().create({ name: 'Sáo Rê', tong: 'D', holes: 6 });
 });
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
   usePracticeStore.setState({ ...INITIAL_PRACTICE_STATE });
 });
 

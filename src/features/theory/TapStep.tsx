@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../app/i18n';
 import { createTapSession, type TapSession } from '../../app/practice/tap-session';
-import { useSettingsStore } from '../../app/stores/settings-store';
+import { useDeviceSettingsStore } from '../../app/stores/device-settings-store';
 import { lessonAudio, type PatternRun } from '../../app/theory/lesson-audio';
 import type { TapEvaluation, TapSummary } from '../../core/scoring';
 import type { TapStep as TapStepData } from '../../core/schemas';
@@ -88,7 +88,7 @@ export function TapStep({ step, completed, onComplete }: TapStepProps) {
       pattern: step,
       t0: r.t0,
       now: lessonAudio.now,
-      tapOffsetMs: useSettingsStore.getState().settings.device.tapOffsetMs,
+      tapOffsetMs: useDeviceSettingsStore.getState().device.tapOffsetMs,
     });
     session.current = s;
     poll.current = setInterval(() => {

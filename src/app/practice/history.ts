@@ -3,18 +3,14 @@
  * the Library card's best score. Imported by path (not through
  * `app/practice`'s index) so the Library chunk doesn't pull in the transport.
  */
-import { createPracticeRepo, type PracticeSummary } from '../../adapters/storage/practice-repo';
-import { appError, type AppError } from '../../core/errors';
-import { err, type Result } from '../../core/result';
+import type { AppError } from '../../core/errors';
+import type { PracticeSummary } from '../../core/ports';
+import type { Result } from '../../core/result';
 import type { AbSection, PracticeSession } from '../../core/schemas';
+import { data } from '../data';
 import { recordErrorCode } from '../error-boundary/diagnostics';
-import { useStorageStore } from '../stores/storage-store';
 
 export type { PracticeSummary };
-
-function noDb<T>(): Result<T, AppError> {
-  return err(appError('storage.write', 'no database'));
-}
 
 function reported<T>(r: Result<T, AppError>): Result<T, AppError> {
   if (!r.ok) recordErrorCode(r.error.code);
@@ -23,16 +19,12 @@ function reported<T>(r: Result<T, AppError>): Result<T, AppError> {
 
 /** The song's sessions, newest first. */
 export async function loadSessions(scoreId: string): Promise<Result<PracticeSession[], AppError>> {
-  const db = useStorageStore.getState().db;
-  if (!db) return noDb();
-  return reported(await createPracticeRepo(db).listForScore(scoreId));
+  return reported(await data.run((repos) => repos.practice.listForScore(scoreId)));
 }
 
 /** Best % correct and last practised date per song with history. */
 export async function loadPracticeSummaries(): Promise<Result<Record<string, PracticeSummary>, AppError>> {
-  const db = useStorageStore.getState().db;
-  if (!db) return noDb();
-  return reported(await createPracticeRepo(db).summaries());
+  return reported(await data.run((repos) => repos.practice.summaries()));
 }
 
 /**

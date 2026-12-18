@@ -1,13 +1,14 @@
 /**
  * Saving a finished run (CAP-10, AD-8, AD-14): the verdict is worked out
  * against the score's earlier sessions, then the `PracticeSession` and its
- * `NoteResult` rows go through the practice repository in one transaction.
+ * `NoteResult` rows go through the practice repository in one transaction
+ * (via `app/data`, so a run that ends after a data-mode switch is dropped).
  * Saves are queued, so a quick second loop pass compares against the first.
  * Never throws: failures come back as `error`, and Results show anyway.
  */
-import type { FlutePracticeDb } from '../../adapters/storage/db';
-import { createPracticeRepo } from '../../adapters/storage/practice-repo';
 import { appError, type AppError } from '../../core/errors';
+import type { AdapterSet } from '../../core/ports';
+import type { Result } from '../../core/result';
 import type { BarLoop } from '../../core/timing';
 import type { AbSection, ExpectedNote, NoteResult, PracticeSession } from '../../core/schemas';
 import { verdictOf, type RunMetrics, type Verdict } from '../../core/scoring';
@@ -33,8 +34,11 @@ export type SaveOutcome = {
 
 export type SaveRun = (run: FinishedRun) => Promise<SaveOutcome>;
 
+/** Runs one operation on the current adapter set (`data.run` in the app). */
+export type RunData = <T>(op: (repos: AdapterSet) => Promise<Result<T, AppError>>) => Promise<Result<T, AppError>>;
+
 export type RunSaverDeps = {
-  db: () => FlutePracticeDb | null;
+  run: RunData;
   now?: () => number;
 };
 
@@ -84,16 +88,17 @@ export function createRunSaver(deps: RunSaverDeps): SaveRun {
   let queue: Promise<unknown> = Promise.resolve();
 
   async function save(run: FinishedRun): Promise<SaveOutcome> {
-    const db = deps.db();
-    if (!db) return { verdict: null, saved: false, error: report(appError('storage.write', 'no database')) };
-    const repo = createPracticeRepo(db);
-    const earlier = await repo.listForScore(run.scoreId);
+    const earlier = await deps.run((repos) => repos.practice.listForScore(run.scoreId));
+    // No database, or the data mode switched: nothing can be saved. A failed read only loses the verdict.
+    if (!earlier.ok && (earlier.error.code === 'storage.write' || earlier.error.code === 'auth.sessionChanged')) {
+      return { verdict: null, saved: false, error: report(earlier.error) };
+    }
     const section = { scoreId: run.scoreId, mode: run.snapshot.mode, abSection: run.snapshot.abSection };
     const verdict = earlier.ok ? verdictOf(run.metrics.pctCorrect, section, earlier.value) : null;
     const profile = run.snapshot.profile;
     // No flute profile: the session can't be stored (it needs one); Results still show.
     if (!profile) return { verdict, saved: false, error: null };
-    const stored = await repo.saveRun(sessionOf(run, profile, now()), run.rows);
+    const stored = await deps.run((repos) => repos.practice.saveRun(sessionOf(run, profile, now()), run.rows));
     if (!stored.ok) return { verdict, saved: false, error: report(stored.error) };
     void requestPersistentStorage();
     return { verdict, saved: true, error: null };

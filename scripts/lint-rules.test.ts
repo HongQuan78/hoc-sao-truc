@@ -26,6 +26,16 @@ describe('lint gate', { timeout: 60_000 }, () => {
     expect(messages.some((m) => m.startsWith('boundaries/dependencies'))).toBe(true);
   });
 
+  it('fails when app/ outside app/data imports adapters/storage (AD-8)', async () => {
+    const messages = await lint('src/app/stores/Bad.ts', "import { openDb } from '../../adapters/storage/db';\nexport const x = openDb;\n");
+    expect(messages.some((m) => m.startsWith('boundaries/dependencies'))).toBe(true);
+  });
+
+  it('allows app/data to import adapters/storage (AD-8)', async () => {
+    const messages = await lint('src/app/data/x.ts', "import { openDb } from '../../adapters/storage/db';\nexport const x = openDb;\n");
+    expect(messages).toEqual([]);
+  });
+
   it('fails when features/tuner imports features/library', async () => {
     const messages = await lint(
       'src/features/tuner/Bad.tsx',

@@ -27,7 +27,7 @@ function songOf(xml: string): LoadedSong {
   if (!parsed.ok || !bars.ok) throw new Error('fixture');
   const tempos = tempoMap(root);
   if (!tempos.ok) throw new Error('fixture');
-  return { tempos: tempos.value, notes: toExpectedNotes('s', 0, parsed.value.notes), bars: bars.value };
+  return { tempos: tempos.value, notes: toExpectedNotes('s', 1, 0, parsed.value.notes), bars: bars.value };
 }
 
 const MIDIS = [79, 81, 79, 79, 83, 84, 86, 88];

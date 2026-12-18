@@ -3,7 +3,8 @@ import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkRange } from '../../core/music';
 import { PARSER_VERSION } from '../../core/musicxml';
-import { DEFAULT_SETTINGS, starterScoreId, type SongContent } from '../../core/schemas';
+import { appError, type AppError } from '../../core/errors';
+import { DEFAULT_SETTINGS, scoreRevision, starterScoreId, type SongContent } from '../../core/schemas';
 import { FIXTURES } from '../../test-fixtures/musicxml/golden';
 import { loadStarterSongs } from '../content/songs';
 import { clearErrorCodes, recentErrorCodes } from '../error-boundary/diagnostics';
@@ -13,10 +14,11 @@ import { useLibraryStore } from '../stores/library-store';
 import { useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useStorageStore } from '../stores/storage-store';
-import { ok } from '../../core/result';
+import { err, ok, type Result } from '../../core/result';
 import type { ScoreFileLike } from '../../adapters/score/read-file';
 import { activeRange, preferredPart, prepareImport, rangeReport, type ImportDraft } from './import';
 import { upsertStarter } from './starters';
+import { closeData, data } from '../data';
 
 let counter = 0;
 
@@ -30,11 +32,38 @@ async function prepareDraft(file: ScoreFileLike) {
 
 let dbName = '';
 
-const db = () => useStorageStore.getState().db!;
+const repos = () => data.repos()!;
+
+async function value<T>(p: Promise<Result<T, AppError>>): Promise<T> {
+  const r = await p;
+  if (!r.ok) throw new Error(r.error.code);
+  return r.value;
+}
+
+const scoreOf = (id: string) => value(repos().scores.get(id));
+
+async function setTranspose(id: string, transpose: number) {
+  const score = (await scoreOf(id))!;
+  await value(repos().scores.put({ ...score, transpose }));
+}
+
+/** The cached ExpectedNote rows of a score under (revision, transpose, PARSER_VERSION), or [] on a miss. */
+async function cachedAt(scoreId: string, revision: number, transpose: number) {
+  return (await value(repos().expectedNotes.get({ scoreId, revision, transpose, parserVersion: PARSER_VERSION }))) ?? [];
+}
+
+/** The cached rows under the score's current key. */
+async function cached(scoreId: string) {
+  const score = (await scoreOf(scoreId))!;
+  return cachedAt(scoreId, scoreRevision(score), score.transpose);
+}
+
+const failCacheWriteOnce = () =>
+  vi.spyOn(repos().expectedNotes, 'replace').mockResolvedValueOnce(err(appError('storage.write', 'disk full')));
 
 async function boot(name = dbName) {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null, issue: null });
+  closeData();
+  useStorageStore.setState({ issue: null });
   useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
   await bootStorage(name);
 }
@@ -63,8 +92,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null, issue: null });
+  closeData();
+  useStorageStore.setState({ issue: null });
 });
 
 describe('starter songs at boot (AD-8, AD-9)', () => {
@@ -74,36 +103,38 @@ describe('starter songs at boot (AD-8, AD-9)', () => {
     expect(lib.loaded).toBe(true);
     expect(Object.keys(lib.starters)).toEqual(songs.map((s) => starterScoreId(s.slug)));
     for (const s of songs) {
-      const stored = await db().Score.get(starterScoreId(s.slug));
+      const stored = await scoreOf(starterScoreId(s.slug));
       expect(stored).toMatchObject({ source: 'starter', contentVersion: s.contentVersion, transpose: 0, title: s.title });
-      const cached = await db().ExpectedNote.where('[scoreId+transpose+parserVersion]').equals([stored!.id, 0, PARSER_VERSION]).count();
-      expect(cached).toBeGreaterThan(0);
+      // A starter's notes are keyed by its contentVersion (AD-8).
+      expect((await cachedAt(stored!.id, s.contentVersion, 0)).length).toBeGreaterThan(0);
     }
   });
 
   it('upserts only when contentVersion changes, keeping transpose and importedAt', async () => {
     const [song] = (await loadStarterSongs()).songs;
     const id = starterScoreId(song.slug);
-    const before = (await db().Score.get(id))!;
-    await db().Score.update(id, { transpose: 2 });
+    const before = (await scoreOf(id))!;
+    await setTranspose(id, 2);
 
-    const same = await upsertStarter(db(), song, before.importedAt + 1000);
+    const same = await upsertStarter(repos(), song, before.importedAt + 1000);
     expect(same.ok && same.value.transpose).toBe(2);
 
     const changed: SongContent = { ...song, contentVersion: song.contentVersion + 1, musicXml: melody('D5', 'E5', 'F5', 'G5') };
-    const r = await upsertStarter(db(), changed, before.importedAt + 5000);
+    const r = await upsertStarter(repos(), changed, before.importedAt + 5000);
     expect(r.ok).toBe(true);
-    const after = (await db().Score.get(id))!;
+    const after = (await scoreOf(id))!;
     expect(after).toMatchObject({ contentVersion: song.contentVersion + 1, transpose: 2, importedAt: before.importedAt });
     expect(after.musicXml).toBe(changed.musicXml);
-    const rows = await db().ExpectedNote.where('scoreId').equals(id).toArray();
+    const rows = await cached(id);
     expect(rows.map((n) => n.midi)).toEqual([76, 78, 79, 81]);
-    expect(rows.every((n) => n.transpose === 2)).toBe(true);
+    expect(rows.every((n) => n.transpose === 2 && n.revision === song.contentVersion + 1)).toBe(true);
+    // The old revision's cache is gone.
+    expect(await cachedAt(id, song.contentVersion, 2)).toEqual([]);
   });
 
   it('a starter whose XML cannot be parsed is content.schema and the app keeps running', async () => {
     const [song] = (await loadStarterSongs()).songs;
-    const r = await upsertStarter(db(), { ...song, slug: 'broken', contentVersion: 1, musicXml: '<oops' });
+    const r = await upsertStarter(repos(), { ...song, slug: 'broken', contentVersion: 1, musicXml: '<oops' });
     expect(!r.ok && r.error.code).toBe('content.schema');
   });
 });
@@ -127,8 +158,8 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
     await boot();
     const ids = useLibraryStore.getState().scores.map((s) => s.id);
     expect(ids).toContain(saved.value.id);
-    const cached = await db().ExpectedNote.where('[scoreId+transpose+parserVersion]').equals([saved.value.id, 0, PARSER_VERSION]).toArray();
-    expect(cached).toHaveLength(4);
+    // A guest import is revision 1.
+    expect(await cachedAt(saved.value.id, 1, 0)).toHaveLength(4);
   });
 
   it('an .mxl is saved as uncompressed XML and survives a reload', async () => {
@@ -186,29 +217,31 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
     if (!draft.ok) throw new Error('prepare failed');
     const saved = await useLibraryStore.getState().saveImport(draft.value, 0);
     if (!saved.ok) throw new Error('save failed');
-    await db().Score.update(saved.value.id, { transpose: -1 });
+    await setTranspose(saved.value.id, -1);
     const notes = await useLibraryStore.getState().expectedNotes(saved.value.id);
     expect(notes.ok && notes.value.map((n) => n.midi)).toEqual([73, 78, 78, 80, 82]);
-    const rows = await db().ExpectedNote.where('scoreId').equals(saved.value.id).toArray();
-    expect(rows.every((n) => n.transpose === -1 && n.parserVersion === PARSER_VERSION)).toBe(true);
+    const rows = await cached(saved.value.id);
+    expect(rows).toHaveLength(5);
+    expect(rows.every((n) => n.transpose === -1 && n.revision === 1 && n.parserVersion === PARSER_VERSION)).toBe(true);
+    expect(await cachedAt(saved.value.id, 1, 0)).toEqual([]);
   });
 
   it('a failed cache write on save still saves the score; expectedNotes rebuilds and caches later', async () => {
     const draft = await prepareDraft(fileOf('a.musicxml', FIXTURES['pickup.musicxml']));
     if (!draft.ok) throw new Error('prepare failed');
-    const spy = vi.spyOn(db().ExpectedNote, 'bulkPut').mockRejectedValueOnce(new Error('disk full'));
+    const spy = failCacheWriteOnce();
     const saved = await useLibraryStore.getState().saveImport(draft.value, 0);
     spy.mockRestore();
     expect(saved.ok).toBe(true);
     if (!saved.ok) return;
-    expect(await db().Score.get(saved.value.id)).toBeDefined();
+    expect(await scoreOf(saved.value.id)).toBeTruthy();
     expect(useLibraryStore.getState().scores.some((s) => s.id === saved.value.id)).toBe(true);
-    expect(await db().ExpectedNote.where('scoreId').equals(saved.value.id).count()).toBe(0);
+    expect(await cached(saved.value.id)).toHaveLength(0);
     expect(recentErrorCodes()).toEqual(['storage.write']);
 
     const notes = await useLibraryStore.getState().expectedNotes(saved.value.id);
     expect(notes.ok && notes.value.map((n) => n.midi)).toEqual([74, 79, 79, 81, 83]);
-    expect(await db().ExpectedNote.where('scoreId').equals(saved.value.id).count()).toBe(5);
+    expect(await cached(saved.value.id)).toHaveLength(5);
   });
 
   it('a failed cache write on rebuild still returns the rebuilt notes and records the error', async () => {
@@ -216,14 +249,13 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
     if (!draft.ok) throw new Error('prepare failed');
     const saved = await useLibraryStore.getState().saveImport(draft.value, 0);
     if (!saved.ok) throw new Error('save failed');
-    await db().Score.update(saved.value.id, { transpose: -1 });
-    const spy = vi.spyOn(db().ExpectedNote, 'bulkPut').mockRejectedValueOnce(new Error('disk full'));
+    await setTranspose(saved.value.id, -1);
+    const spy = failCacheWriteOnce();
     const notes = await useLibraryStore.getState().expectedNotes(saved.value.id);
     spy.mockRestore();
     expect(notes.ok && notes.value.map((n) => n.midi)).toEqual([73, 78, 78, 80, 82]);
     expect(recentErrorCodes()).toEqual(['storage.write']);
-    const rows = await db().ExpectedNote.where('scoreId').equals(saved.value.id).toArray();
-    expect(rows.some((n) => n.transpose === -1)).toBe(false);
+    expect(await cached(saved.value.id)).toEqual([]);
   });
 
   it('delete removes an import and its notes; starter songs cannot be deleted', async () => {
@@ -232,14 +264,14 @@ describe('import pipeline (CAP-3, CAP-5)', () => {
     const saved = await useLibraryStore.getState().saveImport(draft.value, 0);
     if (!saved.ok) throw new Error('save failed');
     expect((await useLibraryStore.getState().remove(saved.value.id)).ok).toBe(true);
-    expect(await db().Score.get(saved.value.id)).toBeUndefined();
-    expect(await db().ExpectedNote.where('scoreId').equals(saved.value.id).count()).toBe(0);
+    expect(await scoreOf(saved.value.id)).toBeNull();
+    expect(await cachedAt(saved.value.id, 1, 0)).toEqual([]);
     expect(useLibraryStore.getState().scores.some((s) => s.id === saved.value.id)).toBe(false);
 
     const starterId = Object.keys(useLibraryStore.getState().starters)[0];
     const refused = await useLibraryStore.getState().remove(starterId);
     expect(refused.ok).toBe(false);
-    expect(await db().Score.get(starterId)).toBeDefined();
+    expect(await scoreOf(starterId)).toBeTruthy();
   });
 });
 

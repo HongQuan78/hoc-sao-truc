@@ -23,7 +23,7 @@ export const DEFAULT_TEMPO_BPM = 100;
 export const DEFAULT_TIME_SIGNATURE: TimeSignature = { beats: 4, beatType: 4 };
 
 /** An ExpectedNote before it is bound to a stored score. */
-export type ParsedNote = Omit<ExpectedNote, 'scoreId' | 'transpose' | 'parserVersion'>;
+export type ParsedNote = Omit<ExpectedNote, 'scoreId' | 'revision' | 'transpose' | 'parserVersion'>;
 
 export type ScoreMeta = {
   title: string;
@@ -655,6 +655,11 @@ export function keepOnlyPart(root: XmlNode, partId: string): Result<XmlNode, App
 export const transposeNotes = (notes: readonly ParsedNote[], k: number): ParsedNote[] =>
   notes.map((n) => ({ ...n, midi: n.midi + k }));
 
-/** Binds parsed notes to a stored score under the cache key (scoreId, transpose, PARSER_VERSION). */
-export const toExpectedNotes = (scoreId: string, transpose: number, notes: readonly ParsedNote[]): ExpectedNote[] =>
-  transposeNotes(notes, transpose).map((n) => ({ ...n, scoreId, transpose, parserVersion: PARSER_VERSION }));
+/** Binds parsed notes to a stored score under the cache key (scoreId, revision, transpose, PARSER_VERSION). */
+export const toExpectedNotes = (
+  scoreId: string,
+  revision: number,
+  transpose: number,
+  notes: readonly ParsedNote[],
+): ExpectedNote[] =>
+  transposeNotes(notes, transpose).map((n) => ({ ...n, scoreId, revision, transpose, parserVersion: PARSER_VERSION }));

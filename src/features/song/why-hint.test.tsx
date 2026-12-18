@@ -6,11 +6,11 @@ import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
 import { INITIAL_TRANSPORT_STATE, transport, useTransportStore } from '../../app/transport';
 import { DEFAULT_SETTINGS, type NoteResult, type NoteState, type PracticeMode } from '../../core/schemas';
 import { DEFAULT_SCORING_CONFIG, runMetrics } from '../../core/scoring';
 import { SongScreen } from './SongScreen';
+import { closeData } from '../../app/data';
 
 /** The renderer is mocked at the adapter boundary: jsdom can't lay a sheet out. */
 const renderer = vi.hoisted(() => ({
@@ -62,8 +62,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
   usePracticeStore.setState({ ...INITIAL_PRACTICE_STATE });
 });
 

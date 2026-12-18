@@ -139,7 +139,7 @@ type IdbReq = { result: unknown; onsuccess: (() => void) | null; onerror: (() =>
 type IdbStore = { get(key: string): IdbReq; put(value: unknown): void };
 type IdbRwTx = { objectStore(name: string): IdbStore; oncomplete: (() => void) | null; onerror: (() => void) | null; error: unknown };
 
-/** Merges `device` into the stored Settings row (a calibrated device), straight in IndexedDB. */
+/** Merges `device` into the stored DeviceSettings row (IndexedDB v3: a calibrated device), straight in IndexedDB. */
 async function seedDevice(page: Page, device: Record<string, unknown>) {
   await page.evaluate(
     (patch) =>
@@ -148,12 +148,12 @@ async function seedDevice(page: Page, device: Record<string, unknown>) {
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
           const db = open.result as unknown as { transaction(names: string[], mode: 'readwrite'): IdbRwTx; close(): void };
-          const tx = db.transaction(['Settings'], 'readwrite');
-          const store = tx.objectStore('Settings');
-          const req = store.get('settings');
+          const tx = db.transaction(['DeviceSettings'], 'readwrite');
+          const store = tx.objectStore('DeviceSettings');
+          const req = store.get('device');
           req.onsuccess = () => {
-            const row = (req.result ?? { id: 'settings' }) as { device?: Record<string, unknown> };
-            store.put({ ...row, device: { ...(row.device ?? {}), ...patch } });
+            const row = (req.result ?? { id: 'device' }) as Record<string, unknown>;
+            store.put({ ...row, ...patch });
           };
           tx.oncomplete = () => {
             db.close();

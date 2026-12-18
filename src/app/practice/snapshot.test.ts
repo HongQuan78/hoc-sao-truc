@@ -8,7 +8,8 @@ const profile: InstrumentProfile = { id: 'p1', name: 'Sáo Rê', fluteType: 'sao
 const input = (micOffsetMs: number | null, timing: SnapshotInput['timing']): SnapshotInput => ({
   transport: { ...INITIAL_TRANSPORT_STATE, mode: 'tempo', scoreId: 's', tempoPct: 75 },
   scores: [{ id: 's', transpose: 2 }],
-  settings: { ...DEFAULT_SETTINGS, activeProfileId: 'p1', device: { ...DEFAULT_SETTINGS.device, micOffsetMs, tapOffsetMs: 7 } },
+  settings: { ...DEFAULT_SETTINGS, activeProfileId: 'p1' },
+  device: { micOffsetMs, tapOffsetMs: 7 },
   profiles: [profile],
   timing,
 });

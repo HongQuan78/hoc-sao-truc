@@ -1,9 +1,9 @@
 import { create } from 'zustand';
-import { createLessonRepo } from '../../adapters/storage/lesson-repo';
-import { appError, type AppError } from '../../core/errors';
+import type { AppError } from '../../core/errors';
 import { resumeStep as resumeStepOf } from '../../core/lessons';
-import { err, type Result } from '../../core/result';
+import type { Result } from '../../core/result';
 import type { Lesson, LessonProgress } from '../../core/schemas';
+import { data } from '../data';
 import { recordErrorCode } from '../error-boundary/diagnostics';
 import { useStorageStore } from './storage-store';
 
@@ -34,9 +34,7 @@ export const useTheoryStore = create<TheoryState>()((set, get) => {
     // The store updates at once (the card and "Học tiếp" follow even if the write fails).
     set({ progress: { ...get().progress, [next.lessonId]: next } });
     const run = queue.then(async () => {
-      const db = useStorageStore.getState().db;
-      if (!db) return err(appError('storage.write', 'no database'));
-      const r = await createLessonRepo(db).put(next);
+      const r = await data.run((repos) => repos.lessons.put(next));
       if (!r.ok) recordErrorCode(r.error.code);
       return r;
     });
@@ -48,13 +46,13 @@ export const useTheoryStore = create<TheoryState>()((set, get) => {
     progress: {},
     loaded: false,
     load: async () => {
-      const { db, issue } = useStorageStore.getState();
-      if (!db) {
-        // Still booting: wait for the next call (screens call load again when db or issue changes).
+      const { ready, issue } = useStorageStore.getState();
+      if (!ready) {
+        // Still booting: wait for the next call (screens call load again when ready or issue changes).
         if (issue) set({ loaded: true });
         return;
       }
-      const r = await createLessonRepo(db).all();
+      const r = await data.run((repos) => repos.lessons.all());
       if (!r.ok) recordErrorCode(r.error.code);
       // Rows written while the read was in flight win over what was read.
       set({ progress: { ...(r.ok ? r.value : {}), ...get().progress }, loaded: true });

@@ -12,6 +12,7 @@ function notesOf(count: number, pass: (bar: number) => number = () => 0, perBar 
     return {
       scoreId: 's',
       transpose: 0,
+      revision: 1,
       parserVersion: 1,
       noteKey: `${measureIndex}:${beatInMeasure}:${passIndex}`,
       measureIndex,
@@ -45,6 +46,7 @@ function barsOf(sizes: number[]): ExpectedNote[] {
     Array.from({ length: size }, (_, beatInMeasure): ExpectedNote => ({
       scoreId: 's',
       transpose: 0,
+      revision: 1,
       parserVersion: 1,
       noteKey: `${measureIndex}:${beatInMeasure}:0`,
       measureIndex,

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ErrorNotice } from '../../app/error-boundary';
 import { useT } from '../../app/i18n';
 import { defaultMicOffsetMs, latencyCalibration, useCalibrationStore } from '../../app/practice/latency-calibration';
-import { useSettingsStore } from '../../app/stores/settings-store';
-import { useSettingsWriter } from '../../app/stores/use-settings-writer';
+import { useDeviceSettingsStore } from '../../app/stores/device-settings-store';
+import type { AppError } from '../../core/errors';
 import { CALIBRATION_CLICKS } from '../../core/timing';
 import { Button, Dialog, TapIcon } from '../../ui';
 import { SettingsRow } from './SettingsCard';
@@ -130,10 +130,10 @@ function CalibrationDialog({ onClose, returnFocus }: { onClose: () => void; retu
  */
 export function LatencyCard() {
   const t = useT();
-  const device = useSettingsStore((s) => s.settings.device);
+  const device = useDeviceSettingsStore((s) => s.device);
   const running = useCalibrationStore((s) => s.phase.kind === 'running');
   const calibrationError = useCalibrationStore((s) => s.error);
-  const { write, error } = useSettingsWriter();
+  const [error, setError] = useState<AppError | null>(null);
   const [open, setOpen] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
 
@@ -157,7 +157,14 @@ export function LatencyCard() {
   const isDefault = device.micOffsetMs === null && device.tapOffsetMs === 0;
   const shownError = error ?? calibrationError;
 
-  const reset = () => void write((s) => ({ device: { ...s.device, micOffsetMs: null, tapOffsetMs: 0 } }));
+  // On failure the store (and so the row) keeps the stored offsets, and the error shows under the row.
+  const reset = () => {
+    setError(null);
+    void useDeviceSettingsStore
+      .getState()
+      .update({ micOffsetMs: null, tapOffsetMs: 0 })
+      .then((r) => setError(r.ok ? null : r.error));
+  };
   const close = () => {
     latencyCalibration.cancel();
     setOpen(false);

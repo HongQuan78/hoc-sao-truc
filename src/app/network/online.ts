@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { useT } from '../i18n';
 import { toast, useToastStore } from '../toast/toast-store';
+import { isOnlineNow } from './snapshot';
 
 export const OFFLINE_TOAST_KEY = 'offline';
 
@@ -17,11 +18,10 @@ function subscribe(onChange: () => void): () => void {
     window.removeEventListener('offline', onChange);
   };
 }
-const snapshot = (): boolean => (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
 
 /** True unless the browser reports it is offline (also at boot). */
 export function useOnline(): boolean {
-  return useSyncExternalStore(subscribe, snapshot, () => true);
+  return useSyncExternalStore(subscribe, isOnlineNow, () => true);
 }
 
 /** Once per session (page load): later offline spells show the chip only. */

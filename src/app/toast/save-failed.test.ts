@@ -6,13 +6,15 @@ import { useSettingsStore } from '../stores/settings-store';
 import { useStorageStore } from '../stores/storage-store';
 import { reportSaveFailed, SAVE_FAILED_KEY } from './save-failed';
 import { useToastStore } from './toast-store';
+import { closeData, data, openData } from '../data';
 
 const queue = () => useToastStore.getState().queue;
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 afterEach(() => {
   useToastStore.setState({ queue: [], held: false });
-  useStorageStore.setState({ db: null, issue: null });
+  closeData();
+  useStorageStore.setState({ issue: null });
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
 });
 
@@ -53,7 +55,8 @@ describe('reportSaveFailed (story 34)', () => {
   });
 
   it('a failed settings write raises it, and "Thử lại" re-runs that write', async () => {
-    useStorageStore.setState({ db: null, issue: null });
+    closeData();
+    useStorageStore.setState({ issue: null });
     const r = await useSettingsStore.getState().update({ address: 'bac' });
     expect(!r.ok && r.error.code).toBe('storage.write');
     expect(queue()).toHaveLength(1);
@@ -63,5 +66,20 @@ describe('reportSaveFailed (story 34)', () => {
     expect(update).toHaveBeenCalledWith({ address: 'bac' });
     // Still failing (no database): one toast, not two.
     expect(queue()).toHaveLength(1);
+  });
+
+  it('a settings write dropped by a data-mode switch (auth.sessionChanged) is not toasted (story 37)', async () => {
+    const opened = await openData({}, { dbName: `save-failed-epoch-${Date.now()}`, online: true });
+    expect(opened.ok).toBe(true);
+    const repos = data.repos()!;
+    const put = repos.settings.put;
+    // The mode switches while the write is in flight.
+    vi.spyOn(repos.settings, 'put').mockImplementation(async (next) => {
+      data.switchMode('unknown');
+      return put(next);
+    });
+    const r = await useSettingsStore.getState().update({ address: 'bac' });
+    expect(!r.ok && r.error.code).toBe('auth.sessionChanged');
+    expect(queue()).toHaveLength(0);
   });
 });

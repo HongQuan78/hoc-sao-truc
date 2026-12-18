@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeMic, type FakePitchApi } from '../../app/practice/fake-mic';
 import type { PracticeMic } from '../../app/practice/wait-practice';
+import { closeData, data, suspendData } from '../../app/data';
 import { bootStorage } from '../../app/storage/boot';
+import { useDeviceSettingsStore } from '../../app/stores/device-settings-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { selectShowUpdateToast, usePwaStore } from '../../app/stores/pwa-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
@@ -11,7 +13,7 @@ import { useStorageStore } from '../../app/stores/storage-store';
 import { useTheoryStore } from '../../app/stores/theory-store';
 import { lessonAudio } from '../../app/theory/lesson-audio';
 import { appError } from '../../core/errors';
-import { DEFAULT_SETTINGS, type Lesson, type LessonStep } from '../../core/schemas';
+import { DEFAULT_DEVICE_SETTINGS, DEFAULT_SETTINGS, type Lesson, type LessonStep } from '../../core/schemas';
 import { lessonBySlug } from '../../app/content/lessons';
 
 /** The engine is a scripted fake mic (recreated per test), and lesson sound is a stub with a settable clock. */
@@ -64,6 +66,13 @@ vi.mock('../../app/content/lessons', async (importOriginal) => {
 });
 
 import { LessonScreen } from './LessonScreen';
+
+/** A lesson's stored progress row (through the port), or undefined when none. */
+async function storedLesson(lessonId: string) {
+  const r = await data.repos()!.lessons.get(lessonId);
+  if (!r.ok) throw new Error(r.error.code);
+  return r.value ?? undefined;
+}
 import { TheoryScreen } from './TheoryScreen';
 
 let fake: FakePitchApi;
@@ -87,8 +96,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
 });
 
 async function withFlute(tong = 'D') {
@@ -214,8 +222,8 @@ describe('Theory home (CAP-12)', () => {
   });
 
   it('loading: a skeleton in the final geometry (hero + 4 chapter cards), never "Đang tải" text', async () => {
-    useStorageStore.getState().db?.close();
-    useStorageStore.setState({ db: null, issue: null });
+    closeData();
+    useStorageStore.setState({ issue: null });
     useTheoryStore.setState({ progress: {}, loaded: false });
     render(<TheoryScreen />);
     const skeleton = await screen.findByTestId('theory-skeleton', {}, SLOW);
@@ -238,13 +246,13 @@ describe('Lesson player (CAP-12) — matrix', () => {
     expect(stepIndex()).toBe(2);
     // Saved on the step change itself, before any exit.
     await waitFor(async () => {
-      const stored = await useStorageStore.getState().db!.LessonProgress.get('mi-fa-sol');
+      const stored = await storedLesson('mi-fa-sol');
       expect(stored?.currentStep).toBe(2);
     });
     view.unmount(); // ✕ exit
     expect(usePwaStore.getState().lessonActive).toBe(false);
     await waitFor(async () => {
-      const stored = await useStorageStore.getState().db!.LessonProgress.get('mi-fa-sol');
+      const stored = await storedLesson('mi-fa-sol');
       expect(stored?.currentStep).toBe(2);
     });
 
@@ -272,10 +280,10 @@ describe('Lesson player (CAP-12) — matrix', () => {
   it('cold load: a deep link opened while the database is still booting resumes at the saved step', async () => {
     await withFlute();
     await useTheoryStore.getState().saveStep('mi-fa-sol', 3);
-    const db = useStorageStore.getState().db!;
     // Reload: no progress in memory and the database not open yet.
     useTheoryStore.setState({ progress: {}, loaded: false });
-    useStorageStore.setState({ db: null, issue: null });
+    const restore = suspendData();
+    useStorageStore.setState({ issue: null });
     render(<LessonScreen params={{ slug: 'mi-fa-sol' }} />);
     // A skeleton in the body column, under a bar without a stepper; never bare loading text.
     await screen.findByTestId('lesson-skeleton', {}, SLOW);
@@ -285,11 +293,11 @@ describe('Lesson player (CAP-12) — matrix', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(screen.queryByTestId('lesson-player')).toBeNull();
     expect(useTheoryStore.getState().loaded).toBe(false);
-    act(() => useStorageStore.getState().setDb(db));
+    act(() => restore());
     await screen.findByTestId('lesson-player', {}, SLOW);
     expect(stepIndex()).toBe(3);
     // Opening did not overwrite the saved step with 0.
-    const stored = await db.LessonProgress.get('mi-fa-sol');
+    const stored = await storedLesson('mi-fa-sol');
     expect(stored?.currentStep).toBe(3);
   });
 
@@ -311,8 +319,8 @@ describe('Lesson player (CAP-12) — matrix', () => {
   });
 
   it('storage failed (no db, an issue set): Theory home and the lesson still render from step 0 with no progress', async () => {
-    const db = useStorageStore.getState().db!;
-    useStorageStore.setState({ db: null, issue: appError('storage.blocked', 'test') });
+    const restore = suspendData();
+    useStorageStore.setState({ issue: appError('storage.blocked', 'test') });
     useTheoryStore.setState({ progress: {}, loaded: false });
     try {
       const home = render(<TheoryScreen />);
@@ -324,7 +332,7 @@ describe('Lesson player (CAP-12) — matrix', () => {
       expect(stepIndex()).toBe(0);
       expect(useTheoryStore.getState().progress).toEqual({});
     } finally {
-      db.close();
+      restore();
       useStorageStore.setState({ issue: null });
     }
   });
@@ -334,7 +342,7 @@ describe('Lesson player (CAP-12) — matrix', () => {
     view.unmount();
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(useTheoryStore.getState().progress['mi-fa-sol']).toBeUndefined();
-    expect(await useStorageStore.getState().db!.LessonProgress.get('mi-fa-sol')).toBeUndefined();
+    expect(await storedLesson('mi-fa-sol')).toBeUndefined();
   });
 
   it.each([
@@ -649,7 +657,7 @@ describe('Lesson player (CAP-12) — matrix', () => {
     expect(stepIndex()).toBe(1);
     view.unmount();
     await waitFor(async () => {
-      const stored = await useStorageStore.getState().db!.LessonProgress.get('mi-fa-sol');
+      const stored = await storedLesson('mi-fa-sol');
       expect(stored?.currentStep).toBe(1);
       expect(stored?.done).toBe(true);
     });
@@ -706,7 +714,8 @@ describe('Gõ nhịp (test-only fixture lesson)', () => {
   it('marks each tap early / on time / late after the count-in (with the tap offset), then summarises and offers a retry', async () => {
     // Taps land 150 ms late on this device; align() moves them back.
     const offset = 0.15;
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, device: { ...DEFAULT_SETTINGS.device, tapOffsetMs: offset * 1000 } } });
+    useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+    useDeviceSettingsStore.setState({ device: { ...DEFAULT_DEVICE_SETTINGS, tapOffsetMs: offset * 1000 } });
     await openLesson('tap-drill');
     fireEvent.click(next());
     expect(player().dataset.stepType).toBe('tap');
@@ -763,7 +772,7 @@ describe('Gõ nhịp (test-only fixture lesson)', () => {
     h.clock = 100;
     await act(() => new Promise((r) => setTimeout(r, 250)));
     // The step was never solved: progress stays at the tap step, not done.
-    const stored = await useStorageStore.getState().db!.LessonProgress.get('tap-drill');
+    const stored = await storedLesson('tap-drill');
     expect(stored?.done).toBe(false);
     expect(stored?.currentStep).toBe(1);
   });

@@ -1,19 +1,11 @@
-import type { AppError } from '../../core/errors';
-import { err, ok, type Result } from '../../core/result';
+import type { ScoreRepo } from '../../core/ports';
+import { err, ok } from '../../core/result';
 import { validateScore, type Score } from '../../core/schemas';
 import { toStorageError, toWriteError, type FlutePracticeDb } from './db';
 import { deleteSessionsOf } from './practice-repo';
 
-export type ScoreRepo = {
-  /** Every stored score that passes the schema; invalid rows are skipped. */
-  list(): Promise<Result<Score[], AppError>>;
-  /** The score, or null when there is none (or it no longer validates). */
-  get(id: string): Promise<Result<Score | null, AppError>>;
-  /** Validates against the core schema before writing (AD-8). */
-  put(score: Score): Promise<Result<Score, AppError>>;
-  /** Deletes the score, every cached ExpectedNote row, its practice history (sessions + rows) and its SongPref, atomically. */
-  remove(id: string): Promise<Result<void, AppError>>;
-};
+/** The port, re-exported for the adapter tests. */
+export type { ScoreRepo };
 
 export function createScoreRepo(db: FlutePracticeDb): ScoreRepo {
   return {

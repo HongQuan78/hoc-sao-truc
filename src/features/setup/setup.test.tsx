@@ -1,12 +1,22 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeData, data } from '../../app/data';
 import { bootStorage } from '../../app/storage/boot';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
 import { useStorageStore } from '../../app/stores/storage-store';
+import { appError } from '../../core/errors';
+import { err } from '../../core/result';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import type { PitchFrame } from '../../core/pitch';
+
+/** The profiles as stored (through the port). */
+async function storedProfiles() {
+  const r = await data.repos()!.profiles.list();
+  if (!r.ok) throw new Error(r.error.code);
+  return r.value;
+}
 
 const h = vi.hoisted(() => {
   const listeners = new Set<(f: unknown) => void>();
@@ -73,8 +83,8 @@ afterEach(() => {
   h.listeners.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null, issue: null });
+  closeData();
+  useStorageStore.setState({ issue: null });
 });
 
 const HOP = 0.0107;
@@ -155,7 +165,7 @@ describe('SetupScreen (CAP-1, Flow 0–1)', () => {
     const [profile] = useProfileStore.getState().profiles;
     expect(profile).toMatchObject({ name: 'Sáo Rê', tong: 'D', holes: 6, a4Hz: 440 });
     expect(useSettingsStore.getState().settings.activeProfileId).toBe(profile.id);
-    const stored = await useStorageStore.getState().db!.InstrumentProfile.toArray();
+    const stored = await storedProfiles();
     expect(stored).toHaveLength(1);
     const done = within(banner()).getByRole('list').querySelector('[data-state="done"]')!;
     expect(done.textContent).toContain('Đã xong');
@@ -238,7 +248,7 @@ describe('SetupScreen (CAP-1, Flow 0–1)', () => {
   });
 
   it('a failed create on "Xem bài nhạc trước" shows the error and stays on the Welcome', async () => {
-    vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('quota'));
+    vi.spyOn(data.repos()!.profiles, 'put').mockResolvedValueOnce(err(appError('storage.write', 'quota')));
     renderSetup();
     await act(async () => fireEvent.click(screen.getByTestId('welcome-skip')));
     await waitFor(() => expect(screen.getByRole('alert').getAttribute('data-code')).toBe('storage.write'));
@@ -248,7 +258,7 @@ describe('SetupScreen (CAP-1, Flow 0–1)', () => {
   });
 
   it('a failed "Bỏ qua thiết lập" on step 1 shows the error and stays', async () => {
-    vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('quota'));
+    vi.spyOn(data.repos()!.profiles, 'put').mockResolvedValueOnce(err(appError('storage.write', 'quota')));
     renderSetup();
     fireEvent.click(screen.getByTestId('welcome-start'));
     await act(async () => fireEvent.click(screen.getByTestId('setup-skip')));
@@ -258,7 +268,7 @@ describe('SetupScreen (CAP-1, Flow 0–1)', () => {
   });
 
   it('with a storage issue active, a failed create still opens the Library', async () => {
-    vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('blocked'));
+    vi.spyOn(data.repos()!.profiles, 'put').mockResolvedValueOnce(err(appError('storage.write', 'blocked')));
     useStorageStore.setState({ issue: { code: 'storage.blocked' } });
     renderSetup();
     await act(async () => fireEvent.click(screen.getByTestId('welcome-skip')));
@@ -275,7 +285,7 @@ describe('SetupScreen (CAP-1, Flow 0–1)', () => {
   });
 
   it('a repo write failure shows the i18n error and stays on step 1', async () => {
-    vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('quota'));
+    vi.spyOn(data.repos()!.profiles, 'put').mockResolvedValueOnce(err(appError('storage.write', 'quota')));
     await pickFlute();
     expect(screen.getByRole('alert').getAttribute('data-code')).toBe('storage.write');
     expect(screen.getByText('Chưa lưu được')).toBeTruthy();
@@ -359,7 +369,7 @@ describe('SetupScreen (CAP-1, Flow 0–1)', () => {
     expect(h.listeners.size).toBe(0); // session and meter loop ended on the result
 
     // A reload finds the saved, active profile, so the first-run redirect no longer fires.
-    useStorageStore.getState().db?.close();
+    closeData();
     useProfileStore.setState({ profiles: [], loaded: false });
     useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
     await bootStorage(`setup-test-${counter}`);
@@ -477,7 +487,7 @@ describe('SetupScreen (CAP-1, Flow 0–1)', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Lưu A4' })));
     await screen.findByText('Đã lưu A4 = 445,0 Hz.');
     expect(useProfileStore.getState().profiles[0].a4Hz).toBe(445);
-    const stored = await useStorageStore.getState().db!.InstrumentProfile.toArray();
+    const stored = await storedProfiles();
     expect(stored[0].a4Hz).toBe(445);
     expect(screen.getByText('Đã lưu A4 = 445,0 Hz.')).toBeTruthy();
   });

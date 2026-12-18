@@ -2,19 +2,23 @@
  * Starter songs → `starter:<slug>` Scores (AD-8, AD-9). A song is (re)written
  * only when its contentVersion differs from the stored one; the learner's
  * transpose, the original import time and all practice history are kept.
+ * Runs against whichever adapter set the data mode serves (IndexedDB for a
+ * guest, memory in `unknown`, where nothing is persisted).
  */
 import { parseXmlTree } from '../../adapters/score/xml-tree';
-import type { FlutePracticeDb } from '../../adapters/storage/db';
-import { createExpectedNoteRepo } from '../../adapters/storage/expected-note-repo';
-import { createScoreRepo } from '../../adapters/storage/score-repo';
 import { appError, type AppError } from '../../core/errors';
 import { parseScore, PARSER_VERSION, toExpectedNotes } from '../../core/musicxml';
+import type { AdapterSet } from '../../core/ports';
 import { err, ok, type Result } from '../../core/result';
 import { starterScoreId, type Score, type SongContent } from '../../core/schemas';
 
 /** Upserts one starter song. Returns the stored Score (new or unchanged). */
-export async function upsertStarter(db: FlutePracticeDb, song: SongContent, now = Date.now()): Promise<Result<Score, AppError>> {
-  const scores = createScoreRepo(db);
+export async function upsertStarter(
+  repos: Pick<AdapterSet, 'scores' | 'expectedNotes'>,
+  song: SongContent,
+  now = Date.now(),
+): Promise<Result<Score, AppError>> {
+  const { scores, expectedNotes } = repos;
   const id = starterScoreId(song.slug);
   const existing = await scores.get(id);
   if (!existing.ok) return existing;
@@ -29,8 +33,7 @@ export async function upsertStarter(db: FlutePracticeDb, song: SongContent, now 
   const transpose = existing.value?.transpose ?? 0;
   // Drop the old content's cache first: if a later step fails, the next boot retries
   // and never serves stale notes under an unchanged key.
-  const notesRepo = createExpectedNoteRepo(db);
-  const cleared = await notesRepo.removeForScore(id);
+  const cleared = await expectedNotes.removeForScore(id);
   if (!cleared.ok) return cleared;
   const stored = await scores.put({
     id,
@@ -45,9 +48,11 @@ export async function upsertStarter(db: FlutePracticeDb, song: SongContent, now 
     contentVersion: song.contentVersion,
   });
   if (!stored.ok) return stored;
-  const cached = await notesRepo.replace(
-    { scoreId: id, transpose, parserVersion: PARSER_VERSION },
-    toExpectedNotes(id, transpose, notes),
+  // A starter's revision is its contentVersion (AD-8).
+  const revision = song.contentVersion;
+  const cached = await expectedNotes.replace(
+    { scoreId: id, revision, transpose, parserVersion: PARSER_VERSION },
+    toExpectedNotes(id, revision, transpose, notes),
   );
   return cached.ok ? stored : cached;
 }

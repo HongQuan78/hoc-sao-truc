@@ -1,25 +1,32 @@
-import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openDb, type FlutePracticeDb } from '../../adapters/storage/db';
-import type { ExpectedNote, InstrumentProfile, NoteResult, NoteState } from '../../core/schemas';
+import { appError, type AppError } from '../../core/errors';
+import type { AdapterSet } from '../../core/ports';
+import { err, ok, type Result } from '../../core/result';
+import { DEFAULT_DEVICE_SETTINGS, type ExpectedNote, type InstrumentProfile, type NoteResult, type NoteState } from '../../core/schemas';
 import { validateNoteResult, validatePracticeSession } from '../../core/schemas';
 import { DEFAULT_SCORING_CONFIG, runMetrics } from '../../core/scoring';
+import { createMemoryAdapterSet } from '../data/memory';
 import { resetPersistRequest } from '../storage/persist';
 import { abSectionOf, createRunSaver, type FinishedRun } from './save-run';
 
-let counter = 0;
-let db: FlutePracticeDb;
+/** The ports are storage-agnostic: the saver runs against the in-memory adapter set. */
+let repos: AdapterSet;
+const run = <T>(op: (r: AdapterSet) => Promise<Result<T, AppError>>) => op(repos);
 
-beforeEach(async () => {
+const device = { get: async () => ok(DEFAULT_DEVICE_SETTINGS), put: async () => ok(DEFAULT_DEVICE_SETTINGS) };
+
+beforeEach(() => {
   resetPersistRequest();
-  const r = await openDb({}, `save-run-test-${++counter}`);
-  if (!r.ok) throw new Error('open failed');
-  db = r.value;
+  repos = createMemoryAdapterSet(device);
 });
 afterEach(() => {
-  db.close();
   vi.unstubAllGlobals();
 });
+
+async function sessions() {
+  const r = await repos.practice.listForScore('song');
+  return r.ok ? r.value : [];
+}
 
 /** Stubs navigator.storage.persist and returns the spy. */
 function stubPersist() {
@@ -33,6 +40,7 @@ const profile: InstrumentProfile = { id: 'p1', name: 'Sáo Rê', fluteType: 'sao
 const notes: ExpectedNote[] = Array.from({ length: 4 }, (_, i) => ({
   scoreId: 'song',
   transpose: 0,
+  revision: 1,
   parserVersion: 1,
   noteKey: `${i}:0:0`,
   measureIndex: i,
@@ -65,17 +73,17 @@ function runOf(runId: string, states: NoteState[], extra: Partial<FinishedRun['s
   };
 }
 
-const saver = () => createRunSaver({ db: () => db, now: () => 1234 });
+const saver = () => createRunSaver({ run, now: () => 1234 });
 
 describe('app/practice save-run', () => {
   it('stores exactly one valid PracticeSession and one valid NoteResult per run note', async () => {
     const persist = stubPersist();
     const out = await saver()(runOf('r1', ['correct', 'offpitch', 'wrong', 'correct']));
     expect(out).toEqual({ verdict: { kind: 'first' }, saved: true, error: null });
-    const sessions = await db.PracticeSession.toArray();
-    expect(sessions).toHaveLength(1);
-    expect(validatePracticeSession(sessions[0]).ok).toBe(true);
-    expect(sessions[0]).toMatchObject({
+    const stored = await sessions();
+    expect(stored).toHaveLength(1);
+    expect(validatePracticeSession(stored[0]).ok).toBe(true);
+    expect(stored[0]).toMatchObject({
       id: 'r1',
       scoreId: 'song',
       profileId: 'p1',
@@ -88,7 +96,8 @@ describe('app/practice save-run', () => {
       pctOnTime: null,
       snapshot: { offsets: { micOffsetMs: 0, tapOffsetMs: 12 }, scoringConfig: { rightNoteCents: 50, heldMinMs: 300 } },
     });
-    const rows = await db.NoteResult.where('sessionId').equals('r1').toArray();
+    const r = await repos.practice.rowsFor('r1');
+    const rows = r.ok ? r.value : [];
     expect(rows).toHaveLength(4);
     expect(rows.every((r) => validateNoteResult(r).ok)).toBe(true);
     expect(persist).toHaveBeenCalledOnce(); // persistent storage is requested after the first saved session
@@ -111,14 +120,14 @@ describe('app/practice save-run', () => {
     await save(runOf('w1', ['correct', 'correct', 'correct', 'correct']));
     const tempo = await save(runOf('t1', ['correct', 'wrong', 'wrong', 'wrong'], { mode: 'tempo' }));
     expect(tempo.verdict).toEqual({ kind: 'first' });
-    expect(await db.PracticeSession.get('t1')).toMatchObject({ mode: 'tempo' });
+    expect((await sessions()).find((x) => x.id === 't1')).toMatchObject({ mode: 'tempo' });
   });
 
   it('without a flute profile nothing is stored, but the verdict still comes back', async () => {
     const persist = stubPersist();
     const out = await saver()(runOf('r1', ['correct', 'correct', 'correct', 'correct'], { profile: null }));
     expect(out).toEqual({ verdict: { kind: 'first' }, saved: false, error: null });
-    expect(await db.PracticeSession.count()).toBe(0);
+    expect(await sessions()).toHaveLength(0);
     expect(persist).not.toHaveBeenCalled();
   });
 
@@ -130,11 +139,20 @@ describe('app/practice save-run', () => {
     const out = await save(runOf('r1', ['correct', 'correct', 'correct', 'correct'])); // same id: the add rejects
     expect(out.saved).toBe(false);
     expect(out.error?.code).toBe('storage.write');
-    expect(await db.PracticeSession.count()).toBe(1);
-    expect(await db.NoteResult.count()).toBe(4);
+    expect(await sessions()).toHaveLength(1);
+    const rows = await repos.practice.rowsFor('r1');
+    expect(rows.ok && rows.value).toHaveLength(4);
     expect(persist).not.toHaveBeenCalled();
-    const none = await createRunSaver({ db: () => null })(runOf('r9', ['correct', 'correct', 'correct', 'correct']));
+    const noDatabase = async () => err(appError('storage.write', 'no database'));
+    const none = await createRunSaver({ run: noDatabase })(runOf('r9', ['correct', 'correct', 'correct', 'correct']));
     expect(none.error?.code).toBe('storage.write');
+  });
+
+  it('a run that ends after a data-mode switch is dropped (auth.sessionChanged), not saved', async () => {
+    const switched = async () => err(appError('auth.sessionChanged', 'epoch 1 → 2'));
+    const out = await createRunSaver({ run: switched })(runOf('r1', ['correct', 'correct', 'correct', 'correct']));
+    expect(out).toEqual({ verdict: null, saved: false, error: { code: 'auth.sessionChanged', detail: 'epoch 1 → 2' } });
+    expect(await sessions()).toHaveLength(0);
   });
 
   it('abSectionOf: the loop bars\' measureIndex range; null without a loop', () => {

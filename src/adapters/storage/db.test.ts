@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_DEVICE_SETTINGS,
   DEFAULT_SETTINGS,
   validateScore,
   validateSettings,
@@ -12,9 +13,10 @@ import {
   type PracticeSession,
   type Score,
 } from '../../core/schemas';
-import { openDb, SCHEMA_V1, SCHEMA_V2, SCHEMA_VERSION, toStorageError, toWriteError } from './db';
+import { openDb, SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_VERSION, toStorageError, toWriteError, upgrades } from './db';
+import { createDeviceSettingsRepo } from './device-settings-repo';
+import { createExpectedNoteRepo } from './expected-note-repo';
 import { createSettingsRepo } from './settings-repo';
-import { createSongPrefRepo } from './song-pref-repo';
 
 let counter = 0;
 const freshName = () => `flutepractice-test-${++counter}`;
@@ -39,7 +41,8 @@ const baseScore: Score = {
 };
 const { contentVersion: _starterOnly, ...scoreFields } = baseScore;
 const importScore: Score = { ...scoreFields, id: 'imp-1', title: 'Bài nhập', source: 'musicxml', transpose: 2, importedAt: 2 };
-const note: ExpectedNote = { scoreId: 'imp-1', transpose: 2, parserVersion: 1, noteKey: '0:0:0', measureIndex: 0, measureLabel: '1', beatInMeasure: 0, startBeat: 0, durationBeat: 1, passIndex: 0, midi: 76 };
+/** A version-1/2 cache row (no revision): the v3 upgrade drops these. */
+const oldNote = { scoreId: 'imp-1', transpose: 2, parserVersion: 1, noteKey: '0:0:0', measureIndex: 0, measureLabel: '1', beatInMeasure: 0, startBeat: 0, durationBeat: 1, passIndex: 0, midi: 76 };
 const session: PracticeSession = {
   id: 's1',
   scoreId: 'imp-1',
@@ -62,32 +65,44 @@ const session: PracticeSession = {
 const result = (i: number): NoteResult => ({ sessionId: 's1', noteKey: `${i}:0:0`, measureIndex: i, expectedMidi: 76, measuredMidi: 76.1, centsFromTarget: 10, state: 'correct', onsetMs: null });
 const lesson: LessonProgress = { lessonId: 'note-names', currentStep: 2, done: false, updatedAt: 5 };
 
+const note: ExpectedNote = { ...oldNote, revision: 1 };
+/** Settings as versions 1 and 2 stored them, with the per-device values nested. */
+const oldSettings = (device?: Record<string, unknown>) => ({
+  ...DEFAULT_SETTINGS,
+  activeProfileId: 'p1',
+  largeText: true,
+  ...(device ? { device } : {}),
+});
+
 /** One row of each version-1 kind: settings, a profile, a starter, an import with a session and note results, lesson progress. */
 const SEED = {
   settings: { ...DEFAULT_SETTINGS, activeProfileId: 'p1', largeText: true },
   profile,
   starter: baseScore,
   import: importScore,
-  note,
+  note: oldNote,
   session,
   results: [result(0), result(1)],
   lesson,
 };
 
 describe('adapters/storage/db', () => {
-  it('opens version 2 with a table for each data-model.md entity', async () => {
+  it('opens version 3 with a table for each data-model.md entity', async () => {
     const r = await openDb({}, freshName());
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     opened.push(r.value);
-    expect(SCHEMA_VERSION).toBe(2);
-    expect(r.value.verno).toBe(2);
-    expect(r.value.tables.map((t) => t.name).sort()).toEqual(Object.keys(SCHEMA_V2).sort());
+    expect(SCHEMA_VERSION).toBe(3);
+    expect(r.value.verno).toBe(3);
+    expect(r.value.backendDB().version).toBe(30);
+    expect(r.value.tables.map((t) => t.name).sort()).toEqual(Object.keys(SCHEMA_V3).sort());
     expect(Object.keys(SCHEMA_V1)).toHaveLength(7);
     expect(Object.keys(SCHEMA_V2)).toEqual([...Object.keys(SCHEMA_V1), 'SongPref']);
+    expect(Object.keys(SCHEMA_V3)).toEqual([...Object.keys(SCHEMA_V2), 'DeviceSettings']);
+    expect(SCHEMA_V3.ExpectedNote).toMatch(/^\[scoreId\+revision\+transpose\+parserVersion\+noteKey\]/);
   });
 
-  it('upgrades a seeded version-1 database: every v1 row reads back unchanged, SongPref is empty', async () => {
+  it('v1 → v3: every v1 row but Settings and the ExpectedNote cache reads back unchanged; DeviceSettings defaults; SongPref empty', async () => {
     const name = freshName();
     const v1 = new Dexie(name);
     v1.version(1).stores(SCHEMA_V1);
@@ -106,24 +121,128 @@ describe('adapters/storage/db', () => {
     const r = await openDb({}, name);
     if (!r.ok) throw new Error(`open failed: ${r.error.code}`);
     opened.push(r.value);
-    expect(r.value.verno).toBe(2);
-    expect(r.value.backendDB().version).toBe(20);
-    for (const t of Object.keys(SCHEMA_V1)) expect(await r.value.table(t).toArray()).toEqual(before[t]);
+    expect(r.value.verno).toBe(3);
+    expect(r.value.backendDB().version).toBe(30);
+    for (const t of ['InstrumentProfile', 'Score', 'PracticeSession', 'NoteResult', 'LessonProgress']) {
+      expect(await r.value.table(t).toArray()).toEqual(before[t]);
+    }
     expect(before.Score).toHaveLength(2);
     expect(before.NoteResult).toHaveLength(2);
+    // Settings had no `device` in this row: unchanged; the device row is the defaults.
+    expect(await r.value.Settings.toArray()).toEqual(before.Settings);
+    expect(await r.value.DeviceSettings.toArray()).toEqual([DEFAULT_DEVICE_SETTINGS]);
+    expect(await r.value.ExpectedNote.count()).toBe(0);
     expect(await r.value.SongPref.count()).toBe(0);
+  });
+
+  it('v2 → v3: Settings.device moves to DeviceSettings (over the defaults), Settings loses it, the cache is cleared', async () => {
+    const name = freshName();
+    const v2 = new Dexie(name);
+    v2.version(1).stores(SCHEMA_V1);
+    v2.version(2).stores(SCHEMA_V2);
+    await v2.open();
+    await v2.table('Settings').put(oldSettings({ micOffsetMs: 42, tapOffsetMs: 10, headphoneHintSeen: true }));
+    await v2.table('InstrumentProfile').put(SEED.profile);
+    await v2.table('Score').bulkPut([SEED.starter, SEED.import]);
+    await v2.table('ExpectedNote').put(SEED.note);
+    await v2.table('PracticeSession').put(SEED.session);
+    await v2.table('NoteResult').bulkPut(SEED.results);
+    await v2.table('LessonProgress').put(SEED.lesson);
+    await v2.table('SongPref').put({ scoreId: SEED.import.id, tempoPct: 70 });
+    const before: Record<string, unknown[]> = {};
+    for (const t of Object.keys(SCHEMA_V2)) before[t] = await v2.table(t).toArray();
+    v2.close();
+
+    const r = await openDb({}, name);
+    if (!r.ok) throw new Error(`open failed: ${r.error.code}`);
+    opened.push(r.value);
+    expect(r.value.verno).toBe(3);
+    expect(await r.value.DeviceSettings.toArray()).toEqual([
+      { id: 'device', micOffsetMs: 42, tapOffsetMs: 10, headphoneHintSeen: true, latencyHintSeen: false, lastSignedIn: false },
+    ]);
+    const settings = await r.value.Settings.toArray();
+    expect(settings).toEqual([SEED.settings]);
+    expect(settings[0]).not.toHaveProperty('device');
+    expect(validateSettings(settings[0]).ok).toBe(true);
+    expect(await r.value.ExpectedNote.count()).toBe(0);
+    for (const t of ['InstrumentProfile', 'Score', 'PracticeSession', 'NoteResult', 'LessonProgress', 'SongPref']) {
+      expect(await r.value.table(t).toArray()).toEqual(before[t]);
+    }
+    // The repos read the moved rows back.
+    expect(await createDeviceSettingsRepo(r.value).get()).toMatchObject({ ok: true, value: { micOffsetMs: 42, tapOffsetMs: 10 } });
+    expect(await createSettingsRepo(r.value).get()).toEqual({ ok: true, value: SEED.settings });
+  });
+
+  it('v3 ExpectedNote cache is keyed by revision: a different revision is a miss', async () => {
+    const r = await openDb({}, freshName());
+    if (!r.ok) throw new Error('open failed');
+    opened.push(r.value);
+    const repo = createExpectedNoteRepo(r.value);
+    const key = { scoreId: 'imp-1', revision: 1, transpose: 2, parserVersion: 1 };
+    expect((await repo.replace(key, [note])).ok).toBe(true);
+    expect(await repo.get(key)).toEqual({ ok: true, value: [note] });
+    expect(await repo.get({ ...key, revision: 2 })).toEqual({ ok: true, value: null });
+    const wrong = await repo.replace({ ...key, revision: 2 }, [note]);
+    expect(wrong).toMatchObject({ ok: false, error: { code: 'content.schema' } });
+  });
+
+  it('a failed v3 content upgrade rolls back and reads as storage.write; the v2 database is untouched', async () => {
+    const name = freshName();
+    const v2 = new Dexie(name);
+    v2.version(1).stores(SCHEMA_V1);
+    v2.version(2).stores(SCHEMA_V2);
+    await v2.open();
+    await v2.table('Settings').put(oldSettings({ micOffsetMs: 42, tapOffsetMs: 10 }));
+    v2.close();
+
+    vi.spyOn(upgrades, 'v3').mockRejectedValueOnce(Object.assign(new Error('disk full'), { name: 'QuotaExceededError' }));
+    const r = await openDb({}, name);
+    vi.restoreAllMocks();
+    expect(r).toMatchObject({ ok: false, error: { code: 'storage.write' } });
+
+    const check = new Dexie(name);
+    check.version(1).stores(SCHEMA_V1);
+    check.version(2).stores(SCHEMA_V2);
+    opened.push(check);
+    await check.open();
+    expect(check.backendDB().version).toBe(20);
+    expect((await check.table('Settings').toArray())[0]).toHaveProperty('device');
+  });
+
+  it('an older (version-2) build refuses a version-3 database with storage.version', async () => {
+    const name = freshName();
+    const r = await openDb({}, name);
+    if (!r.ok) throw new Error('open failed');
+    r.value.close();
+
+    // The version-2 build's openDb: open with its own schema, then compare the native version.
+    const v2 = new Dexie(name);
+    v2.version(1).stores(SCHEMA_V1);
+    v2.version(2).stores(SCHEMA_V2);
+    opened.push(v2);
+    let code: string;
+    try {
+      await v2.open();
+      code = Math.floor(v2.backendDB().version / 10) > 2 ? 'storage.version' : 'ok';
+    } catch (e) {
+      code = toStorageError(e).code;
+    }
+    expect(code).toBe('storage.version');
   });
 
   it('an older (version-1) build opens a version-2 database: rows still validate, a Settings write keeps SongPref', async () => {
     const name = freshName();
-    const r = await openDb({}, name);
-    if (!r.ok) throw new Error('open failed');
-    await createSettingsRepo(r.value).put(SEED.settings);
-    await r.value.Score.bulkPut([SEED.starter, SEED.import]);
-    const prefs = createSongPrefRepo(r.value);
-    await prefs.patch(SEED.import.id, { tempoPct: 70 });
-    await prefs.patch(SEED.starter.id, { hidden: true });
-    r.value.close();
+    const v2db = new Dexie(name);
+    v2db.version(1).stores(SCHEMA_V1);
+    v2db.version(2).stores(SCHEMA_V2);
+    await v2db.open();
+    await v2db.table('Settings').put(SEED.settings);
+    await v2db.table('Score').bulkPut([SEED.starter, SEED.import]);
+    await v2db.table('SongPref').bulkPut([
+      { scoreId: SEED.import.id, tempoPct: 70 },
+      { scoreId: SEED.starter.id, hidden: true },
+    ]);
+    v2db.close();
 
     const v1 = new Dexie(name);
     v1.version(1).stores(SCHEMA_V1);
@@ -167,19 +286,31 @@ describe('adapters/storage/db', () => {
     expect(again.ok && again.value.largeText).toBe(true);
   });
 
-  it('settings repo reads an old row (no headphoneHintSeen / latencyHintSeen) with those fields at their default', async () => {
+  it('settings repo reads an old row (no holeDiagram, a leftover device) with naming at its default and device dropped', async () => {
     const r = await openDb({}, freshName());
     if (!r.ok) throw new Error('open failed');
     opened.push(r.value);
-    const { headphoneHintSeen: _seen, latencyHintSeen: _late, ...oldDevice } = DEFAULT_SETTINGS.device;
     const { holeDiagram: _hole, ...oldNaming } = DEFAULT_SETTINGS.naming;
-    await r.value.Settings.put({ ...DEFAULT_SETTINGS, largeText: true, device: { ...oldDevice, micOffsetMs: 42 }, naming: oldNaming } as never);
+    await r.value.Settings.put({ ...DEFAULT_SETTINGS, largeText: true, device: { micOffsetMs: 42 }, naming: oldNaming } as never);
     const got = await createSettingsRepo(r.value).get();
     expect(got.ok).toBe(true);
     if (!got.ok) return;
-    expect(got.value.device).toEqual({ micOffsetMs: 42, tapOffsetMs: 0, headphoneHintSeen: false, latencyHintSeen: false });
+    expect(got.value).not.toHaveProperty('device');
     expect(got.value.naming.holeDiagram).toBe(true);
     expect(got.value.largeText).toBe(true);
+  });
+
+  it('device settings repo: defaults, an old row reads new fields at their default, writes validate', async () => {
+    const r = await openDb({}, freshName());
+    if (!r.ok) throw new Error('open failed');
+    opened.push(r.value);
+    const repo = createDeviceSettingsRepo(r.value);
+    expect(await repo.get()).toEqual({ ok: true, value: DEFAULT_DEVICE_SETTINGS });
+    await r.value.DeviceSettings.put({ id: 'device', micOffsetMs: 42, tapOffsetMs: 0 } as never);
+    expect(await repo.get()).toEqual({ ok: true, value: { ...DEFAULT_DEVICE_SETTINGS, micOffsetMs: 42 } });
+    expect((await repo.put({ ...DEFAULT_DEVICE_SETTINGS, lastSignedIn: 'yes' } as never)).ok).toBe(false);
+    expect((await repo.put({ ...DEFAULT_DEVICE_SETTINGS, lastSignedIn: true })).ok).toBe(true);
+    expect(await repo.get()).toMatchObject({ ok: true, value: { lastSignedIn: true } });
   });
 
   it('closes and notifies on versionchange from a newer tab', async () => {
@@ -189,7 +320,7 @@ describe('adapters/storage/db', () => {
     if (!r.ok) throw new Error('open failed');
 
     const newer = new Dexie(name);
-    newer.version(2).stores({ ...SCHEMA_V1, Extra: 'id' });
+    newer.version(SCHEMA_VERSION + 1).stores({ ...SCHEMA_V3, Extra: 'id' });
     opened.push(newer);
     await newer.open();
 
@@ -216,7 +347,7 @@ describe('adapters/storage/db', () => {
   it('refuses a database newer than this build with storage.version, without reading or writing it', async () => {
     const name = freshName();
     const newer = new Dexie(name);
-    newer.version(SCHEMA_VERSION + 1).stores({ ...SCHEMA_V2, Extra: 'id' });
+    newer.version(SCHEMA_VERSION + 1).stores({ ...SCHEMA_V3, Extra: 'id' });
     await newer.open();
     await newer.table('Settings').put({ ...SEED.settings });
     await newer.table('Extra').put({ id: 'x', v: 1 });
@@ -229,7 +360,7 @@ describe('adapters/storage/db', () => {
 
     // Untouched: same native version, same rows, and the newer table is still there.
     const check = new Dexie(name);
-    check.version(SCHEMA_VERSION + 1).stores({ ...SCHEMA_V2, Extra: 'id' });
+    check.version(SCHEMA_VERSION + 1).stores({ ...SCHEMA_V3, Extra: 'id' });
     opened.push(check);
     await check.open();
     expect(check.backendDB().version).toBe((SCHEMA_VERSION + 1) * 10);
@@ -237,13 +368,13 @@ describe('adapters/storage/db', () => {
     expect(await check.table('Settings').toArray()).toEqual([SEED.settings]);
   });
 
-  it('opens a database Dexie patched within version 2 (native 21): only a newer schema version is refused', async () => {
+  it('opens a database Dexie patched within version 3 (native 31): only a newer schema version is refused', async () => {
     const name = freshName();
     const first = await openDb({}, name);
     if (!first.ok) throw new Error('open failed');
     first.value.close();
     const raw = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open(name, 21);
+      const req = indexedDB.open(name, 31);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
@@ -253,7 +384,7 @@ describe('adapters/storage/db', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     opened.push(r.value);
-    expect(r.value.backendDB().version).toBe(21);
+    expect(r.value.backendDB().version).toBe(31);
   });
 
   it('maps IndexedDB errors to the error registry', () => {

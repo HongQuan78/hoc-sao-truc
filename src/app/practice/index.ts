@@ -9,8 +9,9 @@
 import { engine } from '../audio-engine';
 import { useLibraryStore } from '../stores/library-store';
 import { useProfileStore } from '../stores/profile-store';
+import { data } from '../data';
+import { useDeviceSettingsStore } from '../stores/device-settings-store';
 import { useSettingsStore } from '../stores/settings-store';
-import { useStorageStore } from '../stores/storage-store';
 import { transport, useTransportStore } from '../transport';
 import { createFakeMic } from './fake-mic';
 import { createRunSaver } from './save-run';
@@ -20,7 +21,7 @@ import { createWaitPractice, type PracticeMic, type WaitPractice } from './wait-
 
 export { createHeldSession, SILENCE_HINT_MS, type HeldSession, type HeldStatus, type PitchSource } from './held-session';
 export { INITIAL_PRACTICE_STATE, usePracticeStore, type ChipBar, type PracticeRunStatus, type PracticeState, type RunSnapshot, type RunSummary } from './store';
-export { abSectionOf, createRunSaver, sessionOf, type FinishedRun, type RunSaverDeps, type SaveOutcome, type SaveRun } from './save-run';
+export { abSectionOf, createRunSaver, sessionOf, type FinishedRun, type RunData, type RunSaverDeps, type SaveOutcome, type SaveRun } from './save-run';
 export { createWaitSession, type WaitSession, type WaitSessionDeps } from './wait-session';
 export { createTimedSession, DRAIN_EXTRA_MS, micOffsetOf, type TimedSession, type TimedSessionDeps, type Timers } from './timed-session';
 export { publishResults, wantsLatencyHint, type HintFlag, type PublishDeps, type TransportStoreLike } from './publish-results';
@@ -33,6 +34,7 @@ function snapshot(): RunSnapshot {
     transport: useTransportStore.getState(),
     scores: useLibraryStore.getState().scores,
     settings: useSettingsStore.getState().settings,
+    device: useDeviceSettingsStore.getState().device,
     profiles: useProfileStore.getState().profiles,
     timing: engine.timing(),
   });
@@ -67,19 +69,13 @@ export const waitPractice: WaitPractice = createWaitPractice({
   transportStore: useTransportStore,
   snapshot,
   newRunId: () => crypto.randomUUID(),
-  saveRun: createRunSaver({ db: () => useStorageStore.getState().db }),
+  saveRun: createRunSaver({ run: data.run }),
   headphoneHint: {
-    seen: () => useSettingsStore.getState().settings.device.headphoneHintSeen,
-    markSeen: () => {
-      const { settings, update } = useSettingsStore.getState();
-      void update({ device: { ...settings.device, headphoneHintSeen: true } });
-    },
+    seen: () => useDeviceSettingsStore.getState().device.headphoneHintSeen,
+    markSeen: () => void useDeviceSettingsStore.getState().update({ headphoneHintSeen: true }),
   },
   latencyHint: {
-    seen: () => useSettingsStore.getState().settings.device.latencyHintSeen,
-    markSeen: () => {
-      const { settings, update } = useSettingsStore.getState();
-      void update({ device: { ...settings.device, latencyHintSeen: true } });
-    },
+    seen: () => useDeviceSettingsStore.getState().device.latencyHintSeen,
+    markSeen: () => void useDeviceSettingsStore.getState().update({ latencyHintSeen: true }),
   },
 });

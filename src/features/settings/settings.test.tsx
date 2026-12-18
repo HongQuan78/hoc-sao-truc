@@ -4,10 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearErrorCodes, recentErrorCodes } from '../../app/error-boundary/diagnostics';
 import { INITIAL_CALIBRATION_STATE, latencyCalibration, useCalibrationStore } from '../../app/practice/latency-calibration';
 import { buildSnapshot } from '../../app/practice/snapshot';
+import { closeData, data } from '../../app/data';
 import { bootStorage } from '../../app/storage/boot';
+import { useDeviceSettingsStore } from '../../app/stores/device-settings-store';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
+import { appError } from '../../core/errors';
+import { err } from '../../core/result';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
 import { SettingsScreen } from './SettingsScreen';
 
@@ -39,8 +42,7 @@ const originalScrollIntoView = Element.prototype.scrollIntoView;
 
 afterEach(() => {
   Element.prototype.scrollIntoView = originalScrollIntoView;
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
 });
 
 const items = () => screen.getAllByTestId('flute-profile');
@@ -86,7 +88,8 @@ describe('Settings → "Sáo của bạn" (CAP-13)', () => {
     await settle(() =>
       expect(within(item('Sáo Rê')).getByRole('button', { name: 'Tăng A4 0,5 Hz' }).hasAttribute('disabled')).toBe(true),
     );
-    const stored = await useStorageStore.getState().db!.InstrumentProfile.toArray();
+    const listed = await data.repos()!.profiles.list();
+    const stored = listed.ok ? listed.value : [];
     expect(stored[0].a4Hz).toBe(445);
   });
 
@@ -120,7 +123,7 @@ describe('Settings → "Sáo của bạn" (CAP-13)', () => {
 
   it('a failed add shows ErrorNotice on the section', async () => {
     render(<SettingsScreen />);
-    useStorageStore.getState().db!.close();
+    vi.spyOn(data.repos()!.profiles, 'put').mockResolvedValueOnce(err(appError('storage.write', 'closed')));
     await act(async () => fireEvent.click(screen.getByTestId('flute-add')));
     await settle(() => expect(within(screen.getByTestId('flute-profiles')).getByRole('alert').getAttribute('data-code')).toBeTruthy());
     expect(items()).toHaveLength(1);
@@ -140,7 +143,17 @@ describe('Settings → "Sáo của bạn" (CAP-13)', () => {
 
 const card = (id: string) => screen.getByTestId(id);
 const pressed = (el: HTMLElement) => el.getAttribute('aria-pressed') === 'true';
-const storedSettings = async () => (await useStorageStore.getState().db!.Settings.toArray())[0];
+/** The stored Settings and DeviceSettings rows, read through the ports. */
+async function storedSettings() {
+  const r = await data.repos()!.settings.get();
+  if (!r.ok) throw new Error(r.error.code);
+  return r.value;
+}
+async function storedDevice() {
+  const r = await data.repos()!.device.get();
+  if (!r.ok) throw new Error(r.error.code);
+  return r.value;
+}
 
 describe('Settings → remaining cards (CAP-13)', () => {
   it('no longer shows the "coming soon" blurb', () => {
@@ -246,8 +259,7 @@ describe('Settings → remaining cards (CAP-13)', () => {
   it('a failed write shows ErrorNotice and keeps the stored value', async () => {
     clearErrorCodes();
     render(<SettingsScreen />);
-    useStorageStore.getState().db?.close();
-    useStorageStore.setState({ db: null });
+    closeData();
     const c = within(card('settings-appearance'));
     await act(async () => fireEvent.click(c.getByRole('button', { name: 'Chữ lớn' })));
     await settle(() => expect(c.getByRole('alert').getAttribute('data-code')).toBe('storage.write'));
@@ -259,8 +271,8 @@ describe('Settings → remaining cards (CAP-13)', () => {
   it('a failed put (repo error) on the gate also shows ErrorNotice', async () => {
     clearErrorCodes();
     render(<SettingsScreen />);
-    // A closed connection makes the repository put fail.
-    useStorageStore.getState().db!.close();
+    // The repository put fails.
+    vi.spyOn(data.repos()!.settings, 'put').mockResolvedValueOnce(err(appError('storage.write', 'closed')));
     const c = within(card('settings-mic'));
     await act(async () => fireEvent.click(c.getByRole('button', { name: 'Chặt hơn' })));
     await settle(() => expect(c.getByRole('alert')).toBeTruthy());
@@ -328,11 +340,12 @@ describe('Settings → Độ trễ (story 17)', () => {
     await settle(() => expect(lat().getByTestId('settings-latency-result').textContent).toBe('Đã lưu: micro 95 ms, gõ 95 ms.'));
     expect(lat().getByTestId('settings-latency-mic').textContent).toBe('95 ms');
     expect(lat().getByTestId('settings-latency-tap').textContent).toBe('95 ms');
-    expect((await storedSettings()).device).toMatchObject({ micOffsetMs: 95, tapOffsetMs: 95 });
+    expect((await storedDevice())).toMatchObject({ micOffsetMs: 95, tapOffsetMs: 95 });
     const snap = buildSnapshot({
       transport: { mode: 'tempo', scoreId: null, tempoPct: 100, bars: [], loop: null },
       scores: [],
       settings: useSettingsStore.getState().settings,
+      device: useDeviceSettingsStore.getState().device,
       profiles: [],
       timing: { outputLatencyS: 0.04, baseLatencyS: 0.01 },
     });
@@ -346,8 +359,8 @@ describe('Settings → Độ trễ (story 17)', () => {
     expect(lat().getByTestId('settings-latency-retry').getAttribute('data-reason')).toBe('uneven');
     expect(lat().getByTestId('settings-latency-retry').textContent).toContain('chưa đều');
     expect(lat().getByRole('button', { name: 'Thử lại' })).toBeTruthy();
-    expect((await storedSettings())?.device.micOffsetMs ?? null).toBeNull();
-    expect(useSettingsStore.getState().settings.device).toMatchObject({ micOffsetMs: null, tapOffsetMs: 0 });
+    expect((await storedDevice()).micOffsetMs).toBeNull();
+    expect(useDeviceSettingsStore.getState().device).toMatchObject({ micOffsetMs: null, tapOffsetMs: 0 });
   });
 
   it('too few taps ask to try again', async () => {
@@ -391,15 +404,15 @@ describe('Settings → Độ trễ (story 17)', () => {
       la.state.clock = t0 + 7 * 0.6 + 1;
       await act(async () => vi.advanceTimersByTime(10_000));
       vi.useRealTimers();
-      expect(useSettingsStore.getState().settings.device).toMatchObject({ micOffsetMs: null, tapOffsetMs: 0 });
-      expect((await storedSettings())?.device.micOffsetMs ?? null).toBeNull();
+      expect(useDeviceSettingsStore.getState().device).toMatchObject({ micOffsetMs: null, tapOffsetMs: 0 });
+      expect((await storedDevice()).micOffsetMs).toBeNull();
     } finally {
       la.state.stop = () => {};
     }
   });
 
   it('leaving Settings mid-run stops the clicks, releases audio and writes nothing', async () => {
-    await useSettingsStore.getState().update({ device: { ...DEFAULT_SETTINGS.device, micOffsetMs: 107, tapOffsetMs: 95 } });
+    await useDeviceSettingsStore.getState().update({ micOffsetMs: 107, tapOffsetMs: 95 });
     const stop = vi.fn();
     const release = vi.fn();
     la.state.stop = stop;
@@ -422,8 +435,8 @@ describe('Settings → Độ trễ (story 17)', () => {
       await act(async () => vi.advanceTimersByTime(10_000));
       vi.useRealTimers();
       expect(useCalibrationStore.getState().phase).toEqual({ kind: 'idle' });
-      expect(useSettingsStore.getState().settings.device).toMatchObject({ micOffsetMs: 107, tapOffsetMs: 95 });
-      expect((await storedSettings()).device).toMatchObject({ micOffsetMs: 107, tapOffsetMs: 95 });
+      expect(useDeviceSettingsStore.getState().device).toMatchObject({ micOffsetMs: 107, tapOffsetMs: 95 });
+      expect((await storedDevice())).toMatchObject({ micOffsetMs: 107, tapOffsetMs: 95 });
     } finally {
       la.state.stop = () => {};
       la.state.release = () => {};
@@ -431,7 +444,7 @@ describe('Settings → Độ trễ (story 17)', () => {
   });
 
   it('Đặt lại returns to "Tự động" and 0 ms, and persists', async () => {
-    await useSettingsStore.getState().update({ device: { ...DEFAULT_SETTINGS.device, micOffsetMs: 107, tapOffsetMs: 95 } });
+    await useDeviceSettingsStore.getState().update({ micOffsetMs: 107, tapOffsetMs: 95 });
     render(<SettingsScreen />);
     expect(lat().getByTestId('settings-latency-mic').textContent).toBe('107 ms');
     expect(lat().getByTestId('settings-latency-tap').textContent).toBe('95 ms');
@@ -439,13 +452,13 @@ describe('Settings → Độ trễ (story 17)', () => {
     await settle(() => expect(lat().getByTestId('settings-latency-mic').textContent).toBe('Tự động'));
     expect(lat().getByTestId('settings-latency-tap').textContent).toBe('0 ms');
     expect(lat().getByRole('button', { name: 'Đặt lại' }).hasAttribute('disabled')).toBe(true);
-    expect((await storedSettings()).device).toMatchObject({ micOffsetMs: null, tapOffsetMs: 0 });
+    expect((await storedDevice())).toMatchObject({ micOffsetMs: null, tapOffsetMs: 0 });
   });
 
   it('a failed Đặt lại shows the error on the card and keeps the offsets', async () => {
-    await useSettingsStore.getState().update({ device: { ...DEFAULT_SETTINGS.device, micOffsetMs: 107, tapOffsetMs: 95 } });
+    await useDeviceSettingsStore.getState().update({ micOffsetMs: 107, tapOffsetMs: 95 });
     render(<SettingsScreen />);
-    useStorageStore.getState().db!.close();
+    vi.spyOn(data.repos()!.device, 'put').mockResolvedValueOnce(err(appError('storage.write', 'closed')));
     await act(async () => fireEvent.click(lat().getByRole('button', { name: 'Đặt lại' })));
     await settle(() => expect(lat().getByRole('alert')).toBeTruthy());
     expect(lat().getByTestId('settings-latency-mic').textContent).toBe('107 ms');

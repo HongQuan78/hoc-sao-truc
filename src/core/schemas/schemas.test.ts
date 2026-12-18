@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_DEVICE_SETTINGS,
   DEFAULT_SETTINGS,
+  validateDeviceSettings,
   validateExpectedNote,
   validateInstrumentProfile,
   validateLessonProgress,
@@ -41,6 +43,7 @@ const score: Score = {
 const expectedNote: ExpectedNote = {
   scoreId: 's1',
   transpose: 0,
+  revision: 1,
   parserVersion: 1,
   noteKey: '0:0:0',
   measureIndex: 0,
@@ -93,6 +96,7 @@ const cases = [
   ['NoteResult', validateNoteResult, noteResult, { state: 'great' }],
   ['LessonProgress', validateLessonProgress, lesson, { done: 'yes' }],
   ['Settings', validateSettings, DEFAULT_SETTINGS, { language: 'fr' }],
+  ['DeviceSettings', validateDeviceSettings, DEFAULT_DEVICE_SETTINGS, { lastSignedIn: 'yes' }],
 ] as const;
 
 describe('core/schemas', () => {
@@ -116,6 +120,10 @@ describe('core/schemas', () => {
   it.each(cases)('%s rejects inherited names such as constructor', (_name, validate, valid) => {
     expect(validate({ ...valid, constructor: 1 }).ok).toBe(false);
     expect(validate({ ...valid, toString: 1 }).ok).toBe(false);
+  });
+
+  it('Settings no longer carries the per-device fields (IndexedDB v3)', () => {
+    expect(validateSettings({ ...DEFAULT_SETTINGS, device: DEFAULT_DEVICE_SETTINGS }).ok).toBe(false);
   });
 
   it('rejects non-objects', () => {

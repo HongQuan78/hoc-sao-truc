@@ -3,12 +3,21 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deriveEngineConfig } from '../../app/audio-engine/config-bridge';
+import { closeData, data } from '../../app/data';
 import { bootStorage } from '../../app/storage/boot';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
-import { useStorageStore } from '../../app/stores/storage-store';
 import type { PitchFrame } from '../../core/pitch';
+import { appError } from '../../core/errors';
+import { err } from '../../core/result';
 import { DEFAULT_SETTINGS } from '../../core/schemas';
+
+/** The profiles as stored (through the port). */
+async function storedProfiles() {
+  const r = await data.repos()!.profiles.list();
+  if (!r.ok) throw new Error(r.error.code);
+  return r.value;
+}
 
 const h = vi.hoisted(() => {
   const listeners = new Set<(f: unknown) => void>();
@@ -90,8 +99,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   h.listeners.clear();
   h.stateListeners.clear();
-  useStorageStore.getState().db?.close();
-  useStorageStore.setState({ db: null });
+  closeData();
 });
 
 async function withRe() {
@@ -210,7 +218,7 @@ describe('TunerScreen (CAP-2) — matrix', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Tăng A4 0,5 Hz' })));
     await waitFor(() => expect(screen.getByTestId('tuner-a4').textContent).toBe('440,5 Hz'));
     expect(useProfileStore.getState().profiles.find((p) => p.id === re.id)!.a4Hz).toBe(440.5);
-    const stored = await useStorageStore.getState().db!.InstrumentProfile.get(re.id);
+    const stored = (await storedProfiles()).find((p) => p.id === re.id);
     expect(stored!.a4Hz).toBe(440.5);
     const config = deriveEngineConfig(useSettingsStore.getState().settings, useProfileStore.getState().profiles);
     expect(config.a4Hz).toBe(440.5);
@@ -218,7 +226,7 @@ describe('TunerScreen (CAP-2) — matrix', () => {
 
   it('A4 write failure shows the ErrorNotice', async () => {
     await withRe();
-    vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('quota'));
+    vi.spyOn(data.repos()!.profiles, 'put').mockResolvedValueOnce(err(appError('storage.write', 'quota')));
     render(<TunerScreen />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Giảm A4 0,5 Hz' })));
     await waitFor(() => expect(screen.getByRole('alert').getAttribute('data-code')).toBe('storage.write'));
@@ -322,7 +330,7 @@ describe('TunerScreen (CAP-2) — matrix', () => {
 
   it('tông change failure: ErrorNotice and the selection reverts', async () => {
     await withRe();
-    vi.spyOn(useStorageStore.getState().db!.InstrumentProfile, 'put').mockRejectedValueOnce(new Error('quota'));
+    vi.spyOn(data.repos()!.profiles, 'put').mockResolvedValueOnce(err(appError('storage.write', 'quota')));
     render(<TunerScreen />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sol' })));
     await waitFor(() => expect(screen.getByRole('alert').getAttribute('data-code')).toBe('storage.write'));

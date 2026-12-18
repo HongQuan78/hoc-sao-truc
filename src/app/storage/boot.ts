@@ -1,14 +1,12 @@
-import { openDb } from '../../adapters/storage/db';
-import type { FlutePracticeDb } from '../../adapters/storage/db';
-import { createProfileRepo } from '../../adapters/storage/profile-repo';
-import { createScoreRepo } from '../../adapters/storage/score-repo';
-import { createSettingsRepo } from '../../adapters/storage/settings-repo';
-import { createSongPrefRepo } from '../../adapters/storage/song-pref-repo';
 import { appError, type AppError } from '../../core/errors';
-import { DEFAULT_SETTINGS, starterScoreId, type SongPref } from '../../core/schemas';
+import { DEFAULT_DEVICE_SETTINGS, DEFAULT_SETTINGS, starterScoreId, type SongPref } from '../../core/schemas';
 import { loadStarterSongs } from '../content/songs';
+import { data, openData, type MemorySeed } from '../data';
 import { recordErrorCode } from '../error-boundary/diagnostics';
 import { upsertStarter } from '../library/starters';
+import { isOnlineNow } from '../network/snapshot';
+import { defaultProfile } from '../stores/default-profile';
+import { useDeviceSettingsStore } from '../stores/device-settings-store';
 import { useLibraryStore, type StarterInfo } from '../stores/library-store';
 import { useProfileStore } from '../stores/profile-store';
 import { useSettingsStore } from '../stores/settings-store';
@@ -19,25 +17,28 @@ function report(issue: AppError): void {
   useStorageStore.getState().setIssue(issue);
 }
 
+/** What the offline `unknown` mode starts from: the defaults on "Sáo Rê · 6 lỗ" at A4 440, in memory only. */
+function unknownSeed(): MemorySeed {
+  const profile = defaultProfile(DEFAULT_SETTINGS.naming);
+  return { settings: { ...DEFAULT_SETTINGS, activeProfileId: profile.id }, profiles: [profile] };
+}
+
 /**
- * Opens the database and hydrates the settings and profile stores. Never throws: a blocked
- * or superseded database becomes an i18n reload prompt, and settings fall back
- * to the defaults so the shell still renders.
+ * Opens the data layer (AD-8) and hydrates the device, settings, profile and
+ * library stores. Never throws: a blocked or superseded database becomes an
+ * i18n reload prompt, and settings fall back to the defaults so the shell still renders.
  */
 export async function bootStorage(dbName?: string): Promise<void> {
-  const opened = await openDb(
+  const opened = await openData(
     {
       onBlocked: () => report(appError('storage.blocked', 'blocked')),
-      onVersionChange: () => {
-        // The connection is already closed; drop the handle so nothing uses it.
-        useStorageStore.getState().setDb(null);
-        report(appError('storage.blocked', 'versionchange'));
-      },
+      onVersionChange: () => report(appError('storage.blocked', 'versionchange')),
     },
-    dbName,
+    { dbName, online: isOnlineNow(), unknownSeed },
   );
   if (!opened.ok) {
     report(opened.error);
+    useDeviceSettingsStore.getState().hydrate(DEFAULT_DEVICE_SETTINGS);
     useSettingsStore.getState().hydrate(DEFAULT_SETTINGS);
     useProfileStore.getState().hydrate([]);
     useLibraryStore.getState().hydrate([], {});
@@ -45,13 +46,13 @@ export async function bootStorage(dbName?: string): Promise<void> {
   }
   // The open succeeded, so any earlier "blocked" wait is over.
   if (useStorageStore.getState().issue?.code === 'storage.blocked') useStorageStore.getState().setIssue(null);
-  useStorageStore.getState().setDb(opened.value);
+  useDeviceSettingsStore.getState().hydrate(opened.value.device);
 
-  const settings = await createSettingsRepo(opened.value).get();
+  const settings = await data.run((repos) => repos.settings.get());
   if (!settings.ok) recordErrorCode(settings.error.code);
   useSettingsStore.getState().hydrate(settings.ok ? settings.value : DEFAULT_SETTINGS);
 
-  const profiles = await createProfileRepo(opened.value).list();
+  const profiles = await data.run((repos) => repos.profiles.list());
   if (!profiles.ok) recordErrorCode(profiles.error.code);
   const list = profiles.ok ? profiles.value : [];
   useProfileStore.getState().hydrate(list);
@@ -64,27 +65,29 @@ export async function bootStorage(dbName?: string): Promise<void> {
     await useSettingsStore.getState().setActiveProfile(useProfileStore.getState().profiles[0].id);
   }
 
-  await bootLibrary(opened.value);
+  await bootLibrary();
 }
 
 /**
  * Upserts the starter songs whose contentVersion changed (AD-8, AD-9), then
- * hydrates the library. A bad song file is reported and skipped; the app keeps running.
+ * hydrates the library. In the `unknown` mode the adapters are in memory, so
+ * the starters come from content and nothing is written. A bad song file is
+ * reported and skipped; the app keeps running.
  */
-async function bootLibrary(db: FlutePracticeDb): Promise<void> {
+async function bootLibrary(): Promise<void> {
   const { songs, errors } = await loadStarterSongs();
   for (const e of errors) recordErrorCode(e.code);
   const starters: Record<string, StarterInfo> = {};
   for (const song of songs) {
-    const r = await upsertStarter(db, song);
+    const r = await data.run((repos) => upsertStarter(repos, song));
     if (!r.ok) recordErrorCode(r.error.code);
     const { slug, difficulty, originKey, provisional } = song;
     starters[starterScoreId(slug)] = { slug, difficulty, originKey, provisional };
   }
-  const scores = await createScoreRepo(db).list();
+  const scores = await data.run((repos) => repos.scores.list());
   if (!scores.ok) recordErrorCode(scores.error.code);
   // Per-song tempo and hidden flags; a failed read is recorded and the songs show with defaults.
-  const prefList = await createSongPrefRepo(db).list();
+  const prefList = await data.run((repos) => repos.songPrefs.list());
   if (!prefList.ok) recordErrorCode(prefList.error.code);
   const prefs: Record<string, SongPref> = {};
   for (const p of prefList.ok ? prefList.value : []) prefs[p.scoreId] = p;

@@ -16,12 +16,19 @@ import tseslint from 'typescript-eslint';
  * | features | core, app, ui — never another feature, never adapters   |
  * | content  | none (data only)                                        |
  *
+ * AD-8: the storage adapters (adapters/storage, and later adapters/remote) are
+ * their own element, reachable only from app/data — the one owner of the
+ * database handle, the adapters and the data mode. Tests included.
+ *
  * Files outside these elements (src/main.tsx, src/App.tsx — the composition
  * root — plus scripts and config) are not layer-checked.
  */
 const elements = [
   { type: 'core', pattern: 'src/core' },
+  { type: 'storage-adapters', pattern: 'src/adapters/storage' },
+  { type: 'storage-adapters', pattern: 'src/adapters/remote' },
   { type: 'adapters', pattern: 'src/adapters' },
+  { type: 'app-data', pattern: 'src/app/data' },
   { type: 'app', pattern: 'src/app' },
   { type: 'ui', pattern: 'src/ui' },
   { type: 'feature', pattern: 'src/features/*', capture: ['name'] },
@@ -33,10 +40,13 @@ const el = (type) => ({ element: { type } });
 const layerPolicies = [
   { from: el('core'), allow: { to: el('core') } },
   { from: el('adapters'), allow: { to: [el('core'), el('adapters')] } },
-  { from: el('app'), allow: { to: [el('core'), el('adapters'), el('app'), el('content')] } },
+  { from: el('storage-adapters'), allow: { to: [el('core'), el('storage-adapters')] } },
+  // Only app/data reaches the storage adapters (AD-8).
+  { from: el('app-data'), allow: { to: [el('core'), el('adapters'), el('storage-adapters'), el('app-data'), el('app'), el('content')] } },
+  { from: el('app'), allow: { to: [el('core'), el('adapters'), el('app'), el('app-data'), el('content')] } },
   { from: el('ui'), allow: { to: el('ui') } },
   { from: el('ui'), allow: { to: el('core'), dependency: { kind: 'type' } } },
-  { from: el('feature'), allow: { to: [el('core'), el('app'), el('ui')] } },
+  { from: el('feature'), allow: { to: [el('core'), el('app'), el('app-data'), el('ui')] } },
   {
     from: el('feature'),
     allow: {
@@ -44,7 +54,10 @@ const layerPolicies = [
     },
   },
   // Third-party packages are allowed everywhere except core (checked below).
-  { from: [el('adapters'), el('app'), el('ui'), el('feature')], allow: { to: { module: { origin: 'external' } } } },
+  {
+    from: [el('adapters'), el('storage-adapters'), el('app-data'), el('app'), el('ui'), el('feature')],
+    allow: { to: { module: { origin: 'external' } } },
+  },
 ];
 
 /** Browser/framework packages that must never reach the pure core (AD-1). */

@@ -10,6 +10,7 @@ import { INITIAL_PRACTICE_STATE, usePracticeStore } from './app/practice/store';
 import { usePwaStore } from './app/stores/pwa-store';
 import { toast, useToastStore } from './app/toast';
 import { DEFAULT_SETTINGS } from './core/schemas';
+import { closeData } from './app/data';
 
 const initialPwa = usePwaStore.getState();
 
@@ -22,7 +23,8 @@ afterEach(() => {
   setHash('');
   useProfileStore.setState({ profiles: [], loaded: false });
   useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
-  useStorageStore.setState({ db: null, issue: null });
+  closeData();
+  useStorageStore.setState({ issue: null });
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   useToastStore.setState({ queue: [], held: false });
   vi.useRealTimers();
