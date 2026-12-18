@@ -57,6 +57,8 @@ export default defineConfig(({ isPreview }) => {
             globPatterns: PRECACHE_GLOBS,
             maximumFileSizeToCacheInBytes: MAX_PRECACHE_FILE_BYTES,
             navigateFallback: '/index.html',
+            // AD-24: /api navigations (auth callbacks, mail links) must reach the server, never the app shell.
+            navigateFallbackDenylist: [/^\/api\//],
             cleanupOutdatedCaches: true,
             // No runtime caching: the app makes no cross-origin requests (AD-10).
             runtimeCaching: [],
@@ -66,6 +68,8 @@ export default defineConfig(({ isPreview }) => {
     ],
     server: {
       host: true,
+      // AD-24: one origin in dev too. `npm run dev` proxies /api to the compose API (published on 127.0.0.1:3000).
+      proxy: { '/api': process.env.API_PROXY_TARGET || 'http://localhost:3000' },
     },
     build: {
       target: 'es2022',

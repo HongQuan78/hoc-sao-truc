@@ -20,6 +20,7 @@ export const ERROR_CODES = [
   'playback.audio',
   'app.unknown',
   'auth.sessionChanged',
+  'db.unavailable',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

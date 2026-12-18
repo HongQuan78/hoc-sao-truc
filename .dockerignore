@@ -1,0 +1,22 @@
+# Build context for Dockerfile (web) and server/Dockerfile (api). Keep images free of
+# local installs, build output, secrets and planning docs.
+**/node_modules
+**/dist
+dev-dist
+coverage
+test-results
+playwright-report
+.git
+.github
+.claude
+.vscode
+.idea
+_bmad
+_bmad-output
+docs
+e2e
+err.txt
+*.log
+.env*
+!.env.example
+src/test-fixtures/pitch/*.wav

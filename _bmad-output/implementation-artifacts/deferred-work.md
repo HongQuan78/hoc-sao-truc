@@ -142,3 +142,15 @@
 - source_spec: `_bmad-output/specs/spec-flutepractice/stories/36-tempo-in-bpm.md`
   summary: The Lần luyện history rows show no tempo, though EXPERIENCE.md (Right panel → Lần luyện) asks for "tempo in BPM" on each past session.
   evidence: Story 36 blind review. Pre-existing: `PracticeHistory.tsx` never rendered tempo; PracticeSession already stores `tempoPct`, so the row can show `♩ round(base × tempoPct / 100)`.
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/38-server-workspace-and-docker-stack.md`
+  summary: Server typecheck, unit tests and bundle (`npm run server:check`) are not in CI, and the bundled entry `dist/main.js` (missing-env exit 1, migrations folder resolution, real pg migrate/ping) is never executed by a test.
+  evidence: Story 38 verification-gap review. `npm run check` and root Vitest skip `server/`; story 38 forbids CI changes. Story 39's `server` and `integration` jobs should run `server:check` and start the bundle against Postgres 18.7 (including a missing-env child-process check and a restart that skips applied migrations).
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/38-server-workspace-and-docker-stack.md`
+  summary: `trustProxy: true` and the Vite dev proxy let a client set `X-Forwarded-For`, and dev requests through Vite carry the dev-server Origin rather than `PUBLIC_ORIGIN`.
+  evidence: Story 38 blind + edge-case review. Harmless now (nothing reads `request.ip` or `Origin`), but story 40's CSRF Origin hook and rate limits must restrict trusted proxies (compose network/loopback) and decide how `npm run dev` satisfies the Origin check.
+
+- source_spec: `_bmad-output/specs/spec-flutepractice/stories/38-server-workspace-and-docker-stack.md`
+  summary: Fastify's default 404/413/415/500 bodies (`{statusCode, error, message}`) do not follow AD-22's `{ code: ErrorCode }`.
+  evidence: Story 38 blind review. Needs new ErrorCodes and an error/not-found handler; story 42 (first real API surface) should add them.

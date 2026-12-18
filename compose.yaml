@@ -1,0 +1,82 @@
+# Full stack for local development (CAP-21, AD-24): `docker compose up` from a
+# clean clone, no .env needed. Every default below is DEV-ONLY; override them
+# through the environment or a .env file (see .env.example).
+#
+#   https://localhost:8443   web: the app + /api (Caddy, local HTTPS)
+#   http://localhost:8025    mail: Mailpit inbox
+#   http://127.0.0.1:3000    api: for `npm run dev` (Vite proxies /api here)
+name: flutepractice
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      SITE_ADDRESS: localhost
+      API_UPSTREAM: api:3000
+    ports:
+      - "${WEB_HTTPS_PORT:-8443}:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://localhost:${WEB_HTTPS_PORT:-8443}}
+      # Dev-only credentials; they must match the db service below.
+      DATABASE_URL: ${DATABASE_URL:-postgres://flutepractice:${POSTGRES_PASSWORD:-flutepractice-dev-only}@db:5432/flutepractice}
+      HOST: 0.0.0.0
+      PORT: "3000"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SEED_DEV_DATA: ${SEED_DEV_DATA:-true}
+    ports:
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    # A start-up failure (e.g. db not yet accepting TCP) retries instead of leaving web waiting forever.
+    restart: on-failure
+
+  db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: flutepractice
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flutepractice-dev-only}
+      POSTGRES_DB: flutepractice
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: the image's first-init temporary server answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U flutepractice -d flutepractice"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 10
+    restart: unless-stopped
+
+  mail:
+    image: axllent/mailpit:v1.35
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  caddy_data:
+  caddy_config:

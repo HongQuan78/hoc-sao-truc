@@ -1,0 +1,24 @@
+{
+  // AD-24: type-checked only (`tsc --noEmit`); esbuild bundles src/main.ts to dist/main.js.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true,
+    "resolveJsonModule": true
+  },
+  // The server shares the pure core with the web app (and nothing else from src/).
+  "include": ["src", "drizzle.config.ts", "vitest.config.ts", "../src/core"],
+  "exclude": ["dist", "../src/core/**/*.test.ts"]
+}

@@ -1,0 +1,2 @@
+-- Baseline (story 38): the migration machinery only, no tables yet.
+-- Story 40 adds the auth tables. Migrations are forward-only: never edit an applied file, add a new one.

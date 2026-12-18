@@ -22,6 +22,9 @@ import tseslint from 'typescript-eslint';
  *
  * Files outside these elements (src/main.tsx, src/App.tsx — the composition
  * root — plus scripts and config) are not layer-checked.
+ *
+ * Server ↔ web (story 38): server/ may import src/core only, and nothing in
+ * src/ may import server/ (no-restricted-imports blocks below).
  */
 const elements = [
   { type: 'core', pattern: 'src/core' },
@@ -87,6 +90,26 @@ const audioGlobals = [
   'MediaStreamAudioSourceNode',
   'MediaRecorder',
 ];
+/** No file under src/ reaches into the server workspace. */
+const SERVER_IMPORT_BAN = {
+  // Relative specifiers that climb into the workspace only; package subpaths such as react-dom/server stay allowed.
+  regex: '^(\\.\\./)+server(/|$)',
+  message: 'The web app never imports server/; share types and paths through src/core (e.g. core/api).',
+};
+
+/** The server shares the pure core only: nothing else under src/ (App, main, test-fixtures included), and no browser packages. */
+const serverForbiddenImports = [
+  {
+    // Anything under the web tree's src/ (climbing out of server/) except src/core.
+    regex: '^(\\.\\./)+src(/(?!core(/|$)).*)?$',
+    message: 'server/ may import only src/core from the web app.',
+  },
+  {
+    group: coreForbiddenPackages,
+    message: 'server/ must not import browser or React packages.',
+  },
+];
+
 const AUDIO_NAMES = `/^(${[...audioGlobals, 'mediaDevices', 'getUserMedia', 'webkitGetUserMedia'].join('|')})$/`;
 const AUDIO_OWNER_MESSAGE =
   'Only app/audio-engine and adapters/audio may touch the AudioContext or the mic; use engine.pitch.subscribe (AD-2).';
@@ -101,6 +124,8 @@ export default tseslint.config(
       '_bmad',
       '_bmad-output',
       '.claude',
+      'server/dist',
+      'server/drizzle',
     ],
   },
   js.configs.recommended,
@@ -161,8 +186,16 @@ export default tseslint.config(
               message: 'Only adapters/score/midi-to-musicxml.ts may import @tonejs/midi; use decodeMidi (CAP-4).',
             },
           ],
+          patterns: [SERVER_IMPORT_BAN],
         },
       ],
+    },
+  },
+  {
+    // The files the CAP-4 block skips still may not import server/.
+    files: ['src/adapters/score/midi-to-musicxml.ts', 'src/test-fixtures/**'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [SERVER_IMPORT_BAN] }],
     },
   },
   {
@@ -176,6 +209,7 @@ export default tseslint.config(
               group: coreForbiddenPackages,
               message: 'core/ is pure TypeScript: no DOM, Web Audio, Dexie, OSMD, Tone.js or React (AD-1).',
             },
+            SERVER_IMPORT_BAN,
           ],
         },
       ],
@@ -187,6 +221,13 @@ export default tseslint.config(
         ...audioGlobals.map((name) => ({ name, message: 'core/ must not touch Web Audio (AD-1).' })),
         { name: 'indexedDB', message: 'core/ must not touch storage (AD-1).' },
       ],
+    },
+  },
+  {
+    // Story 38: the server workspace imports only src/core from the web tree.
+    files: ['server/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: serverForbiddenImports }],
     },
   },
   {
