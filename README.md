@@ -22,6 +22,8 @@ The architecture lives in `_bmad-output/planning-artifacts/architecture/architec
 | `npm run tokens` | Regenerates `src/ui/tokens.css` from the DESIGN.md frontmatter. A test fails if it is out of sync. |
 | `npm run icons` | Regenerates the PWA icons in `public/icons/`. |
 | `npm run check` | The CI gate: `tsc -b && eslint . && vitest run && vite build && node scripts/check-bundle.mjs`. |
+| `npm run server:check` | The API workspace (`server/`): `tsc --noEmit`, its Vitest suite, and the esbuild bundle to `server/dist/main.js`. |
+| `npm run stack` | `docker compose up --build`: the full stack (see below). |
 
 `scripts/check-bundle.mjs` fails the build if the initial JS is over 250 KB gzip, if the precache is over 15 MB, or if any built file references another origin.
 
@@ -55,6 +57,28 @@ Open the preview URL, wait for the service worker to install (DevTools → Appli
 
 `e2e/success-signal.spec.ts` checks the whole success signal automatically (setup → Chờ → Results → drill, then offline), on desktop Chrome and an emulated Android phone. The real-device check is the manual [success-signal checklist](docs/success-signal-checklist.md), run on the Cloudflare Pages preview URL (see below): Chrome won't register the service worker over the self-signed dev certificate.
 
+## Full stack (Docker)
+
+The online phase adds an API (`server/`: Fastify on Node 24, Drizzle on Postgres). With only Docker installed, one command starts everything:
+
+```sh
+docker compose up        # or: npm run stack (rebuilds the images)
+```
+
+| Service | What it is | URL |
+| --- | --- | --- |
+| `web` | Caddy: the built app, `/api` proxied to `api`, local HTTPS, CSP and security headers | `https://localhost:8443` |
+| `api` | The bundled API (`server/dist/main.js`). Applies pending migrations, then listens. | `http://127.0.0.1:3000` (for `npm run dev`) |
+| `db` | `postgres:18.7-alpine`, data in the `db_data` volume | not published |
+| `mail` | Mailpit, catches every mail the API sends | `http://localhost:8025` |
+
+- **Certificate.** Caddy signs `localhost` with its own local CA (kept in the `caddy_data` volume), so the browser warns the first time. Accept the warning for `https://localhost:8443`, or trust the CA: `docker compose cp web:/data/caddy/pki/authorities/local/root.crt .` and import it into your OS or browser. The service worker only registers once the certificate is trusted.
+- **Check it.** `https://localhost:8443/api/v1/health` answers `{"status":"ok"}`; `docker compose ps` shows `db` and `api` as healthy.
+- **Restarting** keeps the data and skips migrations that already ran. `docker compose down -v` deletes the volumes (database and CA).
+- **Hot reload against the stack.** Start the stack, then `npm run dev`: Vite proxies `/api` to the compose API on `127.0.0.1:3000`, so app and API still share one origin. Point it elsewhere with `API_PROXY_TARGET=http://host:port npm run dev`.
+- **Configuration** is environment-only. `compose.yaml` has dev-only defaults, so no `.env` is needed; [`.env.example`](.env.example) documents every variable (`WEB_HTTPS_PORT`, `PUBLIC_ORIGIN`, `DATABASE_URL`, `LOG_LEVEL`, `SEED_DEV_DATA`, …). If you change `WEB_HTTPS_PORT`, `PUBLIC_ORIGIN` follows it. The API exits at start, naming the variable, when a required one is missing.
+- **Migrations** live in `server/drizzle/` and are forward-only. After changing `server/src/db/schema.ts`, run `npm -w server run db:generate` and commit the new file.
+
 ## Project layout
 
 ```text
@@ -66,9 +90,11 @@ src/
   features/    one folder per screen (placeholders in story 1)
   content/     data files: i18n/{vi,en}.json
   App.tsx, main.tsx   composition root, which joins app/, ui/ and features/
+server/        API workspace: src/{routes,services,db}, main.ts; drizzle/ migrations; Dockerfile
+Dockerfile, Caddyfile, compose.yaml   the web image and the compose stack
 ```
 
-The spine's layer table is enforced by `npm run lint`. For example, a feature may not import `adapters/` or another feature.
+The spine's layer table is enforced by `npm run lint`. For example, a feature may not import `adapters/` or another feature. `server/` may import only `src/core` from the web tree, and nothing in `src/` may import `server/`.
 
 ## Hosting: Cloudflare Pages + GitHub (one-time manual setup)
 

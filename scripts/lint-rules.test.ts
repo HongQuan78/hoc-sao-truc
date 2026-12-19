@@ -120,6 +120,58 @@ describe('lint gate', { timeout: 60_000 }, () => {
     });
   });
 
+  describe('story 38: server ↔ web boundary', () => {
+    it('fails when server/ imports src/app', async () => {
+      const messages = await lint('server/src/routes/bad.ts', "import { useT } from '../../../src/app/i18n';\nexport const x = useT;\n");
+      expect(messages.some((m) => m.startsWith('no-restricted-imports')), messages.join('\n')).toBe(true);
+    });
+
+    it.each([
+      ['src/adapters', "import { openDb } from '../../../src/adapters/storage/db';\nexport const x = openDb;\n"],
+      ['src/features', "import { TunerScreen } from '../../../src/features/tuner/TunerScreen';\nexport const x = TunerScreen;\n"],
+      ['src/ui', "import { Placeholder } from '../../../src/ui';\nexport const x = Placeholder;\n"],
+      ['src/content', "import vi from '../../../src/content/i18n/vi.json';\nexport const x = vi;\n"],
+      ['src/test-fixtures', "import { x as y } from '../../../src/test-fixtures/x';\nexport const x = y;\n"],
+      ['src/App', "import { App } from '../../../src/App';\nexport const x = App;\n"],
+      ['react', "import { useState } from 'react';\nexport const x = useState;\n"],
+      ['dexie', "import Dexie from 'dexie';\nexport const x = Dexie;\n"],
+    ])('fails when server/ imports %s', async (_name, code) => {
+      const messages = await lint('server/src/services/bad.ts', code);
+      expect(messages.some((m) => m.startsWith('no-restricted-imports')), messages.join('\n')).toBe(true);
+    });
+
+    it('allows server/ to import src/core and its own files', async () => {
+      const messages = await lint(
+        'server/src/routes/good.ts',
+        [
+          "import { HEALTH_PATH } from '../../../src/core/api/health';",
+          "import { ok } from '../../../src/core/result';",
+          "import { createHealthService } from '../services/health';",
+          'export const x = [HEALTH_PATH, ok, createHealthService];',
+          '',
+        ].join('\n'),
+      );
+      expect(messages).toEqual([]);
+    });
+
+    it('does not flag package subpaths named server (react-dom/server) in src/', async () => {
+      const messages = await lint(
+        'src/app/x.ts',
+        "import { renderToString } from 'react-dom/server';\nexport const x = renderToString;\n",
+      );
+      expect(messages.filter((m) => m.startsWith('no-restricted-imports'))).toEqual([]);
+    });
+
+    it.each(['src/app/stores/bad.ts', 'src/core/bad.ts', 'src/features/tuner/Bad.ts', 'src/test-fixtures/bad.ts'])(
+      'fails when %s imports server/',
+      async (where) => {
+        const up = '../'.repeat(where.split('/').length - 1);
+        const messages = await lint(where, `import { buildApp } from '${up}server/src/app';\nexport const x = buildApp;\n`);
+        expect(messages.some((m) => m.startsWith('no-restricted-imports')), messages.join('\n')).toBe(true);
+      },
+    );
+  });
+
   it('allows ui to import core types only', async () => {
     const typeOnly = await lint('src/ui/Good.ts', "import type { Settings } from '../core/schemas';\nexport type X = Settings;\n");
     expect(typeOnly).toEqual([]);

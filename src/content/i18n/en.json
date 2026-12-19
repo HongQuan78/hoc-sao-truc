@@ -439,6 +439,8 @@
   "error.app.unknown.next": "Your songs and practice history are kept.",
   "error.auth.sessionChanged.title": "Your session changed",
   "error.auth.sessionChanged.next": "Your session changed. Please try that again.",
+  "error.db.unavailable.title": "The server can't reach its database",
+  "error.db.unavailable.next": "Wait a moment, then try again.",
   "error.boundary.safe": "Your data is still safe on this device",
   "error.boundary.home": "Back to the library",
   "error.boundary.details": "Technical details",

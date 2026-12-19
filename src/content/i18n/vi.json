@@ -439,6 +439,8 @@
   "error.app.unknown.next": "Bài nhạc và lịch sử luyện tập của {address} vẫn được giữ.",
   "error.auth.sessionChanged.title": "Phiên dùng đã thay đổi",
   "error.auth.sessionChanged.next": "Phiên dùng đã thay đổi. {address} thử lại nhé.",
+  "error.db.unavailable.title": "Máy chủ chưa kết nối được cơ sở dữ liệu",
+  "error.db.unavailable.next": "Chờ một lát rồi {address} thử lại nhé.",
   "error.boundary.safe": "Dữ liệu của {address} vẫn an toàn trên máy này",
   "error.boundary.home": "Về thư viện",
   "error.boundary.details": "Chi tiết kỹ thuật",
