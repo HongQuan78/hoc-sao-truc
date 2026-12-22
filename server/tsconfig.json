@@ -19,6 +19,6 @@
     "resolveJsonModule": true
   },
   // The server shares the pure core with the web app (and nothing else from src/).
-  "include": ["src", "drizzle.config.ts", "vitest.config.ts", "../src/core"],
+  "include": ["src", "test", "drizzle.config.ts", "vitest.config.ts", "vitest.integration.config.ts", "../src/core"],
   "exclude": ["dist", "../src/core/**/*.test.ts"]
 }

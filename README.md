@@ -22,7 +22,8 @@ The architecture lives in `_bmad-output/planning-artifacts/architecture/architec
 | `npm run tokens` | Regenerates `src/ui/tokens.css` from the DESIGN.md frontmatter. A test fails if it is out of sync. |
 | `npm run icons` | Regenerates the PWA icons in `public/icons/`. |
 | `npm run check` | The CI gate: `tsc -b && eslint . && vitest run && vite build && node scripts/check-bundle.mjs`. |
-| `npm run server:check` | The API workspace (`server/`): `tsc --noEmit`, its Vitest suite, and the esbuild bundle to `server/dist/main.js`. |
+| `npm run server:check` | The API workspace (`server/`): `eslint server`, `tsc --noEmit`, its unit tests (Vitest), and the esbuild bundle to `server/dist/main.js`. |
+| `npm run server:integration` | Builds the bundle and runs `server/test/integration/` against the Postgres in `TEST_DATABASE_URL` (see below). Fails if it is unset. |
 | `npm run stack` | `docker compose up --build`: the full stack (see below). |
 
 `scripts/check-bundle.mjs` fails the build if the initial JS is over 250 KB gzip, if the precache is over 15 MB, or if any built file references another origin.
@@ -79,6 +80,20 @@ docker compose up        # or: npm run stack (rebuilds the images)
 - **Configuration** is environment-only. `compose.yaml` has dev-only defaults, so no `.env` is needed; [`.env.example`](.env.example) documents every variable (`WEB_HTTPS_PORT`, `PUBLIC_ORIGIN`, `DATABASE_URL`, `LOG_LEVEL`, `SEED_DEV_DATA`, …). If you change `WEB_HTTPS_PORT`, `PUBLIC_ORIGIN` follows it. The API exits at start, naming the variable, when a required one is missing.
 - **Migrations** live in `server/drizzle/` and are forward-only. After changing `server/src/db/schema.ts`, run `npm -w server run db:generate` and commit the new file.
 
+### Integration tests (real Postgres)
+
+`server/test/integration/` starts the built bundle (`server/dist/main.js`, the image's entry point) as a child process against a real Postgres and checks migrations, health, restart and start-up failures. Later API stories add their tests there. The tests **wipe** the database they are given, so use a throwaway one:
+
+```sh
+docker run --rm -d --name fp-test-db -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_USER=flutepractice -e POSTGRES_PASSWORD=flutepractice-ci-only -e POSTGRES_DB=flutepractice_test \
+  postgres:18.7-alpine
+TEST_DATABASE_URL=postgres://flutepractice:flutepractice-ci-only@127.0.0.1:55432/flutepractice_test npm run server:integration
+docker stop fp-test-db
+```
+
+Without `TEST_DATABASE_URL` the run fails (it never skips). On Windows the SIGTERM-exits-0 check is relaxed, because Windows cannot deliver SIGTERM; CI (Linux) checks it.
+
 ## Project layout
 
 ```text
@@ -98,7 +113,17 @@ The spine's layer table is enforced by `npm run lint`. For example, a feature ma
 
 ## Hosting: Cloudflare Pages + GitHub (one-time manual setup)
 
-CI runs on GitHub Actions (`.github/workflows/ci.yml`) on every push. Cloudflare Pages builds production from `main` and a preview deployment for every other branch. Both steps below need a human with account access.
+CI runs on GitHub Actions (`.github/workflows/ci.yml`) on every push and pull request, as five jobs:
+
+| Job | What it runs |
+| --- | --- |
+| `check` | `npm run check` (the web app gate) |
+| `e2e` | `npm run e2e` (Playwright, Chromium) |
+| `server` | `npm run server:check` (API lint, typecheck, unit tests, bundle) |
+| `integration` | `npm run server:integration` against a `postgres:18.7-alpine` service container |
+| `images` | `docker compose build` (no push) and `docker compose up --wait`, then: health through Caddy (`ok`, CSP with `default-src 'self'`), the app shell (`https://localhost:8443/`) and the Mailpit UI (`http://localhost:8025/`) answer 200; `docker compose stop` and `up --wait` again, health still `ok` and the applied migration count equals the journal's entries; always `docker compose down -v` |
+
+CI deploys nothing. Cloudflare Pages builds production from `main` and a preview deployment for every other branch. Both steps below need a human with account access.
 
 1. **Create the GitHub repository** and push this repo:
    ```sh
@@ -113,7 +138,7 @@ CI runs on GitHub Actions (`.github/workflows/ci.yml`) on every push. Cloudflare
    - Production branch: `main`
    - Node version: read from `.nvmrc` (24). If the build image ignores it, add the environment variable `NODE_VERSION=24`.
 4. **Preview deployments:** under **Settings → Builds & deployments**, keep preview deployments enabled for *All non-production branches*. Every branch then gets its own HTTPS URL, such as `<branch>.<project>.pages.dev`. Run the manual [success-signal checklist](docs/success-signal-checklist.md) on that URL, on desktop Chrome and on an Android phone with Chrome (install and offline included).
-5. **Optional:** in GitHub branch protection for `main`, require the `CI / check` status.
+5. **Branch protection:** in GitHub branch protection for `main`, require all five CI statuses: `check`, `e2e`, `server`, `integration` and `images`.
 
 `public/_headers` is copied into `dist/` and applied by Cloudflare Pages. It serves `/index.html`, `/sw.js` and the manifest with `no-cache`, serves `/assets/*` as `immutable`, and sets a same-origin-only Content-Security-Policy.
 

@@ -42,3 +42,86 @@ jobs:
           name: playwright-results
           path: test-results/
           retention-days: 7
+
+  server:
+    # API workspace (story 39): eslint server → tsc --noEmit → Vitest (unit) → esbuild bundle.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run server:check
+
+  integration:
+    # The built bundle (dist/main.js) against a real Postgres: migrations, health, restart, start-up failures.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          # CI-only literals for a throwaway service container; not secrets.
+          POSTGRES_USER: flutepractice
+          POSTGRES_PASSWORD: flutepractice-ci-only
+          POSTGRES_DB: flutepractice_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U flutepractice -d flutepractice_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://flutepractice:flutepractice-ci-only@127.0.0.1:5432/flutepractice_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run server:integration
+
+  images:
+    # Builds the web and api images through compose (no registry, no push), then smoke-tests the stack
+    # from a clean checkout and across a restart (story 38's "Clean clone" and "Restart" rows).
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
+      - run: docker compose up --wait --wait-timeout 180
+      - name: Health through Caddy (HTTPS, CSP)
+        run: |
+          curl --silent --show-error --fail --insecure \
+            --retry 10 --retry-delay 2 --retry-all-errors \
+            --dump-header headers.txt --output body.json \
+            https://localhost:8443/api/v1/health
+          cat headers.txt body.json
+          grep -q '"status":"ok"' body.json
+          grep -i '^content-security-policy:' headers.txt | grep -q "default-src 'self'"
+      - name: App shell through Caddy and the Mailpit UI
+        run: |
+          test "$(curl --silent --show-error --insecure --output /dev/null --write-out '%{http_code}' https://localhost:8443/)" = 200
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --retry 5 --retry-delay 2 --retry-all-errors http://localhost:8025/)" = 200
+      - name: Restart keeps the database and skips applied migrations
+        run: |
+          docker compose stop
+          docker compose up --wait --wait-timeout 180
+          curl --silent --show-error --fail --insecure \
+            --retry 10 --retry-delay 2 --retry-all-errors \
+            https://localhost:8443/api/v1/health | grep -q '"status":"ok"'
+          expected=$(node -p "require('./server/drizzle/meta/_journal.json').entries.length")
+          applied=$(docker compose exec -T db psql -U flutepractice -d flutepractice -tAc 'select count(*) from drizzle.__drizzle_migrations')
+          echo "migrations applied: $applied, journal entries: $expected"
+          test "$applied" = "$expected"
+      - if: failure()
+        run: |
+          docker compose ps --all || true
+          docker compose logs --no-color
+      - if: always()
+        run: docker compose down -v
