@@ -13,7 +13,7 @@ export const DATA_CHANNEL = 'flutepractice-data';
 /**
  * Boot mode: a device last used signed in that starts offline can't reach its
  * data, so it runs `unknown` (in memory, nothing saved). Everything else is
- * `guest` until accounts exist (story 40).
+ * `guest`, signed in or not, until the account library exists (story 42).
  */
 export function chooseBootMode({ lastSignedIn, online }: { lastSignedIn: boolean; online: boolean }): DataMode {
   return lastSignedIn && !online ? 'unknown' : 'guest';
@@ -42,7 +42,7 @@ export type ModeMachine = {
   epoch(): Epoch;
   repos(): AdapterSet | null;
   /**
-   * Sets the first mode of this page (boot). Bumps the epoch but does not post:
+   * Sets the mode of this page alone (boot, or once the session is known). Bumps the epoch but does not post:
    * a tab opening must not reload the others.
    */
   start(mode: DataMode, userId?: string | null): void;

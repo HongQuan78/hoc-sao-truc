@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { INITIAL_AUTH_STATE, useAuthStore } from './app/auth';
 import { useLibraryStore } from './app/stores/library-store';
 import { useProfileStore } from './app/stores/profile-store';
 import { useSettingsStore } from './app/stores/settings-store';
@@ -19,8 +20,12 @@ const setHash = (hash: string) => {
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 };
 
+/** Importing needs an account (story 40). Keeps the rest of the state: signing in must not lose where to return to. */
+const signedIn = () => useAuthStore.setState({ status: 'signedIn', user: { id: 'u', email: 'lan@example.com', name: 'Lan' } });
+
 afterEach(() => {
   setHash('');
+  useAuthStore.setState(INITIAL_AUTH_STATE);
   useProfileStore.setState({ profiles: [], loaded: false });
   useLibraryStore.setState({ scores: [], starters: {}, loaded: false });
   closeData();
@@ -74,6 +79,7 @@ describe('App (composition root)', () => {
   });
 
   it('the flute chip shows the active tông and holes and deep-links to Settings → Sáo của bạn; "Nhập bài" opens Import', async () => {
+    signedIn();
     useStorageStore.setState({ issue: { code: 'storage.blocked' } });
     useProfileStore.setState({
       profiles: [{ id: 'p', name: 'Sáo Rê', fluteType: 'sao-truc', tong: 'D', holes: 6, a4Hz: 440 }],
@@ -268,7 +274,34 @@ describe('App (composition root)', () => {
     expect(screen.queryByText('Đang tải…')).toBeNull();
   });
 
+  it('a guest who imports, by button or by drop, gets the sign-in prompt on the same screen', async () => {
+    useStorageStore.setState({ issue: { code: 'storage.blocked' } });
+    setHash('#/tuner');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Máy đo nốt' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Nhập bài' })));
+    const prompt = await screen.findByRole('dialog', { name: 'Đăng nhập để lưu bài' });
+    fireEvent.click(within(prompt).getByRole('button', { name: 'Để sau' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [new File(['x'], 'song.mid')] } });
+    await act(async () => void window.dispatchEvent(drop));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Đăng nhập để lưu bài' })).getByRole('button', { name: 'Đăng nhập bằng email' }));
+    act(() => void window.dispatchEvent(new HashChangeEvent('hashchange')));
+    expect(await screen.findByTestId('auth-signin')).toBeTruthy();
+    expect(within(screen.getByRole('banner')).getAllByRole('link').map((a) => a.textContent)).toEqual(['Gió Trúc']);
+
+    // Signed in: back on the starting route, and the import is not replayed.
+    await act(async () => signedIn());
+    expect(await screen.findByRole('heading', { name: 'Máy đo nốt' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/tuner');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('a file dropped on any screen opens the Import dialog (EXPERIENCE.md → Drop zone)', async () => {
+    signedIn();
     useStorageStore.setState({ issue: { code: 'storage.blocked' } });
     setHash('#/tuner');
     render(<App />);

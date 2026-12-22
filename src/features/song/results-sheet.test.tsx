@@ -95,6 +95,7 @@ function showRun(rows: NoteResult[], { mode = 'wait', verdict = { kind: 'first' 
     bars: mostMissedBars(notes, rows),
     abSection,
     verdict,
+    notSaved: null,
     saveError: null,
   };
   act(() =>

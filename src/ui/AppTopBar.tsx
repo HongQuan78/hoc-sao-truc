@@ -31,15 +31,17 @@ export type AppTopBarProps = {
   status?: ReactNode;
   /** The ink "Nhập bài" button. */
   importAction?: { label: string; onClick: () => void } | null;
+  /** The account control, always last: ghost "Đăng nhập" or the initials avatar with its menu. */
+  account?: ReactNode;
 };
 
 /**
  * Direction C top bar (DESIGN.md → app-top-bar): lockup, pill tabs, then the
- * status chip ("Ngoại tuyến"), the flute chip and the ink "Nhập bài" button
- * on the right. Below 1024px the
+ * status chip ("Ngoại tuyến"), the flute chip, the ink "Nhập bài" button and
+ * the account control on the right. Below 1024px the
  * tabs and chip hide (the bottom bar carries the tabs).
  */
-export function AppTopBar({ variant = 'full', brandName, homeHref, nav, flute, status, importAction }: AppTopBarProps) {
+export function AppTopBar({ variant = 'full', brandName, homeHref, nav, flute, status, importAction, account }: AppTopBarProps) {
   return (
     <header className="app-top-bar" data-variant={variant}>
       <BrandLockup name={brandName} href={homeHref} />
@@ -74,6 +76,7 @@ export function AppTopBar({ variant = 'full', brandName, homeHref, nav, flute, s
                 <span>{importAction.label}</span>
               </button>
             )}
+            {account}
           </div>
         </>
       )}

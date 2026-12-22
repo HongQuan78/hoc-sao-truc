@@ -4,6 +4,7 @@
  * import features/ or ui/, so this is the one place that joins them.
  */
 import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { useAuthStore, useReturnRoute } from './app/auth';
 import { useDataMode } from './app/data';
 import { renderToken, useT } from './app/i18n';
 import { useOfflineToast, useOnline } from './app/network/online';
@@ -16,6 +17,7 @@ import { useSettingsStore } from './app/stores/settings-store';
 import { useDocumentSync } from './app/theme/theme';
 import { selectCurrentToast, useToastStore } from './app/toast';
 import { tongName } from './core/music';
+import { AccountControl } from './features/auth/AccountControl';
 import {
   AppShell,
   DropZone,
@@ -42,6 +44,9 @@ const loaders: Record<RouteName, () => Promise<Screen>> = {
   lesson: () => import('./features/theory/LessonScreen').then((m) => m.LessonScreen),
   settings: () => import('./features/settings/SettingsScreen').then((m) => m.SettingsScreen),
   setup: () => import('./features/setup/SetupScreen').then((m) => m.SetupScreen),
+  signin: () => import('./features/auth/SignInScreen').then((m) => m.SignInScreen),
+  signup: () => import('./features/auth/SignUpScreen').then((m) => m.SignUpScreen),
+  reset: () => import('./features/auth/ResetScreen').then((m) => m.ResetScreen),
   devPitch: () => import('./features/dev-pitch/DevPitchScreen').then((m) => m.DevPitchScreen),
 };
 
@@ -77,6 +82,9 @@ function useScreen(name: RouteName): Screen | null {
 /** Lazy: it carries the .mxl unzip code, which the first paint never needs (AD-10). */
 const ImportDialog = lazy(() => import('./features/library/ImportDialog').then((m) => ({ default: m.ImportDialog })));
 
+/** Only a guest who tries a gated action needs it. */
+const SignInPrompt = lazy(() => import('./features/auth/SignInPrompt').then((m) => ({ default: m.SignInPrompt })));
+
 type NavDef = { id: 'library' | 'tuner' | 'theory' | 'settings'; labelKey: string; href: string; icon: ReactNode };
 
 const NAV: readonly NavDef[] = [
@@ -95,6 +103,9 @@ const NAV_SECTION: Record<RouteName, NavDef['id'] | null> = {
   lesson: 'theory',
   settings: 'settings',
   setup: null,
+  signin: null,
+  signup: null,
+  reset: null,
   devPitch: null,
 };
 
@@ -161,12 +172,14 @@ const openImport = () => useLibraryStore.getState().openImport();
 export function App() {
   useDocumentSync();
   useShellShortcuts();
+  useReturnRoute();
   const t = useT();
   const { online } = useGlobalStates();
   const dimmed = useStorageDim();
   const route = useRoute();
   const holdForSetup = useFirstRunRedirect(route);
   const importOpen = useLibraryStore((s) => s.importRequest.open);
+  const promptOpen = useAuthStore((s) => s.prompt !== null);
   // Offline signed-in device (AD-8): imports would only live in memory, so every import entry point is hidden.
   const canImport = useDataMode() !== 'unknown';
   const onDrop = useCallback((file: File) => useLibraryStore.getState().openImport(file), []);
@@ -196,6 +209,7 @@ export function App() {
           flute: fluteLabel ? { label: fluteLabel, href: hrefs.settingsSection('flute') } : null,
           status: online ? null : <OfflineChip label={t('shell.offline.chip')} />,
           importAction: canImport ? { label: t('shell.import'), onClick: openImport } : null,
+          account: <AccountControl online={online} />,
         }}
         banners={<StorageNotice />}
         dimmed={dimmed}
@@ -216,6 +230,11 @@ export function App() {
       {importOpen && (
         <Suspense fallback={null}>
           <ImportDialog />
+        </Suspense>
+      )}
+      {promptOpen && (
+        <Suspense fallback={null}>
+          <SignInPrompt />
         </Suspense>
       )}
       <ToastHost />

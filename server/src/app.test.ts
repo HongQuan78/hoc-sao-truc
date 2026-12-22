@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HEALTH_PATH } from '../../src/core/api/health';
 import { BODY_LIMIT_BYTES, buildApp } from './app';
+import type { Auth } from './auth';
+
+const ORIGIN = 'https://localhost:8443';
+/** Accounts have their own tests (routes/auth.test.ts). */
+const noAuth = (): Auth => ({ call: () => Promise.reject(new Error('not used')), close: async () => {} });
 
 const apps: ReturnType<typeof buildApp>[] = [];
 
 function makeApp(pingDb: () => Promise<void> = async () => {}) {
-  const app = buildApp({ pingDb, logger: false });
+  const app = buildApp({ publicOrigin: ORIGIN, createAuth: noAuth, pingDb, logger: false });
   apps.push(app);
   return app;
 }
@@ -52,15 +57,34 @@ describe('API conventions (AD-22)', () => {
   });
 
   it.each(['/api/v1/health', '/api/v1/anything'])('answers 415 to a text/plain POST to %s', async (url) => {
-    const res = await makeApp().inject({ method: 'POST', url, headers: { 'content-type': 'text/plain' }, payload: 'hello' });
+    const res = await makeApp().inject({ method: 'POST', url, headers: { origin: ORIGIN, 'content-type': 'text/plain' }, payload: 'hello' });
     expect(res.statusCode).toBe(415);
     expect(res.headers['cache-control']).toBe('no-store');
   });
 
   it('answers 413 to a JSON body over 64 KB', async () => {
     const payload = JSON.stringify({ pad: 'x'.repeat(BODY_LIMIT_BYTES) });
-    const res = await makeApp().inject({ method: 'POST', url: '/api/v1/anything', headers: { 'content-type': 'application/json' }, payload });
+    const res = await makeApp().inject({ method: 'POST', url: '/api/v1/anything', headers: { origin: ORIGIN, 'content-type': 'application/json' }, payload });
     expect(res.statusCode).toBe(413);
+  });
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'] as const)('refuses a %s without our Origin, before the body checks', async (method) => {
+    for (const headers of [{}, { origin: 'https://evil.example' }, { origin: 'https://evil.example', 'content-type': 'text/plain' }]) {
+      const res = await makeApp().inject({ method, url: '/api/v1/anything', headers, payload: 'x' });
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toEqual({ code: 'auth.foreignOrigin' });
+      expect(res.headers['cache-control']).toBe('no-store');
+    }
+  });
+
+  it('believes X-Forwarded-For from a private proxy only', async () => {
+    const app = makeApp();
+    app.get('/ip', async (request) => ({ ip: request.ip }));
+    const from = async (remoteAddress: string, forwarded: string) =>
+      (await app.inject({ method: 'GET', url: '/ip', remoteAddress, headers: { 'x-forwarded-for': forwarded } })).json<{ ip: string }>().ip;
+    expect(await from('172.18.0.4', '203.0.113.5')).toBe('203.0.113.5');
+    expect(await from('198.51.100.9', '203.0.113.5')).toBe('198.51.100.9');
+    expect(await from('172.18.0.4', '1.2.3.4, 203.0.113.5')).toBe('203.0.113.5');
   });
 
   describe('on a route that takes a body', () => {
@@ -71,7 +95,7 @@ describe('API conventions (AD-22)', () => {
     }
 
     it('parses JSON', async () => {
-      const res = await appWithEcho().inject({ method: 'POST', url: '/api/v1/echo', payload: { a: 1 } });
+      const res = await appWithEcho().inject({ method: 'POST', url: '/api/v1/echo', headers: { origin: ORIGIN }, payload: { a: 1 } });
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({ a: 1 });
       expect(res.headers['cache-control']).toBe('no-store');
@@ -81,26 +105,26 @@ describe('API conventions (AD-22)', () => {
       const res = await appWithEcho().inject({
         method: 'POST',
         url: '/api/v1/echo',
-        headers: { 'content-type': 'application/json; charset=utf-8' },
+        headers: { origin: ORIGIN, 'content-type': 'application/json; charset=utf-8' },
         payload: '{"a":1}',
       });
       expect(res.statusCode).toBe(200);
     });
 
     it.each(['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x'])('answers 415 to %s', async (type) => {
-      const res = await appWithEcho().inject({ method: 'POST', url: '/api/v1/echo', headers: { 'content-type': type }, payload: 'a=1' });
+      const res = await appWithEcho().inject({ method: 'POST', url: '/api/v1/echo', headers: { origin: ORIGIN, 'content-type': type }, payload: 'a=1' });
       expect(res.statusCode).toBe(415);
     });
 
     it('answers 413 to a body over 64 KB', async () => {
       const payload = JSON.stringify({ pad: 'x'.repeat(BODY_LIMIT_BYTES) });
-      const res = await appWithEcho().inject({ method: 'POST', url: '/api/v1/echo', headers: { 'content-type': 'application/json' }, payload });
+      const res = await appWithEcho().inject({ method: 'POST', url: '/api/v1/echo', headers: { origin: ORIGIN, 'content-type': 'application/json' }, payload });
       expect(res.statusCode).toBe(413);
     });
 
     it('accepts a body just under 64 KB', async () => {
       const payload = JSON.stringify({ pad: 'x'.repeat(BODY_LIMIT_BYTES - 20) });
-      const res = await appWithEcho().inject({ method: 'POST', url: '/api/v1/echo', headers: { 'content-type': 'application/json' }, payload });
+      const res = await appWithEcho().inject({ method: 'POST', url: '/api/v1/echo', headers: { origin: ORIGIN, 'content-type': 'application/json' }, payload });
       expect(res.statusCode).toBe(200);
     });
   });
@@ -109,7 +133,7 @@ describe('API conventions (AD-22)', () => {
 describe('logging', () => {
   function appWithLogs() {
     const lines: string[] = [];
-    const app = buildApp({ pingDb: async () => {}, logger: { level: 'info', stream: { write: (line) => lines.push(line) } } });
+    const app = buildApp({ publicOrigin: ORIGIN, createAuth: noAuth, pingDb: async () => {}, logger: { level: 'info', stream: { write: (line) => lines.push(line) } } });
     apps.push(app);
     return { app, lines };
   }

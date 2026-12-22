@@ -11,7 +11,8 @@
  *    "Luyện lại ô nhịp {n}";
  * 3. this song's history, the run just finished marked "Lần này".
  *
- * The footer says the run was saved (or shows the save error) and holds
+ * The footer says the run was saved (or shows the save error; for a guest, that
+ * it was not, with the way to sign up) and holds
  * "Chơi lại cả bài" and the primary: "Luyện lại ô khó" (the hardest bar), or
  * "Chơi lại cả bài" after a clean run. Esc / ✕ closes it, keeps the
  * colouring and puts focus back on the sheet. Below 1024px the columns stack.
@@ -51,6 +52,12 @@ function calibrate(): void {
   latencyCalibration.requestOpen();
   waitPractice.closeResults();
   window.location.hash = hrefs.settings();
+}
+
+/** "Đăng ký để lưu bài và lần luyện": Results close and Sign up opens. */
+function signUp(): void {
+  waitPractice.closeResults();
+  window.location.hash = hrefs.signup();
 }
 
 /** Closing Results puts focus back on the sheet (the `main` landmark). */
@@ -250,6 +257,13 @@ function Footer({ summary }: { summary: RunSummary }) {
       <div className="results__save">
         {summary.saveError ? (
           <ErrorNotice error={summary.saveError} />
+        ) : summary.notSaved === 'guest' ? (
+          <p className="results__saved" data-testid="results-not-saved">
+            {t('song.results.notSaved')}{' '}
+            <button type="button" className="auth-link" onClick={signUp} data-testid="results-sign-up">
+              {t('song.results.signUpToSave')}
+            </button>
+          </p>
         ) : (
           summary.verdict !== null && (
             <p className="results__saved" data-testid="results-saved">

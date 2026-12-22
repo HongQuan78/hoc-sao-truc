@@ -84,6 +84,11 @@ export const data = {
    * other tabs reload. Accepts every mode; only `guest` and `unknown` have adapters in this phase.
    */
   switchMode: (mode: DataMode, userId: string | null = null): void => machine.switchTo(mode, userId),
+  /**
+   * Settles this tab's mode once the session is known, e.g. `unknown` → `guest` when an
+   * offline start comes online. Bumps the epoch but never makes the other tabs reload.
+   */
+  settleMode: (mode: DataMode, userId: string | null = null): void => machine.start(mode, userId),
 };
 
 export type OpenDataOptions = {

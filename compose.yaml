@@ -37,6 +37,10 @@ services:
       PORT: "3000"
       LOG_LEVEL: ${LOG_LEVEL:-info}
       SEED_DEV_DATA: ${SEED_DEV_DATA:-true}
+      # Dev-only: signs session cookies and mail links. Set a random one anywhere others can reach.
+      AUTH_SECRET: ${AUTH_SECRET:-dev-only-auth-secret-do-not-use-in-production}
+      SMTP_URL: ${SMTP_URL:-smtp://mail:1025}
+      MAIL_FROM: ${MAIL_FROM:-Gió Trúc <no-reply@giotruc.test>}
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     healthcheck:

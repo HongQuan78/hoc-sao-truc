@@ -6,6 +6,8 @@
  * re-colour the sheet.
  */
 import { useEffect, useState } from 'react';
+import { useSignedIn } from '../../app/auth';
+import { useDataMode } from '../../app/data';
 import { formatDateTime, useT, type TFunction } from '../../app/i18n';
 import { usePracticeStore } from '../../app/practice';
 import { loadSessions, sectionLabels } from '../../app/practice/history';
@@ -40,6 +42,9 @@ export function PracticeHistory({ scoreId, currentRunId, variant = 'panel', test
   const version = usePracticeStore((s) => s.historyVersion);
   const bars = useTransportStore((s) => s.bars);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // A guest's runs are not saved, so "play a run to save it" would be wrong; runs saved before accounts still show.
+  const saving = useSignedIn();
+  const inMemory = useDataMode() === 'unknown';
 
   useEffect(() => {
     let live = true;
@@ -63,7 +68,7 @@ export function PracticeHistory({ scoreId, currentRunId, variant = 'panel', test
         </div>
       ) : sessions.length === 0 ? (
         <p className="history__empty" data-testid="history-empty">
-          {t('song.history.empty')}
+          {t(saving || inMemory ? 'song.history.empty' : 'song.history.emptyGuest')}
         </p>
       ) : (
         <ul className="history__list">

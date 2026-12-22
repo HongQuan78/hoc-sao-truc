@@ -1,6 +1,7 @@
 /**
  * Hash routes from the spine's Routing convention:
- * #/library, #/song/:id, #/tuner, #/theory, #/lesson/:slug, #/settings, #/setup.
+ * #/library, #/song/:id, #/tuner, #/theory, #/lesson/:slug, #/settings, #/setup;
+ * the account screens #/signin, #/signup, #/reset (AD-17).
  */
 export const ROUTES = {
   library: '/library',
@@ -10,6 +11,10 @@ export const ROUTES = {
   lesson: '/lesson/:slug',
   settings: '/settings',
   setup: '/setup',
+  signin: '/signin',
+  signup: '/signup',
+  /** Asks for a reset mail; with `?token=` (the mailed link) it sets the new password. */
+  reset: '/reset',
   /** Hidden raw pitch readout (story 2 checkpoint + latency harness). Not in the nav. */
   devPitch: '/dev/pitch',
 } as const;
@@ -24,11 +29,11 @@ export const DEFAULT_PATH = ROUTES.library;
  * - `page`: top bar + centred 1344px container (Library, Tuner, Nhạc lý, Settings).
  * - `workspace`: top bar + a full-height surface with no page scroll (Song).
  * - `focus`: no top bar; the screen draws its own bar (Lesson).
- * - `setup`: the top bar shows the lockup only (Welcome / Setup).
+ * - `setup`: the top bar shows the lockup only (Welcome / Setup, and the account screens).
  */
 export type RouteLayout = 'page' | 'workspace' | 'focus' | 'setup';
 
-const LAYOUTS: Partial<Record<RouteName, RouteLayout>> = { song: 'workspace', lesson: 'focus', setup: 'setup' };
+const LAYOUTS: Partial<Record<RouteName, RouteLayout>> = { song: 'workspace', lesson: 'focus', setup: 'setup', signin: 'setup', signup: 'setup', reset: 'setup' };
 
 export type RouteMatch = { name: RouteName; params: RouteParams; layout: RouteLayout };
 
@@ -61,6 +66,12 @@ export function matchRoute(path: string): RouteMatch | null {
   return null;
 }
 
+/** Sign in, sign up or reset. */
+export function isAuthPath(path: string): boolean {
+  const name = matchRoute(path)?.name;
+  return name === 'signin' || name === 'signup' || name === 'reset';
+}
+
 /** Unknown paths (including `/`) redirect to the Library. */
 export function resolveRoute(path: string): Resolution {
   const route = matchRoute(path);
@@ -78,5 +89,8 @@ export const hrefs = {
   /** Settings scrolled to one section (`flute` → "Sáo của bạn"); the query never changes the route. */
   settingsSection: (section: string) => `#${ROUTES.settings}?section=${encodeURIComponent(section)}`,
   setup: () => `#${ROUTES.setup}`,
+  signin: () => `#${ROUTES.signin}`,
+  signup: () => `#${ROUTES.signup}`,
+  reset: () => `#${ROUTES.reset}`,
   devPitch: () => `#${ROUTES.devPitch}`,
 };

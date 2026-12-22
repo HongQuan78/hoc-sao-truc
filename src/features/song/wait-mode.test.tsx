@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INITIAL_AUTH_STATE, useAuthStore } from '../../app/auth';
 import { createRunSaver, INITIAL_PRACTICE_STATE, usePracticeStore } from '../../app/practice';
 import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
@@ -118,6 +119,8 @@ const play = (midi: number) =>
 let counter = 0;
 
 beforeEach(async () => {
+  // Runs are saved for a signed-in learner only (story 40).
+  useAuthStore.setState({ ...INITIAL_AUTH_STATE, status: 'signedIn', user: { id: 'u', email: 'lan@example.com', name: 'Lan' } });
   h.engine.deny = false;
   h.setState('idle');
   h.renderer.elements.clear();
@@ -133,6 +136,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  useAuthStore.setState(INITIAL_AUTH_STATE);
   closeData();
   vi.useRealTimers();
 });
@@ -322,6 +326,33 @@ describe('Results and history (CAP-10)', () => {
   };
   const sheet = () => screen.queryByRole('dialog', { name: 'Kết quả' });
 
+  it('a finished run of a guest is not saved: Results say so, with the way to sign up; earlier history stays visible', async () => {
+    await openSong();
+    act(() => transport.setMode('wait'));
+    await listen();
+    finish(transport.currentNote()!.midi);
+    await waitFor(async () => expect(await storedSessions()).toHaveLength(1));
+
+    // The same learner, now a guest, plays the whole song again.
+    act(() => useAuthStore.setState({ ...INITIAL_AUTH_STATE, status: 'signedOut' }));
+    await act(async () => fireEvent.click(within(sheet()!).getByTestId('results-replay')));
+    finish();
+    const dlg = within(sheet()!);
+    expect((await dlg.findByTestId('results-not-saved')).textContent).toBe('Kết quả lần này không được lưu. Đăng ký để lưu bài và lần luyện');
+    expect(dlg.queryByTestId('results-saved')).toBeNull();
+    expect(dlg.queryByTestId('results-verdict')).toBeNull();
+    expect(dlg.queryByTestId('results-best-badge')).toBeNull();
+    const history = within(dlg.getByTestId('results-history'));
+    await waitFor(() => expect(history.getAllByTestId('history-item')).toHaveLength(1));
+    expect(history.queryByTestId('history-current')).toBeNull();
+    expect(await storedSessions()).toHaveLength(1);
+
+    fireEvent.click(dlg.getByTestId('results-sign-up'));
+    expect(window.location.hash).toBe('#/signup');
+    expect(usePracticeStore.getState().sheetOpen).toBe(false);
+    window.location.hash = '';
+  }, 20_000);
+
   it('a finished run is saved and opens Results: ring, metrics, bar cards, "Lần đầu", history "Lần này"; the panel history lists it', async () => {
     await openSong();
     act(() => transport.setMode('wait'));
@@ -466,7 +497,7 @@ describe('Results and history (CAP-10)', () => {
   });
 
   it('history labels looped sessions by measureLabel: "Ô a–b", or "Ô a" for one bar; fields read apart', async () => {
-    const save = createRunSaver({ run: data.run });
+    const save = createRunSaver({ canSave: () => true, run: data.run });
     const saveLoop = async (runId: string, abSection: AbSection) => {
       const rows = [{ sessionId: runId, noteKey: '1:0:0', measureIndex: 1, expectedMidi: 74, measuredMidi: 74, centsFromTarget: 2, state: 'correct' as const, onsetMs: null }];
       const snapshot = { mode: 'wait' as const, profile: useProfileStore.getState().profiles[0], scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: 100, abSection, offsets: { micOffsetMs: 0, tapOffsetMs: 0 } };

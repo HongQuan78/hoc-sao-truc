@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useAuthStore } from '../../app/auth';
 import { useT } from '../../app/i18n';
 import { hrefs } from '../../app/router';
 import { useProfileStore } from '../../app/stores/profile-store';
 import { useSettingsStore } from '../../app/stores/settings-store';
 import { FluteIcon, MicIcon, NoteNameIcon, PersonIcon, Skeleton, StorageIcon, SunIcon, useDelayedVisibility } from '../../ui';
+import { AccountCard } from './AccountCard';
 import { AppearanceCard } from './AppearanceCard';
 import { DataCard } from './DataCard';
 import { FluteProfiles } from './FluteProfiles';
@@ -13,14 +15,15 @@ import { MicCard } from './MicCard';
 import { NamingCard } from './NamingCard';
 import { SettingsSection } from './SettingsCard';
 
-type SectionKey = 'flute' | 'naming' | 'appearance' | 'language' | 'mic' | 'data';
+type SectionKey = 'account' | 'flute' | 'naming' | 'appearance' | 'language' | 'mic' | 'data';
 
 /**
  * Every section in index order: its element id (the scroll target; the heading
  * is `<id>-title`), its catalog title and its icon. `?section=<key>` deep links
  * use the same keys (the top bar's flute chip sends `flute`).
  */
-const SECTIONS: readonly { key: SectionKey; id: string; title: string; icon: ReactNode }[] = [
+type Section = { key: SectionKey; id: string; title: string; icon: ReactNode };
+const GUEST_SECTIONS: readonly Section[] = [
   { key: 'flute', id: 'flute-profiles', title: 'settings.section.flute', icon: <FluteIcon /> },
   { key: 'naming', id: 'settings-section-naming', title: 'settings.section.naming', icon: <NoteNameIcon /> },
   { key: 'appearance', id: 'settings-section-appearance', title: 'settings.section.appearance', icon: <SunIcon /> },
@@ -29,7 +32,11 @@ const SECTIONS: readonly { key: SectionKey; id: string; title: string; icon: Rea
   { key: 'data', id: 'settings-section-data', title: 'settings.section.data', icon: <StorageIcon /> },
 ];
 
-const sectionOf = (key: string | null) => SECTIONS.find((s) => s.key === key);
+/** A signed-in learner's account comes first. */
+const ACCOUNT_SECTIONS: readonly Section[] = [
+  { key: 'account', id: 'settings-section-account', title: 'settings.section.account', icon: <PersonIcon /> },
+  ...GUEST_SECTIONS,
+];
 
 /** A section's top counts as "reached" this far below the viewport top (the sticky top bar plus air). */
 const SPY_OFFSET_PX = 120;
@@ -51,7 +58,7 @@ function goTo(id: string, smooth: boolean): void {
  * activation changes the hash again and scrolls again. Runs once the sections
  * are on screen; returns the key it landed on.
  */
-function useSectionTarget(ready: boolean, onLand: (key: SectionKey) => void): void {
+function useSectionTarget(ready: boolean, sections: readonly Section[], onLand: (key: SectionKey) => void): void {
   const land = useRef(onLand);
   useEffect(() => {
     land.current = onLand;
@@ -61,7 +68,8 @@ function useSectionTarget(ready: boolean, onLand: (key: SectionKey) => void): vo
     const apply = () => {
       const hash = window.location.hash;
       const q = hash.indexOf('?');
-      const target = sectionOf(q < 0 ? null : new URLSearchParams(hash.slice(q + 1)).get('section'));
+      const key = q < 0 ? null : new URLSearchParams(hash.slice(q + 1)).get('section');
+      const target = sections.find((s) => s.key === key);
       if (!target) return;
       goTo(target.id, false);
       land.current(target.key);
@@ -70,7 +78,7 @@ function useSectionTarget(ready: boolean, onLand: (key: SectionKey) => void): vo
     apply();
     window.addEventListener('hashchange', apply);
     return () => window.removeEventListener('hashchange', apply);
-  }, [ready]);
+  }, [ready, sections]);
 }
 
 /**
@@ -81,8 +89,10 @@ function useSectionTarget(ready: boolean, onLand: (key: SectionKey) => void): vo
  * current item. A pick (index click, deep link) holds its section until the
  * scroll it started has settled.
  */
-function useScrollSpy(ready: boolean): [SectionKey, (key: SectionKey) => void] {
-  const [current, setCurrent] = useState<SectionKey>('flute');
+function useScrollSpy(ready: boolean, sections: readonly Section[]): [SectionKey, (key: SectionKey) => void] {
+  const [reached, setCurrent] = useState<SectionKey | null>(null);
+  // Nothing measured yet, or its section left with a sign-out: the first one.
+  const current = sections.find((s) => s.key === reached)?.key ?? sections[0].key;
   const pinned = useRef(false);
   const picked = useRef<SectionKey | null>(null);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,13 +118,13 @@ function useScrollSpy(ready: boolean): [SectionKey, (key: SectionKey) => void] {
       const doc = document.documentElement;
       const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 2;
       if (atEnd) {
-        const pick = SECTIONS.find((s) => s.key === picked.current);
-        setCurrent(pick && inView(pick.id) ? pick.key : SECTIONS[SECTIONS.length - 1].key);
+        const pick = sections.find((s) => s.key === picked.current);
+        setCurrent(pick && inView(pick.id) ? pick.key : sections[sections.length - 1].key);
         return;
       }
       picked.current = null;
-      let next: SectionKey = SECTIONS[0].key;
-      for (const s of SECTIONS) {
+      let next: SectionKey = sections[0].key;
+      for (const s of sections) {
         const el = document.getElementById(s.id);
         if (el && el.getBoundingClientRect().top <= SPY_OFFSET_PX) next = s.key;
       }
@@ -122,7 +132,7 @@ function useScrollSpy(ready: boolean): [SectionKey, (key: SectionKey) => void] {
     };
     measureRef.current = measure;
     const io = new IntersectionObserver(measure, { threshold: [0, 0.25, 0.5, 0.75, 1], rootMargin: `-${SPY_OFFSET_PX}px 0px 0px 0px` });
-    for (const s of SECTIONS) {
+    for (const s of sections) {
       const el = document.getElementById(s.id);
       if (el) io.observe(el);
     }
@@ -147,7 +157,7 @@ function useScrollSpy(ready: boolean): [SectionKey, (key: SectionKey) => void] {
       if (frame !== null) cancelAnimationFrame(frame);
       measureRef.current = () => {};
     };
-  }, [ready, settleSoon]);
+  }, [ready, sections, settleSoon]);
 
   useEffect(
     () => () => {
@@ -195,21 +205,23 @@ function SettingsSkeleton() {
   );
 }
 
-/** Cài đặt (CAP-13): a sticky section index beside the six section cards (key-settings mock). */
+/** Cài đặt (CAP-13): a sticky section index beside the section cards (key-settings mock); signed in, "Tài khoản" comes first. */
 export function SettingsScreen() {
   const t = useT();
   const settingsLoaded = useSettingsStore((s) => s.loaded);
   const profilesLoaded = useProfileStore((s) => s.loaded);
   const ready = settingsLoaded && profilesLoaded;
   const showSkeleton = useDelayedVisibility(!ready);
-  const [current, pin] = useScrollSpy(ready && !showSkeleton);
-  useSectionTarget(ready && !showSkeleton, pin);
+  const user = useAuthStore((s) => s.user);
+  const sections = user ? ACCOUNT_SECTIONS : GUEST_SECTIONS;
+  const [current, pin] = useScrollSpy(ready && !showSkeleton, sections);
+  useSectionTarget(ready && !showSkeleton, sections, pin);
 
   return (
     <div className="settings" aria-busy={!ready || undefined}>
       <nav className="settings-index" aria-label={t('settings.index')}>
         <ul>
-          {SECTIONS.map((s) => (
+          {sections.map((s) => (
             <li key={s.key}>
               <button
                 type="button"
@@ -238,6 +250,7 @@ export function SettingsScreen() {
         ) : (
           ready && (
             <>
+              {user && <AccountCard id="settings-section-account" user={user} />}
               <FluteProfiles />
               <NamingCard id="settings-section-naming" />
               <AppearanceCard id="settings-section-appearance" />

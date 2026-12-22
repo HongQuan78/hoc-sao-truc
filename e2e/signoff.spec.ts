@@ -13,6 +13,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stubSession } from './session.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(root, 'test-results/signoff');
@@ -122,8 +123,10 @@ const SCREENS: Screen[] = [
     name: 'import',
     mock: 'key-import.html',
     reach: async (page) => {
+      await stubSession(page); // a guest would get the sign-in prompt instead
       await page.goto('/#/library');
       await h1(page, 'Bài nhạc');
+      await expect(page.getByTestId('account-menu')).toBeVisible();
       await page.getByRole('banner').getByRole('button', { name: 'Nhập bài' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.waitForTimeout(300);

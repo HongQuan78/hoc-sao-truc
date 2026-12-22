@@ -22,6 +22,7 @@
     "check": "tsc -b && eslint . && vitest run && vite build && node scripts/check-bundle.mjs",
     "e2e:wav": "node scripts/gen-pitch-wav.mjs",
     "e2e": "node scripts/gen-pitch-wav.mjs && playwright test",
+    "e2e:stack": "playwright test --config playwright.stack.config.ts",
     "server:check": "eslint server && npm -w server run check",
     "server:integration": "npm -w server run test:integration",
     "stack": "docker compose up --build"

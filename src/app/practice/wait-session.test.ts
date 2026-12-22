@@ -94,7 +94,7 @@ function harness(opts: { denied?: boolean } = {}) {
     const t = useTransportStore.getState();
     return { mode: 'wait', profile: null, scoring: DEFAULT_SCORING_CONFIG, transpose: 0, tempoPct: t.tempoPct, abSection: abSectionOf(t.bars, t.loop), offsets: { micOffsetMs: 0, tapOffsetMs: 0 } };
   });
-  const outcome: { next: SaveOutcome } = { next: { verdict: { kind: 'first' }, saved: true, error: null } };
+  const outcome: { next: SaveOutcome } = { next: { verdict: { kind: 'first' }, saved: true, notSaved: null, error: null } };
   const saveRun = vi.fn<SaveRun>(async () => outcome.next);
   const practice: WaitPractice = createWaitPractice({
     mic,
@@ -381,7 +381,7 @@ describe('Results (CAP-10)', () => {
 
   it('a failed save still shows Results, with the error', async () => {
     const h = make();
-    h.outcome.next = { verdict: null, saved: false, error: appError('storage.write') };
+    h.outcome.next = { verdict: null, saved: false, notSaved: null, error: appError('storage.write') };
     await listening(h);
     for (const m of MIDIS) h.play(m);
     await flush();

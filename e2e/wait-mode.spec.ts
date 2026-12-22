@@ -6,6 +6,7 @@
  * nothing sounds (no flute samples are fetched).
  */
 import { expect, test, type Page } from '@playwright/test';
+import { stubSession } from './session.ts';
 
 type FakePitch = { hold(midi: number, ms: number): void; rest(ms: number): void; target(): number | null };
 
@@ -120,6 +121,7 @@ test('results: finish a song, see Results, drill a bar, and find the run in hist
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewportSize({ width: 1440, height: 900 });
+  await stubSession(page); // a guest's runs are not saved
   await seedProfile(page);
 
   await page.goto('/#/song/starter:trong-com');

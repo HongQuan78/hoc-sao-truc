@@ -88,11 +88,16 @@ jobs:
 
   images:
     # Builds the web and api images through compose (no registry, no push), then smoke-tests the stack
-    # from a clean checkout and across a restart (story 38's "Clean clone" and "Restart" rows).
+    # from a clean checkout and across a restart (story 38's "Clean clone" and "Restart" rows), and runs
+    # the account flow through Caddy, Postgres and Mailpit (story 40, e2e/stack/).
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
       - run: docker compose build
       - run: docker compose up --wait --wait-timeout 180
       - name: Health through Caddy (HTTPS, CSP)
@@ -108,6 +113,17 @@ jobs:
         run: |
           test "$(curl --silent --show-error --insecure --output /dev/null --write-out '%{http_code}' https://localhost:8443/)" = 200
           test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --retry 5 --retry-delay 2 --retry-all-errors http://localhost:8025/)" = 200
+      # After the image build, so the images still come from a clean checkout.
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Accounts through the stack (sign up, mailed links, sign in, reset)
+        run: npm run e2e:stack
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-stack-results
+          path: test-results/
+          retention-days: 7
       - name: Restart keeps the database and skips applied migrations
         run: |
           docker compose stop

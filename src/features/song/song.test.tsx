@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INITIAL_AUTH_STATE, useAuthStore } from '../../app/auth';
 import { bootStorage } from '../../app/storage/boot';
 import { useLibraryStore } from '../../app/stores/library-store';
 import { useProfileStore } from '../../app/stores/profile-store';
@@ -44,6 +45,7 @@ let counter = 0;
 let dbName = '';
 
 beforeEach(async () => {
+  useAuthStore.setState({ ...INITIAL_AUTH_STATE, status: 'signedIn', user: { id: 'u', email: 'lan@example.com', name: 'Lan' } });
   renderer.render.mockImplementation(async () => ok(undefined));
   renderer.create.mockImplementation(async () =>
     ok({
@@ -77,6 +79,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  useAuthStore.setState(INITIAL_AUTH_STATE);
   closeData();
 });
 

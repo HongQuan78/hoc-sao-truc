@@ -4,7 +4,8 @@
  * mic sings the test note A4) → Trống cơm in Chờ (names under the notes, live
  * colours) → Results → "Luyện lại ô nhịp …". Then the network goes off, the
  * page reloads from the service worker, and the song → Results → drill loop
- * runs again (CAP-14), with both runs in the history.
+ * runs again (CAP-14). The learner is a guest throughout, so Results say the
+ * run was not saved and the history stays empty (story 40).
  *
  * Runs on desktop Chrome and on an emulated Android phone (Pixel 7, touch):
  * the phone uses taps and the bottom bar, never keyboard shortcuts. Only the
@@ -83,7 +84,8 @@ test('success signal: setup → Chờ → Results → drill, then the same offli
     await expect(sheet, `run ${run}: Results opens`).toBeVisible();
     await expect(sheet.getByTestId('results-pct')).toBeVisible();
     await expect(sheet.getByTestId('results-bar')).toHaveCount(1);
-    if (run === 1) await expect(sheet.getByText('Lần đầu — đây là điểm xuất phát của bạn.')).toBeVisible();
+    await expect(sheet.getByTestId('results-not-saved'), `run ${run}: a guest is told it was not saved`).toContainText('Kết quả lần này không được lưu.');
+    await expect(sheet.getByTestId('results-verdict')).toHaveCount(0);
 
     // One tap on the most-missed bar: the A–B loop is on it, the cursor on its first note, still Chờ.
     await press(sheet.getByRole('button', { name: /^Luyện lại ô nhịp / }));
@@ -159,14 +161,13 @@ test('success signal: setup → Chờ → Results → drill, then the same offli
   await press(nav.getByRole('link', { name: 'Bài nhạc' }));
   await expect(libraryHeading).toBeVisible();
 
-  // 6. Offline run, then both runs are in the history after an offline reload.
+  // 6. Offline run; after an offline reload the guest's history is still empty.
   await practiseTrongCom(2);
   await page.reload();
   await expect(page.locator('.sheet')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
   await press(page.getByRole('tab', { name: 'Lần luyện' }));
-  // Both whole-song runs, plus the drill bar's one pass from each run (saved as "Ô N").
-  await expect(page.getByTestId('history-item').filter({ hasText: 'Cả bài' }), 'history shows both runs').toHaveCount(2);
-  await expect(page.getByTestId('history-item').filter({ hasNotText: 'Cả bài' }), 'history shows both drill passes').toHaveCount(2);
+  await expect(page.getByTestId('history-empty'), 'a guest has no saved runs').toContainText('Đăng nhập để lưu các lần luyện');
+  await expect(page.getByTestId('history-item')).toHaveCount(0);
 
   expect(offlineFailures, 'no failed requests while offline').toEqual([]);
   expect(errors, 'no page errors').toEqual([]);

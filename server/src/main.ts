@@ -4,22 +4,21 @@
  * from both src/ and dist/.
  */
 import { fileURLToPath } from 'node:url';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { buildApp } from './app';
+import { createAuth } from './auth';
 import { ConfigError } from './config';
 import { connect, ping } from './db/client';
 import { runMigrations } from './db/migrate';
+import * as schema from './db/schema';
 import { seedDevData } from './db/seed';
+import { describeError } from './log';
+import { createSmtpMailer } from './mail/smtp';
 import { start, type Started } from './start';
 
 /** A pino-shaped JSON line for failures before the Fastify logger exists. */
 function logFatal(msg: string, extra: Record<string, unknown> = {}): void {
   process.stderr.write(`${JSON.stringify({ level: 60, time: Date.now(), msg, ...extra })}\n`);
-}
-
-/** Error name, message and cause chain (drizzle wraps the pg error as `cause`). Never a query's params. */
-function describe(err: unknown): unknown {
-  if (!(err instanceof Error)) return String(err);
-  return { type: err.name, message: err.message.split('\nparams:')[0], ...(err.cause === undefined ? {} : { cause: describe(err.cause) }) };
 }
 
 let started: Started;
@@ -31,13 +30,22 @@ try {
     migrate: runMigrations,
     seed: seedDevData,
     ping,
+    createAuth: (db, config, log) =>
+      createAuth({
+        // Sign-up writes the user and its credentials together, or neither.
+        database: drizzleAdapter(db, { provider: 'pg', schema, transaction: true }),
+        publicOrigin: config.publicOrigin,
+        secret: config.authSecret,
+        mailer: createSmtpMailer({ url: config.smtpUrl, from: config.mailFrom }),
+        log,
+      }),
     buildApp,
   });
 } catch (err) {
   if (err instanceof ConfigError) {
     logFatal(`config: ${err.message}`, { variable: err.variable });
   } else {
-    logFatal('startup failed (migrations or listen)', { err: describe(err) });
+    logFatal('startup failed (migrations or listen)', { err: describeError(err) });
   }
   process.exit(1);
 }

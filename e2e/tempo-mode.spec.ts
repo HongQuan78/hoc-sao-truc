@@ -6,6 +6,7 @@
  * session after a reload.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { stubSession } from './session.ts';
 
 type FakePitch = { follow(on: boolean): void };
 
@@ -91,6 +92,7 @@ function storedRun(page: Page): Promise<StoredRun> {
 test('tempo mode: the headphone hint once, a full run, Results with on-time %, history after a reload', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
+  await stubSession(page); // a guest's runs are not saved
   await seedProfile(page);
 
   await page.goto('/#/song/starter:trong-com');

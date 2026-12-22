@@ -12,6 +12,8 @@ const fakeMicArgs = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-me
 
 export default defineConfig({
   testDir: './e2e',
+  // These need the compose stack: playwright.stack.config.ts.
+  testIgnore: '**/e2e/stack/**',
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
   workers: 1,

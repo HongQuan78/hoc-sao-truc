@@ -309,7 +309,7 @@ describe('"Vì sao?" hint (CAP-11, story 14)', () => {
     act(() =>
       usePracticeStore.setState({
         sheetOpen: true,
-        summary: { runId: 'r', mode: 'wait', metrics, bars: [], abSection: null, verdict: null, saveError: null },
+        summary: { runId: 'r', mode: 'wait', metrics, bars: [], abSection: null, verdict: null, notSaved: null, saveError: null },
       }),
     );
     expect(hint()).toBeNull();
@@ -333,7 +333,7 @@ describe('"Vì sao?" hint (CAP-11, story 14)', () => {
 describe('Results "Học thêm: Đếm phách" (story 14)', () => {
   const summaryWith = (mode: PracticeMode, onsets: (number | null)[]) => {
     const rows = onsets.map((onsetMs, i) => ({ ...row(`0:${i}:0`, 'correct', 74, 74), onsetMs }));
-    return { runId: 'r', mode, metrics: runMetrics(rows.length, rows, 100), bars: [], abSection: null, verdict: null, saveError: null };
+    return { runId: 'r', mode, metrics: runMetrics(rows.length, rows, 100), bars: [], abSection: null, verdict: null, notSaved: null, saveError: null };
   };
 
   it('a Theo nhịp run below 70% on time links to #/lesson/dem-phach', async () => {

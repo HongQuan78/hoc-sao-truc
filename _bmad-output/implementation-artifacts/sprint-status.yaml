@@ -32,7 +32,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-06-2026 22:40
-last_updated: 12-22-2026 10:00
+last_updated: 12-22-2026 10:27
 project: FlutePractice
 project_key: NOKEY
 tracking_system: file-system
@@ -84,7 +84,7 @@ development_status:
   3-37-storage-ports-and-data-mode: review
   3-38-server-workspace-and-docker-stack: review
   3-39-ci-for-the-full-stack: review
-  3-40-email-sign-up-and-sign-in: backlog
+  3-40-email-sign-up-and-sign-in: in-progress
   3-41-google-sign-in: backlog
   3-42-account-library-on-the-server: backlog
   3-43-first-sign-in-upload: backlog

@@ -1,6 +1,6 @@
 # FlutePractice
 
-A free, browser-only practice room for self-taught sáo trúc (Vietnamese bamboo flute) learners. It is an offline-capable PWA: no account, no server, and no traffic to any other origin.
+A free practice room for self-taught sáo trúc (Vietnamese bamboo flute) learners. It is an offline-capable PWA with no traffic to any other origin. The Tuner, the lessons and the starter songs need no account and no server; importing songs and saving practice runs need an account (see [Accounts](#accounts)).
 
 The architecture lives in `_bmad-output/planning-artifacts/architecture/architecture-FlutePractice-2026-11-17/ARCHITECTURE-SPINE.md`, and the visual tokens in the UX `DESIGN.md` next to it.
 
@@ -24,6 +24,8 @@ The architecture lives in `_bmad-output/planning-artifacts/architecture/architec
 | `npm run check` | The CI gate: `tsc -b && eslint . && vitest run && vite build && node scripts/check-bundle.mjs`. |
 | `npm run server:check` | The API workspace (`server/`): `eslint server`, `tsc --noEmit`, its unit tests (Vitest), and the esbuild bundle to `server/dist/main.js`. |
 | `npm run server:integration` | Builds the bundle and runs `server/test/integration/` against the Postgres in `TEST_DATABASE_URL` (see below). Fails if it is unset. |
+| `npm run e2e` | Playwright against the production build, with the account API stubbed. |
+| `npm run e2e:stack` | Playwright (`e2e/stack/`) against the running Docker stack: accounts with real mails in Mailpit. Start the stack first. |
 | `npm run stack` | `docker compose up --build`: the full stack (see below). |
 
 `scripts/check-bundle.mjs` fails the build if the initial JS is over 250 KB gzip, if the precache is over 15 MB, or if any built file references another origin.
@@ -76,13 +78,25 @@ docker compose up        # or: npm run stack (rebuilds the images)
 - **Certificate.** Caddy signs `localhost` with its own local CA (kept in the `caddy_data` volume), so the browser warns the first time. Accept the warning for `https://localhost:8443`, or trust the CA: `docker compose cp web:/data/caddy/pki/authorities/local/root.crt .` and import it into your OS or browser. The service worker only registers once the certificate is trusted.
 - **Check it.** `https://localhost:8443/api/v1/health` answers `{"status":"ok"}`; `docker compose ps` shows `db` and `api` as healthy.
 - **Restarting** keeps the data and skips migrations that already ran. `docker compose down -v` deletes the volumes (database and CA).
-- **Hot reload against the stack.** Start the stack, then `npm run dev`: Vite proxies `/api` to the compose API on `127.0.0.1:3000`, so app and API still share one origin. Point it elsewhere with `API_PROXY_TARGET=http://host:port npm run dev`.
-- **Configuration** is environment-only. `compose.yaml` has dev-only defaults, so no `.env` is needed; [`.env.example`](.env.example) documents every variable (`WEB_HTTPS_PORT`, `PUBLIC_ORIGIN`, `DATABASE_URL`, `LOG_LEVEL`, `SEED_DEV_DATA`, …). If you change `WEB_HTTPS_PORT`, `PUBLIC_ORIGIN` follows it. The API exits at start, naming the variable, when a required one is missing.
+- **Hot reload against the stack.** Start the stack, then `npm run dev`: Vite proxies `/api` to the compose API on `127.0.0.1:3000`, so app and API still share one origin. Point it elsewhere with `API_PROXY_TARGET=http://host:port npm run dev`. The API accepts changes only from its `PUBLIC_ORIGIN`, so the proxy presents the dev server's own origin as `https://localhost:8443`; if the API runs with another `PUBLIC_ORIGIN`, set the same value for `npm run dev`.
+- **Configuration** is environment-only. `compose.yaml` has dev-only defaults, so no `.env` is needed; [`.env.example`](.env.example) documents every variable (`WEB_HTTPS_PORT`, `PUBLIC_ORIGIN`, `DATABASE_URL`, `AUTH_SECRET`, `SMTP_URL`, `MAIL_FROM`, `LOG_LEVEL`, `SEED_DEV_DATA`, …). If you change `WEB_HTTPS_PORT`, `PUBLIC_ORIGIN` follows it. The API exits at start, naming the variable, when a required one is missing.
 - **Migrations** live in `server/drizzle/` and are forward-only. After changing `server/src/db/schema.ts`, run `npm -w server run db:generate` and commit the new file.
+
+### Accounts
+
+Learners sign up with an email and a password (Better Auth on the API, sessions in Postgres, an httpOnly cookie in the browser). The email must be confirmed before the first sign-in.
+
+- **Dev login:** `dev@giotruc.test` / `giotruc-dev`, already confirmed. It is seeded when `SEED_DEV_DATA=true`, the compose default. Never turn that on anywhere others can reach.
+- **Mail inbox:** nothing leaves your machine. Open Mailpit at `http://localhost:8025` for the confirmation and reset mails. Their links use `PUBLIC_ORIGIN`, so they open `https://localhost:8443`, also when you signed up through `npm run dev`.
+- **Secrets:** set your own `AUTH_SECRET` (at least 32 characters) outside local development. Changing it signs everybody out.
+- **Limits:** sign-up, sign-in and mail requests are limited per client address, in development too. "Thử lại sau ít phút nhé." means you hit one; restarting the `api` service clears the counters.
+- **Where the data is:** until the server library arrives (story 42), a signed-in learner's songs and runs stay in that browser's IndexedDB. Two accounts on one browser see the same songs. Guests' runs are not saved.
+
+With the stack up, `npm run e2e:stack` checks the whole flow (once per machine: `npx playwright install chromium`).
 
 ### Integration tests (real Postgres)
 
-`server/test/integration/` starts the built bundle (`server/dist/main.js`, the image's entry point) as a child process against a real Postgres and checks migrations, health, restart and start-up failures. Later API stories add their tests there. The tests **wipe** the database they are given, so use a throwaway one:
+`server/test/integration/` starts the built bundle (`server/dist/main.js`, the image's entry point) as a child process against a real Postgres and checks migrations, health, restart, start-up failures and accounts (with an SMTP server inside the test). Later API stories add their tests there. The tests **wipe** the database they are given, so use a throwaway one:
 
 ```sh
 docker run --rm -d --name fp-test-db -p 127.0.0.1:55432:5432 \
@@ -121,7 +135,7 @@ CI runs on GitHub Actions (`.github/workflows/ci.yml`) on every push and pull re
 | `e2e` | `npm run e2e` (Playwright, Chromium) |
 | `server` | `npm run server:check` (API lint, typecheck, unit tests, bundle) |
 | `integration` | `npm run server:integration` against a `postgres:18.7-alpine` service container |
-| `images` | `docker compose build` (no push) and `docker compose up --wait`, then: health through Caddy (`ok`, CSP with `default-src 'self'`), the app shell (`https://localhost:8443/`) and the Mailpit UI (`http://localhost:8025/`) answer 200; `docker compose stop` and `up --wait` again, health still `ok` and the applied migration count equals the journal's entries; always `docker compose down -v` |
+| `images` | `docker compose build` (no push) and `docker compose up --wait`, then: health through Caddy (`ok`, CSP with `default-src 'self'`), the app shell (`https://localhost:8443/`) and the Mailpit UI (`http://localhost:8025/`) answer 200; `npm run e2e:stack` (sign up, mailed links, sign in, reset); `docker compose stop` and `up --wait` again, health still `ok` and the applied migration count equals the journal's entries; always `docker compose down -v` |
 
 CI deploys nothing. Cloudflare Pages builds production from `main` and a preview deployment for every other branch. Both steps below need a human with account access.
 
@@ -148,4 +162,4 @@ The flute playback samples in `public/samples/flute/` come from the [University 
 
 ## Privacy
 
-There is no analytics, telemetry, CDN or third-party script. Fonts (Be Vietnam Pro) are self-hosted and precached. "Copy diagnostics" on the error screen only copies to your clipboard; nothing is sent anywhere.
+An account stores a display name, an email address, a hashed password and its sessions (with the IP address and browser they started from) in the API's database. There is no analytics, telemetry, CDN or third-party script. Fonts (Be Vietnam Pro) are self-hosted and precached. "Copy diagnostics" on the error screen only copies to your clipboard; nothing is sent anywhere.

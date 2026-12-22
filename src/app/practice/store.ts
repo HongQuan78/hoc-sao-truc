@@ -37,8 +37,10 @@ export type RunSummary = {
   /** Most-missed bars, best first (at most 3). */
   bars: readonly MissedBar[];
   abSection: AbSection | null;
-  /** Null while the save (and the history lookup) is pending, or when history could not be read. */
+  /** Null while the save (and the history lookup) is pending, when history could not be read, or for a guest. */
   verdict: Verdict | null;
+  /** `guest`: nobody is signed in, so the run was not saved; Results say so and offer signing up. */
+  notSaved: 'guest' | null;
   /** Saving failed: Results still show, with an ErrorNotice. */
   saveError: AppError | null;
   /** A Theo nhịp run that looks consistently late, first time on this device: Results suggest calibrating (story 17). */

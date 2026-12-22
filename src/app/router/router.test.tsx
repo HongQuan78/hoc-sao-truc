@@ -22,7 +22,7 @@ describe('resolveRoute', () => {
   });
 
   it('resolves every spine route', () => {
-    for (const path of ['/library', '/song/abc', '/tuner', '/theory', '/lesson/doc-khuong', '/settings', '/setup']) {
+    for (const path of ['/library', '/song/abc', '/tuner', '/theory', '/lesson/doc-khuong', '/settings', '/setup', '/signin', '/signup', '/reset', '/reset?token=x']) {
       expect(resolveRoute(path).kind, path).toBe('match');
     }
   });
@@ -42,7 +42,7 @@ describe('resolveRoute', () => {
       return r.kind === 'match' ? r.route.layout : null;
     };
     expect(layout('/lesson/x')).toBe('focus');
-    expect(layout('/setup')).toBe('setup');
+    for (const path of ['/setup', '/signin', '/signup', '/reset?token=x']) expect(layout(path)).toBe('setup');
     for (const path of ['/library', '/tuner', '/theory', '/settings']) expect(layout(path), path).toBe('page');
   });
 

@@ -124,6 +124,16 @@ describe('app/data', () => {
     expect(await data.run((repos) => repos.profiles.list())).toEqual({ ok: true, value: [] });
   });
 
+  it('settling the mode bumps the epoch and stamps the user without telling the other tabs', async () => {
+    await openData({}, { dbName: 'data-test-settle', online: true });
+    const post = vi.spyOn(BroadcastChannel.prototype, 'postMessage').mockImplementation(() => {});
+    const before = data.epoch().n;
+    data.settleMode('guest', 'u1');
+    expect(data.epoch()).toEqual({ n: before + 1, mode: 'guest', userId: 'u1' });
+    expect(post).not.toHaveBeenCalled();
+    expect((await data.run((repos) => repos.settings.get())).ok).toBe(true);
+  });
+
   it('suspendData takes the adapters away and puts the same ones back', async () => {
     await openData({}, { dbName: 'data-test-suspend', online: true });
     const repos = data.repos();
