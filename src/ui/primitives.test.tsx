@@ -54,6 +54,36 @@ describe('Button', () => {
   });
 });
 
+describe('Button, busy', () => {
+  it('reads out what it is doing and keeps focus: aria-disabled, never disabled', () => {
+    const { rerender } = render(<Button busyLabel="Đang lưu">Lưu</Button>);
+    const button = screen.getByRole('button', { name: 'Lưu' });
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    button.focus();
+    rerender(
+      <Button busy busyLabel="Đang lưu">
+        Lưu
+      </Button>,
+    );
+    expect(screen.getByRole('button', { name: 'Đang lưu' })).toBe(button);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+});
+
+describe('Menu header', () => {
+  it('shows above the items without being one, and the first item still takes focus', () => {
+    render(<Menu label="Tài khoản của Lan" icon="L" buttonClassName="avatar" tooltip="Ngoại tuyến" header="lan@example.com" items={[{ id: 'a', label: 'Bài của tôi', onSelect: vi.fn() }]} />);
+    const button = screen.getByRole('button', { name: 'Tài khoản của Lan' });
+    expect([button.className, button.title]).toEqual(['avatar', 'Ngoại tuyến']);
+    fireEvent.click(button);
+    expect(screen.getByRole('menu').textContent).toContain('lan@example.com');
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Bài của tôi' }));
+  });
+});
+
 describe('SegmentedControl', () => {
   function Harness({ onChange = vi.fn() }: { onChange?: (v: string) => void }) {
     const [value, setValue] = useState('solfege');

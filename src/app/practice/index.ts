@@ -7,6 +7,7 @@
  * the transport it pulls in) stays in the Song chunk.
  */
 import { engine } from '../audio-engine';
+import { isSignedIn } from '../auth/store';
 import { useLibraryStore } from '../stores/library-store';
 import { useProfileStore } from '../stores/profile-store';
 import { data } from '../data';
@@ -69,7 +70,7 @@ export const waitPractice: WaitPractice = createWaitPractice({
   transportStore: useTransportStore,
   snapshot,
   newRunId: () => crypto.randomUUID(),
-  saveRun: createRunSaver({ run: data.run }),
+  saveRun: createRunSaver({ run: data.run, canSave: () => isSignedIn() || data.mode() === 'unknown' }),
   headphoneHint: {
     seen: () => useDeviceSettingsStore.getState().device.headphoneHintSeen,
     markSeen: () => void useDeviceSettingsStore.getState().update({ headphoneHintSeen: true }),

@@ -47,7 +47,11 @@ export async function bootStorage(dbName?: string): Promise<void> {
   // The open succeeded, so any earlier "blocked" wait is over.
   if (useStorageStore.getState().issue?.code === 'storage.blocked') useStorageStore.getState().setIssue(null);
   useDeviceSettingsStore.getState().hydrate(opened.value.device);
+  await hydrateUserData();
+}
 
+/** Fills the settings, profile and library stores from the current adapters: at boot, and when an offline start gets its data back. */
+export async function hydrateUserData(): Promise<void> {
   const settings = await data.run((repos) => repos.settings.get());
   if (!settings.ok) recordErrorCode(settings.error.code);
   useSettingsStore.getState().hydrate(settings.ok ? settings.value : DEFAULT_SETTINGS);

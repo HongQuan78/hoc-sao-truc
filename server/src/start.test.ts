@@ -1,9 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from './app';
+import type { Auth } from './auth';
 import { ConfigError } from './config';
 import { start, type StartDeps } from './start';
 
-const env = { PUBLIC_ORIGIN: 'https://localhost:8443', DATABASE_URL: 'postgres://u:p@db:5432/app', PORT: '0', HOST: '127.0.0.1', LOG_LEVEL: 'silent' };
+const env = {
+  PUBLIC_ORIGIN: 'https://localhost:8443',
+  DATABASE_URL: 'postgres://u:p@db:5432/app',
+  AUTH_SECRET: 'unit-test-secret-0123456789-abcdef',
+  SMTP_URL: 'smtp://mail:1025',
+  MAIL_FROM: 'no-reply@example.com',
+  PORT: '0',
+  HOST: '127.0.0.1',
+  LOG_LEVEL: 'silent',
+};
 
 type FakeDb = { name: 'fake-db' };
 
@@ -29,6 +39,14 @@ function fakes(overrides: Partial<StartDeps<FakeDb>> = {}) {
       calls.push('seed');
     }),
     ping: vi.fn(async () => {}),
+    createAuth: vi.fn((): Auth => ({
+      call: async () => {
+        throw new Error('not used');
+      },
+      close: async () => {
+        calls.push('close auth');
+      },
+    })),
     buildApp: (appDeps) => {
       const app = buildApp(appDeps);
       const listen = app.listen.bind(app);
@@ -51,8 +69,10 @@ describe('start', () => {
     // The configured HOST and LOG_LEVEL reach the app.
     expect(started.app.server.address()).toMatchObject({ address: '127.0.0.1' });
     expect(started.app.log.level).toBe('silent');
+    // Accounts run on the migrated pool with the configured origin.
+    expect(deps.createAuth).toHaveBeenCalledWith({ name: 'fake-db' }, expect.objectContaining({ publicOrigin: 'https://localhost:8443' }), started.app.log);
     await started.close();
-    expect(calls.at(-1)).toBe('close pool');
+    expect(calls.slice(-2)).toEqual(['close auth', 'close pool']);
   });
 
   it('seeds after migrating and before listening when SEED_DEV_DATA=true', async () => {

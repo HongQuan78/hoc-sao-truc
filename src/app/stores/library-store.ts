@@ -10,6 +10,7 @@ import type { SongPrefPatch } from '../../core/ports';
 import { err, ok, type Err, type Result } from '../../core/result';
 import { scoreRevision, type ExpectedNote, type Score, type SongContent, type SongPref } from '../../core/schemas';
 import { clampTempo } from '../../core/timing';
+import { requireSignIn } from '../auth/guard';
 import { shippedStarterSlugs } from '../content/songs';
 import { data } from '../data';
 import { recordErrorCode } from '../error-boundary/diagnostics';
@@ -56,6 +57,7 @@ export type LibraryState = {
   saveTempo: (id: string, pct: number) => Promise<Result<void, AppError>>;
   /** The ExpectedNotes for the score's current transpose: cached, or rebuilt on a key mismatch. */
   expectedNotes: (scoreId: string) => Promise<Result<ExpectedNote[], AppError>>;
+  /** Opens the Import dialog; a guest gets the sign-in prompt instead (every entry point comes through here). */
   openImport: (file?: File | null) => void;
   closeImport: () => void;
   clearLastImported: () => void;
@@ -150,8 +152,10 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
     return cached;
   },
 
-  openImport: (file = null) =>
-    set((s) => ({ importRequest: { open: true, file, nonce: s.importRequest.nonce + 1 } })),
+  openImport: (file = null) => {
+    if (!requireSignIn('import')) return;
+    set((s) => ({ importRequest: { open: true, file, nonce: s.importRequest.nonce + 1 } }));
+  },
   closeImport: () => set((s) => ({ importRequest: { ...s.importRequest, open: false, file: null } })),
   clearLastImported: () => set({ lastImportedId: null }),
 }));

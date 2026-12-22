@@ -20,6 +20,16 @@ export const ERROR_CODES = [
   'playback.audio',
   'app.unknown',
   'auth.sessionChanged',
+  'auth.invalidCredentials',
+  'auth.unverified',
+  'auth.linkExpired',
+  'auth.rateLimited',
+  'auth.foreignOrigin',
+  'auth.required',
+  'auth.invalidInput',
+  'auth.wrongPassword',
+  'network.offline',
+  'api.failed',
   'db.unavailable',
 ] as const;
 

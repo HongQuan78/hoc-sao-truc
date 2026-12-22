@@ -20,6 +20,36 @@ function Icon(props: IconProps) {
   );
 }
 
+/** Hiện mật khẩu. */
+export function EyeIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </Icon>
+  );
+}
+
+/** Ẩn mật khẩu. */
+export function EyeOffIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9.5 5.8A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.8 3.5M6 7.6A16 16 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-.9" />
+      <path d="M10 10a2.8 2.8 0 0 0 4 4M4 4l16 16" />
+    </Icon>
+  );
+}
+
+/** Kiểm tra email: an envelope. */
+export function MailIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="5.5" width="18" height="13" rx="2" />
+      <path d="M3.5 7l8.5 6 8.5-6" />
+    </Icon>
+  );
+}
+
 /** Bài nhạc: a page of music. */
 export function LibraryIcon(props: IconProps) {
   return (

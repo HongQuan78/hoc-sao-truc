@@ -20,16 +20,36 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> 
    * Only rendered while `disabled`.
    */
   disabledReason?: string;
+  /**
+   * Working on it: a spinner replaces the label at the same width, and
+   * `busyLabel` is read out. The button keeps focus (`aria-disabled`, not
+   * `disabled`); the caller ignores presses meanwhile.
+   */
+  busy?: boolean;
+  busyLabel?: string;
 };
 
-export function Button({ variant = 'secondary', type = 'button', icon, disabledReason, className, children, ...rest }: ButtonProps) {
+export function Button({ variant = 'secondary', type = 'button', icon, disabledReason, busy = false, busyLabel, className, children, ...rest }: ButtonProps) {
   const reasonId = useId();
   const showReason = Boolean(rest.disabled && disabledReason);
   const describedBy = cx(rest['aria-describedby'], showReason && reasonId) || undefined;
   const button = (
-    <button {...rest} type={type} className={buttonClass(variant, className)} aria-describedby={describedBy}>
-      {icon}
-      {children}
+    <button {...rest} type={type} className={buttonClass(variant, className)} aria-describedby={describedBy} data-busy={busy || undefined} aria-disabled={busy || undefined}>
+      {busy ? (
+        <>
+          <span className="button__hidden-label" aria-hidden="true">
+            {icon}
+            {children}
+          </span>
+          <span className="button__spinner" aria-hidden="true" />
+          <span className="visually-hidden">{busyLabel}</span>
+        </>
+      ) : (
+        <>
+          {icon}
+          {children}
+        </>
+      )}
     </button>
   );
   if (!showReason) return button;

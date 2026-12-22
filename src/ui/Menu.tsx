@@ -8,6 +8,8 @@ export type MenuItem = {
   /** `destructive` items use the wrong-text colour (DESIGN.md → menu). */
   tone?: 'default' | 'destructive';
   disabled?: boolean;
+  /** A divider above this item. */
+  separated?: boolean;
 };
 
 export type MenuProps = {
@@ -18,6 +20,12 @@ export type MenuProps = {
   align?: 'start' | 'end';
   /** Replaces the ⋯ icon. */
   icon?: ReactNode;
+  /** Replaces the button's `icon-button` class (the account avatar). */
+  buttonClassName?: string;
+  /** Tooltip of the button when it says more than the label. */
+  tooltip?: string;
+  /** Lines above the items (the account's name and email). Not an item: put what matters in `label` too. */
+  header?: ReactNode;
   testId?: string;
 };
 
@@ -27,7 +35,7 @@ export type MenuProps = {
  * outside closes it and Esc returns focus to the button. Clicks never
  * propagate, so a menu inside a linked card never opens the card.
  */
-export function Menu({ label, items, align = 'end', icon, testId }: MenuProps) {
+export function Menu({ label, items, align = 'end', icon, buttonClassName = 'icon-button', tooltip, header, testId }: MenuProps) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -109,9 +117,9 @@ export function Menu({ label, items, align = 'end', icon, testId }: MenuProps) {
       <button
         ref={button}
         type="button"
-        className="icon-button"
+        className={buttonClassName}
         aria-label={label}
-        title={label}
+        title={tooltip ?? label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -126,8 +134,13 @@ export function Menu({ label, items, align = 'end', icon, testId }: MenuProps) {
       </button>
       {open && (
         <ul id={menuId} role="menu" aria-label={label} className="menu__list" onKeyDown={onMenuKeyDown}>
+          {header && (
+            <li role="none" className="menu__header">
+              {header}
+            </li>
+          )}
           {items.map((it, i) => (
-            <li key={it.id} role="none">
+            <li key={it.id} role="none" className={it.separated ? 'menu__separated' : undefined}>
               <button
                 ref={(el) => {
                   itemRefs.current[i] = el;

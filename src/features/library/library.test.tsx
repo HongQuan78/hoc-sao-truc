@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INITIAL_AUTH_STATE, useAuthStore } from '../../app/auth';
 import { prepareImport } from '../../app/library/import';
 import { createRunSaver, type FinishedRun } from '../../app/practice/save-run';
 import { bootStorage } from '../../app/storage/boot';
@@ -33,6 +34,8 @@ const storedScore = async (id: string) => {
 };
 
 beforeEach(async () => {
+  // Importing needs an account (story 40).
+  useAuthStore.setState({ ...INITIAL_AUTH_STATE, status: 'signedIn', user: { id: 'u', email: 'lan@example.com', name: 'Lan' } });
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false });
   useProfileStore.setState({ profiles: [], loaded: false });
   useLibraryStore.setState({
@@ -50,6 +53,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  useAuthStore.setState(INITIAL_AUTH_STATE);
   closeData();
   window.location.hash = '';
 });
@@ -109,6 +113,24 @@ describe('Library screen (CAP-3)', () => {
     render(<LibraryScreen />);
     fireEvent.click(within(screen.getByTestId('library-empty')).getByRole('button', { name: 'Nhập bài' }));
     expect(useLibraryStore.getState().importRequest).toMatchObject({ open: true, file: null });
+  });
+
+  it('a guest without songs is offered to sign in; songs from before accounts stay, and importing asks to sign in', async () => {
+    act(() => useAuthStore.setState({ ...INITIAL_AUTH_STATE, status: 'signedOut' }));
+    render(<LibraryScreen />);
+    const well = within(screen.getByTestId('library-guest'));
+    expect(well.getByRole('heading', { name: 'Đăng nhập để lưu bài của bạn và mở trên mọi máy.' })).toBeTruthy();
+    expect(well.getByRole('link', { name: 'Đăng nhập' }).getAttribute('href')).toBe('#/signin');
+    expect(screen.queryByTestId('library-empty')).toBeNull();
+    expect(cards()).toHaveLength(3);
+
+    const old: Score = { id: 'old', title: 'Bài cũ', source: 'musicxml', musicXml: '<score-partwise/>', transpose: 0, originalTempoBpm: 80, timeSignature: { beats: 2, beatType: 4 }, keyFifths: 0, importedAt: 1 };
+    act(() => useLibraryStore.setState((s) => ({ scores: [...s.scores, old] })));
+    expect(screen.queryByTestId('library-guest')).toBeNull();
+    expect(card('Bài cũ')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Nhập bài khác/ }));
+    expect(useLibraryStore.getState().importRequest.open).toBe(false);
+    expect(useAuthStore.getState().prompt).toBe('import');
   });
 
   it('the ⋯ menu never opens the song', () => {
@@ -231,7 +253,7 @@ describe('Library screen (CAP-3)', () => {
 describe('Library practice summary (CAP-10)', () => {
   /** A saved one-note Chờ run of `scoreId` at `at`, right or wrong. */
   async function saveRun(scoreId: string, runId: string, at: number, right: boolean) {
-    const save = createRunSaver({ run: data.run, now: () => at });
+    const save = createRunSaver({ canSave: () => true, run: data.run, now: () => at });
     const rows = [{ sessionId: runId, noteKey: '0:0:0', measureIndex: 0, expectedMidi: 74, measuredMidi: 74, centsFromTarget: 3, state: right ? ('correct' as const) : ('wrong' as const), onsetMs: null }];
     const run: FinishedRun = {
       runId,
@@ -329,7 +351,7 @@ describe('Hidden and retired starter songs (storage v2)', () => {
     await repos().scores.put(retired);
     const noteKey = { scoreId: retired.id, revision: 1, transpose: 0, parserVersion: 1 };
     await repos().expectedNotes.replace(noteKey, [{ ...noteKey, noteKey: '0:0:0', measureIndex: 0, measureLabel: '1', beatInMeasure: 0, startBeat: 0, durationBeat: 1, passIndex: 0, midi: 74 }]);
-    const save = createRunSaver({ run: data.run, now: () => new Date(2026, 10, 20, 9).getTime() });
+    const save = createRunSaver({ canSave: () => true, run: data.run, now: () => new Date(2026, 10, 20, 9).getTime() });
     const rows = [{ sessionId: 'old-run', noteKey: '0:0:0', measureIndex: 0, expectedMidi: 74, measuredMidi: 74, centsFromTarget: 0, state: 'correct' as const, onsetMs: null }];
     const saved = await save({
       runId: 'old-run',

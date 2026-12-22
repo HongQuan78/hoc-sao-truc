@@ -61,6 +61,7 @@ export function publishResults(deps: PublishDeps, pass: FinishedPass, open: bool
     bars: mostMissedBars(notes, rows),
     abSection: snapshot.abSection,
     verdict: null,
+    notSaved: null,
     saveError: null,
   };
   if (wantsLatencyHint(deps.latencyHint, snapshot, rows)) summary.latencyHint = true;
@@ -74,7 +75,7 @@ export function publishResults(deps: PublishDeps, pass: FinishedPass, open: bool
     if (deps.transportStore.getState().scoreId !== scoreId) return;
     const patch: Partial<PracticeState> = {};
     if (outcome.saved) patch.historyVersion = state.historyVersion + 1;
-    if (state.summary?.runId === runId) patch.summary = { ...state.summary, verdict: outcome.verdict, saveError: outcome.error };
+    if (state.summary?.runId === runId) patch.summary = { ...state.summary, verdict: outcome.verdict, notSaved: outcome.notSaved, saveError: outcome.error };
     if (Object.keys(patch).length > 0) set(patch);
   });
 }

@@ -73,13 +73,13 @@ function runOf(runId: string, states: NoteState[], extra: Partial<FinishedRun['s
   };
 }
 
-const saver = () => createRunSaver({ run, now: () => 1234 });
+const saver = () => createRunSaver({ canSave: () => true, run, now: () => 1234 });
 
 describe('app/practice save-run', () => {
   it('stores exactly one valid PracticeSession and one valid NoteResult per run note', async () => {
     const persist = stubPersist();
     const out = await saver()(runOf('r1', ['correct', 'offpitch', 'wrong', 'correct']));
-    expect(out).toEqual({ verdict: { kind: 'first' }, saved: true, error: null });
+    expect(out).toEqual({ verdict: { kind: 'first' }, saved: true, notSaved: null, error: null });
     const stored = await sessions();
     expect(stored).toHaveLength(1);
     expect(validatePracticeSession(stored[0]).ok).toBe(true);
@@ -101,6 +101,13 @@ describe('app/practice save-run', () => {
     expect(rows).toHaveLength(4);
     expect(rows.every((r) => validateNoteResult(r).ok)).toBe(true);
     expect(persist).toHaveBeenCalledOnce(); // persistent storage is requested after the first saved session
+  });
+
+  it('a run nobody may save touches no storage and has no verdict', async () => {
+    const unused = vi.fn(run);
+    const out = await createRunSaver({ run: unused as typeof run, canSave: () => false })(runOf('r1', ['correct', 'correct', 'correct', 'correct']));
+    expect(out).toEqual({ verdict: null, saved: false, notSaved: 'guest', error: null });
+    expect(unused).not.toHaveBeenCalled();
   });
 
   it('personal best compares only the same section; queued saves see each other', async () => {
@@ -126,7 +133,7 @@ describe('app/practice save-run', () => {
   it('without a flute profile nothing is stored, but the verdict still comes back', async () => {
     const persist = stubPersist();
     const out = await saver()(runOf('r1', ['correct', 'correct', 'correct', 'correct'], { profile: null }));
-    expect(out).toEqual({ verdict: { kind: 'first' }, saved: false, error: null });
+    expect(out).toEqual({ verdict: { kind: 'first' }, saved: false, notSaved: null, error: null });
     expect(await sessions()).toHaveLength(0);
     expect(persist).not.toHaveBeenCalled();
   });
@@ -144,14 +151,14 @@ describe('app/practice save-run', () => {
     expect(rows.ok && rows.value).toHaveLength(4);
     expect(persist).not.toHaveBeenCalled();
     const noDatabase = async () => err(appError('storage.write', 'no database'));
-    const none = await createRunSaver({ run: noDatabase })(runOf('r9', ['correct', 'correct', 'correct', 'correct']));
+    const none = await createRunSaver({ canSave: () => true, run: noDatabase })(runOf('r9', ['correct', 'correct', 'correct', 'correct']));
     expect(none.error?.code).toBe('storage.write');
   });
 
   it('a run that ends after a data-mode switch is dropped (auth.sessionChanged), not saved', async () => {
     const switched = async () => err(appError('auth.sessionChanged', 'epoch 1 → 2'));
-    const out = await createRunSaver({ run: switched })(runOf('r1', ['correct', 'correct', 'correct', 'correct']));
-    expect(out).toEqual({ verdict: null, saved: false, error: { code: 'auth.sessionChanged', detail: 'epoch 1 → 2' } });
+    const out = await createRunSaver({ canSave: () => true, run: switched })(runOf('r1', ['correct', 'correct', 'correct', 'correct']));
+    expect(out).toEqual({ verdict: null, saved: false, notSaved: null, error: { code: 'auth.sessionChanged', detail: 'epoch 1 → 2' } });
     expect(await sessions()).toHaveLength(0);
   });
 

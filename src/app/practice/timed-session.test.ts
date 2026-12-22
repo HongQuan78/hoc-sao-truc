@@ -106,7 +106,7 @@ function harness(opts: { denied?: boolean; hintSeen?: boolean; latencyHintSeen?:
       offsets: { micOffsetMs: offset.ms, tapOffsetMs: 0 },
     };
   });
-  const saveRun = vi.fn<SaveRun>(async () => ({ verdict: { kind: 'first' }, saved: true, error: null }));
+  const saveRun = vi.fn<SaveRun>(async () => ({ verdict: { kind: 'first' }, saved: true, notSaved: null, error: null }));
   const hint = { seen: vi.fn(() => opts.hintSeen ?? true), markSeen: vi.fn() };
   const lateFlag = { value: opts.latencyHintSeen ?? true };
   const latencyHint = { seen: vi.fn(() => lateFlag.value), markSeen: vi.fn(() => void (lateFlag.value = true)) };

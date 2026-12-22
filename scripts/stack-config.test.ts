@@ -177,6 +177,9 @@ describe('compose.yaml', () => {
     expect(api.environment?.PUBLIC_ORIGIN).toBe('${PUBLIC_ORIGIN:-https://localhost:${WEB_HTTPS_PORT:-8443}}');
     expect(api.environment?.DATABASE_URL).toMatch(/^\$\{DATABASE_URL:-postgres:\/\/.*@db:5432\//);
     expect(api.environment?.SEED_DEV_DATA).toBe('${SEED_DEV_DATA:-true}');
+    expect(api.environment?.AUTH_SECRET).toMatch(/^\$\{AUTH_SECRET:-dev-only-.{23,}\}$/);
+    expect(api.environment?.SMTP_URL).toBe('${SMTP_URL:-smtp://mail:1025}');
+    expect(api.environment?.MAIL_FROM).toMatch(/^\$\{MAIL_FROM:-.+@.+\}$/);
   });
 
   it('documents every api and compose variable in .env.example', () => {

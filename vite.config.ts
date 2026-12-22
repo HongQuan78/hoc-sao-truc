@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { apiProxy } from './scripts/dev-proxy.ts';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
@@ -69,7 +70,7 @@ export default defineConfig(({ isPreview }) => {
     server: {
       host: true,
       // AD-24: one origin in dev too. `npm run dev` proxies /api to the compose API (published on 127.0.0.1:3000).
-      proxy: { '/api': process.env.API_PROXY_TARGET || 'http://localhost:3000' },
+      proxy: { '/api': apiProxy(process.env) },
     },
     build: {
       target: 'es2022',

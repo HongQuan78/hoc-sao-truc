@@ -52,7 +52,7 @@ export function freePort(): Promise<number> {
 }
 
 /** Variables the bundle reads (server/src/config.ts); stripped from the inherited env so only the test's values apply. */
-const CONFIG_VARIABLES = ['PUBLIC_ORIGIN', 'DATABASE_URL', 'HOST', 'PORT', 'LOG_LEVEL', 'SEED_DEV_DATA', 'NODE_ENV'] as const;
+const CONFIG_VARIABLES = ['PUBLIC_ORIGIN', 'DATABASE_URL', 'HOST', 'PORT', 'LOG_LEVEL', 'SEED_DEV_DATA', 'AUTH_SECRET', 'SMTP_URL', 'MAIL_FROM', 'NODE_ENV'] as const;
 
 /** `undefined` removes a variable. */
 export type BundleEnv = Readonly<Record<string, string | undefined>>;
@@ -77,6 +77,10 @@ export function defaultBundleEnv(port: number): Record<string, string> {
     PORT: String(port),
     LOG_LEVEL: 'warn',
     SEED_DEV_DATA: 'false',
+    AUTH_SECRET: 'integration-test-secret-0123456789-abcdef',
+    // Nothing listens there: tests that read mail pass their sink's URL.
+    SMTP_URL: 'smtp://127.0.0.1:9',
+    MAIL_FROM: 'Gió Trúc <no-reply@example.com>',
   };
 }
 

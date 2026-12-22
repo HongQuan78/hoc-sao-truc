@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useSignedIn } from '../../app/auth';
 import { useDataMode } from '../../app/data';
 import { useT } from '../../app/i18n';
+import { hrefs } from '../../app/router';
 import { loadPracticeSummaries, type PracticeSummary } from '../../app/practice/history';
 import { isRetiredStarter, splitLibrary, useLibraryStore, type StarterInfo } from '../../app/stores/library-store';
 import type { AppError } from '../../core/errors';
 import type { Score } from '../../core/schemas';
-import { Button, ChevronIcon, Notice, PlusIcon, Skeleton, UploadIcon, useDelayedVisibility } from '../../ui';
+import { Button, ButtonLink, ChevronIcon, Notice, PersonIcon, PlusIcon, Skeleton, UploadIcon, useDelayedVisibility } from '../../ui';
 import { FormatChips } from './import-frame';
 import { SongCard, toastError } from './SongCard';
 
@@ -102,6 +104,26 @@ function EmptyImports() {
   );
 }
 
+/** "Bài của bạn" for a guest with no songs: sign in to keep some. */
+function GuestImports() {
+  const t = useT();
+  return (
+    <div className="empty-state" data-testid="library-guest">
+      <span className="empty-state__icon" aria-hidden="true">
+        <PersonIcon />
+      </span>
+      <div className="empty-state__text">
+        <h3 className="empty-state__title">{t('library.guest.title')}</h3>
+      </div>
+      <div className="empty-state__action">
+        <ButtonLink variant="primary-lg" href={hrefs.signin()}>
+          {t('auth.signIn')}
+        </ButtonLink>
+      </div>
+    </div>
+  );
+}
+
 type HiddenProps = {
   hidden: Score[];
   starters: Record<string, StarterInfo>;
@@ -162,7 +184,7 @@ type FocusTarget = { kind: 'hidden' } | { kind: 'card'; id: string } | { kind: '
  * Library (CAP-3; key-library mock): the page title and lead, then "Bài mẫu"
  * (4-up cards, each hideable; hidden ones behind "Hiện bài mẫu đã ẩn (n)") and
  * "Bài của bạn" (imports newest first, retired starters included, with a
- * "Nhập bài khác" tile, or the empty-state well). Card skeletons while the
+ * "Nhập bài khác" tile, or the empty-state well; a guest's well offers signing in). Card skeletons while the
  * library loads; the card just imported scrolls into view with a 2s highlight.
  * A signed-in device that started offline (data mode `unknown`, AD-8) shows
  * the starters and, in place of the learner's songs, a notice that they need the network.
@@ -178,6 +200,7 @@ export function LibraryScreen() {
   const { starters, hidden, imports } = splitLibrary(scores, startersInfo, prefs);
   const practice = usePracticeSummaries(loaded);
   const offlineAccount = useDataMode() === 'unknown';
+  const signedIn = useSignedIn();
 
   // A hidden or deleted card unmounts with the menu that was used: focus follows the song instead
   // (the hidden-starters toggle after a hide, the restored card after "Hiện lại", the section after a delete).
@@ -295,8 +318,10 @@ export function LibraryScreen() {
                       </button>
                     </li>
                   </ul>
-                ) : (
+                ) : signedIn ? (
                   <EmptyImports />
+                ) : (
+                  <GuestImports />
                 )}
               </section>
             )}

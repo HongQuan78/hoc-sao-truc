@@ -14,6 +14,12 @@ export type Config = {
   readonly logLevel: LogLevel;
   /** Run `db/seed.ts` after migrations. Development only. */
   readonly seedDevData: boolean;
+  /** Signs session cookies and verification links. At least 32 characters. */
+  readonly authSecret: string;
+  /** Where the `Mailer` delivers, e.g. `smtp://mail:1025`. */
+  readonly smtpUrl: string;
+  /** The From header, e.g. `Gió Trúc <no-reply@example.com>`. */
+  readonly mailFrom: string;
 };
 
 export class ConfigError extends Error {
@@ -85,6 +91,29 @@ function parseBoolean(name: string, value: string | undefined): boolean {
   throw new ConfigError(name, 'must be true or false');
 }
 
+const AUTH_SECRET_MIN = 32;
+
+function parseAuthSecret(value: string): string {
+  if (value.length < AUTH_SECRET_MIN) throw new ConfigError('AUTH_SECRET', `must be at least ${AUTH_SECRET_MIN} characters`);
+  return value;
+}
+
+/** The error never echoes the value: it may hold the SMTP password. */
+function parseSmtpUrl(value: string): string {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (!url || (url.protocol !== 'smtp:' && url.protocol !== 'smtps:') || !url.hostname) {
+    throw new ConfigError('SMTP_URL', 'must be an smtp:// or smtps:// URL such as smtp://mail:1025');
+  }
+  return value;
+}
+
+function parseMailFrom(value: string): string {
+  if (!/^(?:[^<>\r\n]*<[^<>@\s]+@[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+)$/.test(value)) {
+    throw new ConfigError('MAIL_FROM', 'must be an address such as no-reply@example.com or Name <no-reply@example.com>');
+  }
+  return value;
+}
+
 /** Throws `ConfigError` naming the first missing or invalid variable. */
 export function loadConfig(env: Env): Config {
   return {
@@ -94,5 +123,8 @@ export function loadConfig(env: Env): Config {
     port: parsePort(optional(env, 'PORT')),
     logLevel: parseLogLevel(optional(env, 'LOG_LEVEL')),
     seedDevData: parseBoolean('SEED_DEV_DATA', optional(env, 'SEED_DEV_DATA')),
+    authSecret: parseAuthSecret(required(env, 'AUTH_SECRET')),
+    smtpUrl: parseSmtpUrl(required(env, 'SMTP_URL')),
+    mailFrom: parseMailFrom(required(env, 'MAIL_FROM')),
   };
 }

@@ -5,6 +5,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   appliedMigrationCount,
+  defaultBundleEnv,
   freePort,
   journalEntryCount,
   jsonLines,
@@ -79,9 +80,7 @@ describe('bundle start-up failures', () => {
     const port = await freePort();
     const closedPort = await freePort();
     const exit = await runBundleToExit({
-      PUBLIC_ORIGIN: `http://127.0.0.1:${port}`,
-      HOST: '127.0.0.1',
-      PORT: String(port),
+      ...defaultBundleEnv(port),
       DATABASE_URL: `postgres://nobody:nothing@127.0.0.1:${closedPort}/nothing`,
     });
     expect(exit.code).toBe(1);

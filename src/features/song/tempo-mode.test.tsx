@@ -183,7 +183,7 @@ describe('Song in Theo nhịp (CAP-9)', () => {
     act(() =>
       usePracticeStore.setState({
         sheetOpen: true,
-        summary: { runId: 'r', mode: 'tempo', metrics, bars: [], abSection: null, verdict: { kind: 'first' }, saveError: null },
+        summary: { runId: 'r', mode: 'tempo', metrics, bars: [], abSection: null, verdict: { kind: 'first' }, notSaved: null, saveError: null },
       }),
     );
     const dlg = within(screen.getByRole('dialog', { name: 'Kết quả' }));
@@ -197,7 +197,7 @@ describe('Song in Theo nhịp (CAP-9)', () => {
     await openSong();
     act(() => transport.setMode('tempo'));
     const metrics = runMetrics(0, [], 100);
-    const summary = { runId: 'r', mode: 'tempo' as const, metrics, bars: [], abSection: null, verdict: null, saveError: null };
+    const summary = { runId: 'r', mode: 'tempo' as const, metrics, bars: [], abSection: null, verdict: null, notSaved: null, saveError: null };
     act(() => usePracticeStore.setState({ sheetOpen: true, summary }));
     expect(screen.queryByTestId('results-latency-hint')).toBeNull();
     act(() => usePracticeStore.setState({ sheetOpen: true, summary: { ...summary, latencyHint: true } }));

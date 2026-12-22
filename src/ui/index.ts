@@ -9,6 +9,7 @@ export { Card, type CardProps } from './Card';
 export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from './SegmentedControl';
 export { Switch, type SwitchProps } from './Switch';
 export { Tabs, type TabItem, type TabsProps } from './Tabs';
+export { TextField, type TextFieldProps } from './TextField';
 export { Menu, type MenuItem, type MenuProps } from './Menu';
 export { Toast, ToastViewport, TOAST_DURATION_MS, type ToastIconTone, type ToastProps } from './Toast';
 export { Notice, noticeClass, type NoticeProps, type NoticeTone } from './Notice';
@@ -27,12 +28,15 @@ export {
   ChevronIcon,
   CloseIcon,
   CopyIcon,
+  EyeIcon,
+  EyeOffIcon,
   FileIcon,
   FluteIcon,
   InfoIcon,
   LibraryIcon,
   ListenIcon,
   LoopIcon,
+  MailIcon,
   MicIcon,
   MicOffIcon,
   MetronomeIcon,
